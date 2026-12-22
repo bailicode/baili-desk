@@ -1,0 +1,35 @@
+package health
+
+import "context"
+
+// LockOverlaySpec 传给原生平台锁屏控制器的展示与拦截参数。
+type LockOverlaySpec struct {
+	Title             string
+	Desc              string
+	RemainingSec      int
+	StrictMode        bool // true 时为强制休息模式（前端隐藏推迟/长按解锁，后端拒绝紧急解锁）
+	BlockKeyboard     bool // true 时启用 Windows WH_KEYBOARD_LL 全局键盘屏蔽
+	BlockMouse        bool // true 时启用 Windows WH_MOUSE_LL 鼠标拦截与光标限制
+	AllowLockControls bool // true 时允许在前景主窗口内左键操作锁屏控件；false 时全量屏蔽鼠标
+}
+
+// Platform 抽象健康模块对操作系统的原生能力边界，便于单测替身注入与跨平台构建。
+type Platform interface {
+	Capabilities() Capabilities
+	// IdleSeconds 返回系统无键鼠输入空闲秒数。
+	IdleSeconds() int
+	// StartSessionMonitor 开始监听系统锁屏/解锁（如 Win+L），返回停止函数。
+	StartSessionMonitor(onLockChange func(locked bool)) func()
+	// EnterLock 在所有副屏铺设原生遮罩，按 spec 开启底层键鼠屏蔽、光标约束与主窗口置顶看门狗。
+	// 主窗口全屏与 AlwaysOnTop 状态由宿主的 Wails API 对称负责，原生层不修改主窗口样式/几何。
+	// 返回键盘底层钩子是否已成功激活。
+	EnterLock(spec LockOverlaySpec) (keyboardLocked bool, err error)
+	// UpdateLockCountdown 更新副屏原生遮罩上的倒计时读数与等待确认态鼠标策略。
+	UpdateLockCountdown(title string, remainingSec int, waitingConfirm bool, strictMode bool)
+	// ExitLock 解除底层键鼠屏蔽与光标限制、销毁所有副屏遮罩并停掉保活看门狗。
+	ExitLock()
+	// PauseMedia 按模式（none/video/all）暂停系统正在播放的媒体（带超时兜底）。
+	PauseMedia(ctx context.Context, mode string) (paused bool, err error)
+	// PlaySound 播放内置预设（WAV 字节）或本地自定义音频；自定义音频失败自动回退预设。
+	PlaySound(preset string, customPath string, volume int) error
+}

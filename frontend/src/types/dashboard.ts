@@ -1,0 +1,191 @@
+/**
+ * 仪表盘数据类型。
+ *
+ * 与 Go 侧 internal/app/dashboard.go 的 Dashboard 结构一一对应，
+ * 沿用项目惯例：业务代码使用本地镜像类型，不直接依赖 wailsjs 生成桶。
+ */
+
+/** 通用「名称 -> 数值」条目，供柱状/饼图直接使用 */
+export interface DashboardCount {
+  name: string
+  value: number
+}
+
+/** 本地数据文件体积与修改时间 */
+export interface DashboardFile {
+  name: string
+  path: string
+  bytes: number
+  modifiedAt: string
+  exists: boolean
+}
+
+/** 应用运行状况 */
+export interface DashboardSystem {
+  uptimeSec: number
+  startedAt: string
+  version: string
+  commit: string
+  buildTime: string
+  goVersion: string
+  platform: string
+  debug: boolean
+  goroutines: number
+  heapAllocMB: number
+  autoRefreshOn: boolean
+  autoRefreshMinutes: number
+  groups: number
+  pages: number
+  files: DashboardFile[]
+}
+
+/** 星标 TopN 仓库 */
+export interface DashboardRepo {
+  repo: string
+  stars: number
+  language: string
+}
+
+/** 榜单统计 */
+export interface DashboardTrend {
+  available: boolean
+  loadError: string
+  totalRepos: number
+  totalRows: number
+  snapshotDays: number
+  latestDate: string
+  oldestDate: string
+  generatedAt: string
+  staleDays: number
+  isStale: boolean
+  profiledZh: number
+  newCount: number
+  languages: DashboardCount[]
+  licenses: DashboardCount[]
+  tags: DashboardCount[]
+  daily: DashboardCount[]
+  topRepos: DashboardRepo[]
+}
+
+/** 监听端口统计。total 是记录数，uniquePorts 才是去重后的端口数 */
+export interface DashboardPorts {
+  available: boolean
+  message: string
+  total: number
+  uniquePorts: number
+  tcp: number
+  udp: number
+  exposed: number
+  loopbackOnly: number
+  restricted: number
+  processes: number
+  scannedAt: string
+  elapsedMs: number
+  protocol: DashboardCount[]
+  ranges: DashboardCount[]
+  families: DashboardCount[]
+  topProcesses: DashboardCount[]
+}
+
+/** GPU 实时指标。hasTemp/hasPower/hasFan 为 false 时数值 0 表示不可用 */
+export interface DashboardGPU {
+  available: boolean
+  message: string
+  deviceName: string
+  vendor: string
+  source: string
+  gpuPercent: number
+  dedicatedUsedMB: number
+  dedicatedTotalMB: number
+  sharedUsedMB: number
+  sharedTotalMB: number
+  tempC: number
+  powerW: number
+  powerLimitW: number
+  fanPercent: number
+  hasTemp: boolean
+  hasPower: boolean
+  hasFan: boolean
+  sampledAt: string
+}
+
+/**
+ * 整机资源概览，与「进程资源」页顶部三张汇总卡同口径。
+ *
+ * CPU / 内存是当前枚举到的所有软件之和（CPU 以全部逻辑核为分母，内存是工作集）；
+ * 专用显存取 GPU Adapter Memory 的全局读数。gpuAvailable=false 或
+ * dedicatedTotalBytes=0 时显存卡必须显示「—」，不要拿 0 冒充读数。
+ * warming=true 表示正在建立 CPU 采样基线，本轮 cpuPercent 不可用。
+ */
+export interface DashboardResources {
+  available: boolean
+  message: string
+  warming: boolean
+  generatedAt: string
+  cpuPercent: number
+  logicalCpus: number
+  appCount: number
+  processCount: number
+  memoryBytes: number
+  totalMemoryBytes: number
+  memoryPercent: number
+  gpuAvailable: boolean
+  dedicatedUsedBytes: number
+  dedicatedTotalBytes: number
+  vramPercent: number
+  trafficAvailable: boolean
+  trafficWarming: boolean
+  rxBytesPerSec: number
+  txBytesPerSec: number
+  sessionRxBytes: number
+  sessionTxBytes: number
+  linkSpeedBps: number
+  trafficPercent: number
+  activeAdapters: number
+  primaryAdapter: string
+}
+
+/**
+ * 工作台自身进程信息：页脚只需要 PID，进程数用于异常诊断。
+ *
+ * CPU / 内存 / 显存等实时占用由底部状态栏通过独立的资源概览接口展示，
+ * 仪表盘不再重复采集，因此这里只保留进程身份与树规模。
+ */
+export interface DashboardSelf {
+  available: boolean
+  message: string
+  /** 进程展示名，与构建产物同名（bailiwork） */
+  name: string
+  pid: number
+  /** 树内进程数（含根进程与 WebView2 子进程） */
+  processCount: number
+  threadCount: number
+}
+
+/** 一次拉取的全部仪表盘数据 */
+export interface Dashboard {
+  generatedAt: string
+  system: DashboardSystem
+  trend: DashboardTrend
+  ports: DashboardPorts
+  gpu: DashboardGPU
+  self: DashboardSelf
+  warnings: string[]
+}
+
+/**
+ * 仪表盘随机诗词卡片的一次加载结果。
+ *
+ * 与 Dashboard 聚合接口分开：进页取一次、手动「换一首」才再请求，
+ * 不跟随 10 秒轮询。失败时 available=false，message 给出可展示原因。
+ */
+export interface DashboardPoem {
+  available: boolean
+  message: string
+  title: string
+  author: string
+  dynasty: string
+  type: string
+  content: string[]
+  fetchedAt: string
+}

@@ -1,0 +1,33 @@
+{
+  "name": "baili-work-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && node -e \"require('node:fs').writeFileSync('../internal/web/dist/.gitkeep', '')\"",
+    "typecheck": "vue-tsc --noEmit",
+    "test": "node --test tests/*.test.mjs",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@element-plus/icons-vue": "^2.3.1",
+    "echarts": "^6.1.0",
+    "element-plus": "^2.14.9",
+    "lunar-javascript": "^1.7.9",
+    "markdown-it": "^15.1.0",
+    "pinia": "^2.3.1",
+    "vue": "^3.5.47"
+  },
+  "devDependencies": {
+    "@types/markdown-it": "^14.2.0",
+    "@types/node": "^26.6.12",
+    "@vitejs/plugin-vue": "^6.0.11",
+    "autoprefixer": "^10.7.1",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^6.0.3",
+    "vite": "^5.4.11",
+    "vue-tsc": "^3.3.14"
+  }
+}

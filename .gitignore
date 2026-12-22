@@ -1,0 +1,95 @@
+# 构建产物
+build/bin
+build/Output/
+build/windows/installer/
+/dist/
+
+# 依赖
+node_modules
+frontend/package.json.md5
+vendor/
+
+# 前端构建输出（由 vite 生成，随 Go 二进制一起 embed）
+internal/web/dist/*
+!internal/web/dist/.gitkeep
+
+# 在线使用手册 VitePress 构建与缓存产物（由 GitHub Actions 部署 Pages 时生成）
+manual/.vitepress/dist
+manual/.vitepress/cache
+
+# 本地配置文件（config.example.yaml 作为模板入库）
+config.yaml
+configs/config.yaml
+
+# 日志
+*.log
+logs/
+
+# 临时文件 / 合并备份
+*.tmp
+*.orig
+tmp/
+
+# 编辑器
+.idea/
+.vscode/
+.DS_Store
+
+# 工作台会话数据
+.workbuddy/
+
+# 本地数据库文件（运行时生成，含用户数据，绝不入库）
+*.db
+*.duckdb
+*.duckdb.wal
+# 迁移前备份 / 回滚文件（本地保留，不入库）
+*.bak
+
+# ./data 下运行时生成的 JSON（含用户数据，不入库）
+/data/*.json
+
+# 本地验证截图（不随源码入库）
+screenshots/
+
+# ==================== 上传 GitHub 前补充的防泄露规则 ====================
+
+# 本地草稿 / 截图 / 验证脚本 / 备份（含数据快照与二进制备份，绝不入库）
+.scratch/
+
+# 环境变量文件（常含 API Key / Token）
+.env
+.env.*
+*.env
+!*.env.example
+!.env.example
+
+# 密钥 / 证书 / 凭据文件
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+id_rsa*
+id_ed25519*
+
+# 音乐平台凭证导出文件（含 MUSIC_U / Cookie，绝不入库）
+cookie.json
+
+# SQLite 附属文件（WAL / SHM 含未落盘数据）
+*.sqlite
+*.sqlite3
+*.db-wal
+*.db-shm
+
+# Go 测试与覆盖率产物
+*.test
+coverage.out
+
+# Windows 系统文件
+Thumbs.db
+desktop.ini
+.codebuddy
+
+# 本地 Baili 开发工作流档案（不随开源仓库提交）
+.baili/
