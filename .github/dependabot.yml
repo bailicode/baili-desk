@@ -36,6 +36,13 @@ updates:
         update-types:
           - minor
           - patch
+    ignore:
+      # TypeScript 7 (tsgo) 移除 ./lib/tsc 导出，当前 vue-tsc 尚不兼容
+      - dependency-name: "typescript"
+        versions: [">=7.0.0"]
+      # Tailwind CSS v4 涉及 PostCSS 插件替换及 Element Plus / 双主题语义令牌迁移，需单独排期
+      - dependency-name: "tailwindcss"
+        versions: [">=4.0.0"]
     open-pull-requests-limit: 5
 
   - package-ecosystem: github-actions

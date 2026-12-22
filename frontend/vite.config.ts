@@ -1,9 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs'
+import { stripTypeScriptTypes } from 'node:module'
 import { fileURLToPath, URL } from 'node:url'
 import { join } from 'node:path'
 
 import vue from '@vitejs/plugin-vue'
-import { transformSync } from 'esbuild'
 import { defineConfig, type Plugin } from 'vite'
 
 const I18N_VIRTUAL_PREFIX = 'virtual:i18n/'
@@ -17,18 +17,17 @@ const SUPPORTED_I18N_LOCALES = ['zh-CN', 'en', 'ja'] as const
  * 原有 locales/*.ts 源码格式保持不变，不破坏单测校验。
  */
 function splitI18nLocalesPlugin(): Plugin {
-  const buildLocaleDict = (locale: string): Record<string, string> => {
+  const buildLocaleDict = async (locale: string): Promise<Record<string, string>> => {
     const out: Record<string, string> = {}
     const files = readdirSync(LOCALES_DIR)
       .filter((f) => f.endsWith('.ts'))
       .sort()
     for (const file of files) {
       const code = readFileSync(join(LOCALES_DIR, file), 'utf8')
-      const transformed = transformSync(code, { loader: 'ts', format: 'cjs' }).code
-      const mod = { exports: {} as Record<string, unknown> }
-      const fn = new Function('module', 'exports', transformed)
-      fn(mod, mod.exports)
-      for (const value of Object.values(mod.exports)) {
+      const stripped = stripTypeScriptTypes(code, { mode: 'strip' })
+      const dataUrl = `data:text/javascript;base64,${Buffer.from(stripped, 'utf8').toString('base64')}`
+      const mod = (await import(dataUrl)) as Record<string, unknown>
+      for (const value of Object.values(mod)) {
         if (!value || typeof value !== 'object') continue
         for (const [key, entry] of Object.entries(value as Record<string, Record<string, string>>)) {
           if (!entry || typeof entry !== 'object') continue
@@ -50,10 +49,10 @@ function splitI18nLocalesPlugin(): Plugin {
       }
       return undefined
     },
-    load(id) {
+    async load(id) {
       if (!id.startsWith(I18N_RESOLVED_PREFIX)) return undefined
       const loc = id.slice(I18N_RESOLVED_PREFIX.length)
-      const dict = buildLocaleDict(loc)
+      const dict = await buildLocaleDict(loc)
       return `export default ${JSON.stringify(dict)};`
     },
     handleHotUpdate(ctx) {
@@ -75,10 +74,6 @@ function splitI18nLocalesPlugin(): Plugin {
 // https://vitejs.dev/config/
 export default defineConfig({
   base: './',
-  esbuild: {
-    legalComments: 'none',
-    drop: ['debugger'],
-  },
   plugins: [splitI18nLocalesPlugin(), vue()],
   resolve: {
     alias: {
@@ -90,8 +85,9 @@ export default defineConfig({
     outDir: '../internal/web/dist',
     emptyOutDir: true,
     chunkSizeWarningLimit: 900,
-    rollupOptions: {
+    rolldownOptions: {
       output: {
+        comments: { legal: false },
         manualChunks(id) {
           const norm = id.replace(/\\/g, '/')
           if (norm.startsWith(I18N_RESOLVED_PREFIX)) {
