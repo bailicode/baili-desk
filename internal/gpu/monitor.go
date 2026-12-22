@@ -41,6 +41,10 @@ const (
 
 	// gpuMonitorMaxPoints 极端配置（24h × 1s）下的内存上限兜底。
 	gpuMonitorMaxPoints = 20000
+	// gpuArchiveMaxEntries keeps at most 3 archived PIDs in memory.
+	gpuArchiveMaxEntries = 3
+	// gpuArchiveMaxAge expires idle archived PIDs after 10 minutes.
+	gpuArchiveMaxAge = 10 * time.Minute
 )
 
 // MonitorProc 目标进程在同一时刻的 CPU / 内存读数，由 app 层注入。
@@ -121,9 +125,10 @@ type MonitorData struct {
 
 // gpuMonitorHistory 一次监控会话归档下来的历史（应用级，进程内）。
 type gpuMonitorHistory struct {
-	points    []MonitorPoint
-	startedAt time.Time
-	name      string
+	points     []MonitorPoint
+	startedAt  time.Time
+	name       string
+	archivedAt time.Time
 }
 
 // gpuMonitor 一次监控会话。stop 由 stopOnce 保证只关闭一次，done 只在
@@ -228,11 +233,13 @@ func (s *Service) archiveGPUMonitor(m *gpuMonitor) {
 	if m == nil {
 		return
 	}
+	now := time.Now()
 	m.mu.Lock()
 	h := gpuMonitorHistory{
-		points:    append([]MonitorPoint(nil), m.points...),
-		startedAt: m.startedAt,
-		name:      m.name,
+		points:     append([]MonitorPoint(nil), m.points...),
+		startedAt:  m.startedAt,
+		name:       m.name,
+		archivedAt: now,
 	}
 	m.mu.Unlock()
 
@@ -241,7 +248,56 @@ func (s *Service) archiveGPUMonitor(m *gpuMonitor) {
 		s.monArchive = make(map[int]*gpuMonitorHistory)
 	}
 	s.monArchive[m.pid] = &h
+	s.pruneArchiveLocked(now)
 	s.monMu.Unlock()
+}
+
+func (s *Service) pruneArchiveLocked(now time.Time) {
+	for pid, h := range s.monArchive {
+		if h == nil || (!h.archivedAt.IsZero() && now.Sub(h.archivedAt) > gpuArchiveMaxAge) {
+			delete(s.monArchive, pid)
+		}
+	}
+	for len(s.monArchive) > gpuArchiveMaxEntries {
+		var oldestPID int
+		var oldestAt time.Time
+		first := true
+		for pid, h := range s.monArchive {
+			if first || h.archivedAt.Before(oldestAt) {
+				oldestPID = pid
+				oldestAt = h.archivedAt
+				first = false
+			}
+		}
+		if first {
+			break
+		}
+		delete(s.monArchive, oldestPID)
+	}
+}
+
+// SetExternalDriver enables hub-driven monitoring (no per-monitor goroutine).
+func (s *Service) SetExternalDriver(enabled bool) {
+	s.monMu.Lock()
+	s.externalDriver = enabled
+	s.monMu.Unlock()
+}
+
+// IsMonitorActive reports whether a GPU monitor session is currently active.
+func (s *Service) IsMonitorActive() bool {
+	s.monMu.Lock()
+	m := s.mon
+	s.monMu.Unlock()
+	if m == nil {
+		return false
+	}
+	return m.state().Active
+}
+
+// ClearMonitorArchive stops any active monitor and immediately releases all
+// archived per-PID histories (invoked when the GPU monitor tab is closed).
+func (s *Service) ClearMonitorArchive() {
+	s.stopGPUMonitorForClose()
 }
 
 // StartGPUMonitor 启动或重新配置某个 PID 的 GPU 监控。
@@ -288,11 +344,13 @@ func (s *Service) StartGPUMonitor(pid, intervalMS, windowSec int, deps MonitorDe
 
 	// 从应用级仓库恢复这个 PID 此前采到的历史
 	s.monMu.Lock()
+	s.pruneArchiveLocked(now)
 	if h := s.monArchive[pid]; h != nil {
 		m.points = append(m.points, h.points...)
 		m.startedAt = h.startedAt
 		m.name = h.name
 	}
+	external := s.externalDriver
 	s.monMu.Unlock()
 	if m.startedAt.IsZero() {
 		m.startedAt = now
@@ -314,6 +372,15 @@ func (s *Service) StartGPUMonitor(pid, intervalMS, windowSec int, deps MonitorDe
 	s.mu.Unlock()
 	if m.name == "" {
 		m.name = "进程 " + strconv.Itoa(pid)
+	}
+
+	if external {
+		// Driven externally by TelemetryHub: do not spawn a dedicated goroutine.
+		close(m.done)
+		s.monMu.Lock()
+		s.mon = m
+		s.monMu.Unlock()
+		return m.state()
 	}
 
 	s.monMu.Lock()
@@ -428,13 +495,40 @@ func (s *Service) runGPUMonitor(m *gpuMonitor) {
 // 整卡指标来自 Service.Snapshot：它与页面轮询共用 800ms 节流，因此监听与页面
 // 同时运行时不会把 PDH 采集频率翻倍。进程级 CPU / 内存走注入的 deps.Proc，
 // 与进程资源页共用同一份 CPU 差值基线。
+// TickExternalMonitor records one point from a shared hub snapshot if the active
+// monitor is due for a sample (zero extra goroutines or PDH queries).
+func (s *Service) TickExternalMonitor(now time.Time, snap Snapshot, procFn func(int) MonitorProc) {
+	s.monMu.Lock()
+	m := s.mon
+	s.monMu.Unlock()
+	if m == nil {
+		return
+	}
+	select {
+	case <-m.stop:
+		return
+	default:
+	}
+	m.mu.Lock()
+	last := m.lastSampleAt
+	interval := m.interval
+	m.mu.Unlock()
+	if last > 0 && now.Sub(time.UnixMilli(last)) < interval {
+		return
+	}
+	s.recordGPUMonitorPoint(m, now, snap, procFn)
+}
+
 func (s *Service) sampleGPUMonitor(m *gpuMonitor) {
 	now := time.Now()
 	snap, _ := s.Snapshot() // 采集失败时返回缓存点，不打断已有曲线
+	s.recordGPUMonitorPoint(m, now, snap, m.deps.Proc)
+}
 
+func (s *Service) recordGPUMonitorPoint(m *gpuMonitor, now time.Time, snap Snapshot, procFn func(int) MonitorProc) {
 	var proc MonitorProc
-	if m.deps.Proc != nil {
-		proc = m.deps.Proc(m.pid)
+	if procFn != nil {
+		proc = procFn(m.pid)
 	}
 
 	p := MonitorPoint{
@@ -459,10 +553,8 @@ func (s *Service) sampleGPUMonitor(m *gpuMonitor) {
 			break
 		}
 	}
-	// 有进程侧读数时以它为准（进程还在跑但当前没占 GPU 时，GPU 计数器里
-	// 不会有这个 PID 的记录，只用 found 判断会误报已退出）。
 	p.Present = found
-	if m.deps.Proc != nil {
+	if procFn != nil {
 		p.Present = proc.Present
 	}
 

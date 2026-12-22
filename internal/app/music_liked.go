@@ -162,11 +162,12 @@ func (a *App) MusicLikeSet(trackID, title, artist, album, coverURL string, durat
 
 	// 2) 尽力同步云端：未登录 / 接口失效都不改变本地结果
 	credential, credReason := a.loadMusicCredentialForBinding()
-	if credReason != "" || a.musicCatalog == nil {
+	cat := a.ensureMusicCatalog()
+	if credReason != "" || cat == nil {
 		result.Reason = musicReasonOK
 		result.Message = likeMessage(like, true)
 		result.CloudMessage = "尚未登录曲库服务账号，已保存到本机；登录后会自动同步"
-		if a.musicCatalog == nil {
+		if cat == nil {
 			result.Reason = musicReasonOK
 			result.Message = likeMessage(like, true)
 			result.CloudMessage = "曲库服务暂不可用，已保存到本机"
@@ -175,7 +176,7 @@ func (a *App) MusicLikeSet(trackID, title, artist, album, coverURL string, durat
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), musicRequestTimeout)
 	defer cancel()
-	if err := a.musicCatalog.SetTrackLike(ctx, credential, trackID, like); err != nil {
+	if err := cat.SetTrackLike(ctx, credential, trackID, like); err != nil {
 		a.log.Warn().Err(err).Str("track_id", trackID).Bool("like", like).Msg("同步云端红心失败")
 		result.Reason = musicReasonOK
 		result.Message = likeMessage(like, true)

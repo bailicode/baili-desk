@@ -11,7 +11,7 @@
  * 口径全部由后端 todo.Service.Stats 一次算好（前端只负责画），浏览器预览时
  * 由 api/preview-todo 的同名实现镜像同一套口径。
  */
-import { computed, onBeforeUnmount, onMounted, ref, type Component } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, type Component } from 'vue'
 import { ElButton, ElIcon } from 'element-plus'
 import { Box, Clock, DataLine, List, Refresh, TrendCharts, Trophy } from '@element-plus/icons-vue'
 import EChart from '@/components/baili-work/EChart.vue'
@@ -19,6 +19,7 @@ import StatsPanel from '@/components/todo/StatsPanel.vue'
 import { useI18n } from '@/i18n'
 import { useChartColors, withAlpha } from '@/utils/chartColors'
 import type { EChartsCoreOption } from 'echarts/core'
+import { useTabActive } from '@/composables/useTabActive'
 import { loadStats, subscribeTodoEvents } from '@/api/todo'
 import { useCountUp } from '@/utils/animate'
 import { priorityMeta } from '@/utils/todo-priority'
@@ -31,7 +32,14 @@ function tOr(key: string, fallback: string): string {
   return res === key ? fallback : res
 }
 
-const stats = ref<TodoStats | null>(null)
+const stats = shallowRef<TodoStats | null>(null)
+let stale = false
+const tabActive = useTabActive((active) => {
+  if (active && stale) {
+    stale = false
+    void refresh()
+  }
+})
 const loading = ref(false)
 const error = ref('')
 
@@ -747,12 +755,18 @@ function onVisible(): void {
 
 onMounted(() => {
   void refresh()
-  unsubscribe = subscribeTodoEvents({ onUpdated: () => void refresh() })
+  unsubscribe = subscribeTodoEvents({
+    onUpdated: () => {
+      if (tabActive.value) void refresh()
+      else stale = true
+    },
+  })
   document.addEventListener('visibilitychange', onVisible)
 })
 onBeforeUnmount(() => {
   unsubscribe?.()
   document.removeEventListener('visibilitychange', onVisible)
+  stats.value = null
 })
 </script>
 
@@ -838,7 +852,7 @@ onBeforeUnmount(() => {
             :empty="!stats"
             min-height="196px"
           >
-            <EChart v-if="completionGauge" :option="completionGauge" />
+            <EChart v-if="completionGauge" :option="completionGauge" lazy />
           </StatsPanel>
 
           <StatsPanel
@@ -850,7 +864,7 @@ onBeforeUnmount(() => {
             :empty="!stats || stats.dueDone === 0"
             min-height="196px"
           >
-            <EChart v-if="onTimeGauge" :option="onTimeGauge" />
+            <EChart v-if="onTimeGauge" :option="onTimeGauge" lazy />
           </StatsPanel>
 
           <StatsPanel
@@ -862,7 +876,7 @@ onBeforeUnmount(() => {
             :empty="!stats || stats.unfinished === 0"
             min-height="196px"
           >
-            <EChart v-if="freshGauge" :option="freshGauge" />
+            <EChart v-if="freshGauge" :option="freshGauge" lazy />
           </StatsPanel>
         </div>
 
@@ -877,7 +891,7 @@ onBeforeUnmount(() => {
             :empty="trendEmpty"
             min-height="300px"
           >
-            <EChart v-if="trendOption" :option="trendOption" />
+            <EChart v-if="trendOption" :option="trendOption" lazy />
           </StatsPanel>
 
           <StatsPanel
@@ -889,7 +903,7 @@ onBeforeUnmount(() => {
             :empty="trendEmpty"
             min-height="300px"
           >
-            <EChart v-if="backlogOption" :option="backlogOption" />
+            <EChart v-if="backlogOption" :option="backlogOption" lazy />
           </StatsPanel>
         </div>
 
@@ -904,7 +918,7 @@ onBeforeUnmount(() => {
             :empty="statusEmpty"
             min-height="320px"
           >
-            <EChart v-if="statusPieOption" :option="statusPieOption" />
+            <EChart v-if="statusPieOption" :option="statusPieOption" lazy />
           </StatsPanel>
 
           <StatsPanel
@@ -916,7 +930,7 @@ onBeforeUnmount(() => {
             :empty="priorityEmpty"
             min-height="320px"
           >
-            <EChart v-if="priorityBarOption" :option="priorityBarOption" />
+            <EChart v-if="priorityBarOption" :option="priorityBarOption" lazy />
           </StatsPanel>
         </div>
 
@@ -931,7 +945,7 @@ onBeforeUnmount(() => {
             :empty="!stats || stats.unfinished === 0"
             min-height="290px"
           >
-            <EChart v-if="dueBarOption" :option="dueBarOption" />
+            <EChart v-if="dueBarOption" :option="dueBarOption" lazy />
           </StatsPanel>
 
           <StatsPanel
@@ -943,7 +957,7 @@ onBeforeUnmount(() => {
             :empty="!stats || stats.unfinished === 0"
             min-height="290px"
           >
-            <EChart v-if="ageRoseOption" :option="ageRoseOption" />
+            <EChart v-if="ageRoseOption" :option="ageRoseOption" lazy />
           </StatsPanel>
         </div>
 
@@ -959,7 +973,7 @@ onBeforeUnmount(() => {
             :empty="!stats || !stats.heatmap.length"
             min-height="266px"
           >
-            <EChart v-if="heatOption" :option="heatOption" />
+            <EChart v-if="heatOption" :option="heatOption" lazy />
           </StatsPanel>
         </div>
       </div>

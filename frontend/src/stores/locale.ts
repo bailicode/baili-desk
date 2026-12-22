@@ -1,11 +1,9 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
-import en from 'element-plus/es/locale/lang/en'
-import ja from 'element-plus/es/locale/lang/ja'
-import zhCn from 'element-plus/es/locale/lang/zh-cn'
+import { computed, ref, shallowRef } from 'vue'
+import type { Language } from 'element-plus/es/locale'
 
 import { GetLocale, GetSystemLocale, SetLocale, isWailsRuntime } from '@/api/backend'
-import { setActiveLocale, t } from '@/i18n'
+import { loadLocale, setActiveLocale, t } from '@/i18n'
 import {
   LOCALE_MODES,
   browserLanguageCandidates,
@@ -20,11 +18,16 @@ import {
 const STORAGE_KEY = 'wb-locale'
 const STORAGE_SYS_KEY = 'wb-locale-system'
 
-const EL_LOCALES = {
-  'zh-CN': zhCn,
-  en,
-  ja,
-} as const
+async function importElLocale(loc: SupportedLocale): Promise<Language> {
+  switch (loc) {
+    case 'zh-CN':
+      return (await import('element-plus/es/locale/lang/zh-cn')).default
+    case 'en':
+      return (await import('element-plus/es/locale/lang/en')).default
+    case 'ja':
+      return (await import('element-plus/es/locale/lang/ja')).default
+  }
+}
 
 function readCachedMode(): LocaleMode | null {
   try {
@@ -59,23 +62,25 @@ function applyDocumentLocale(loc: SupportedLocale): void {
 
 /**
  * 界面语言 store：四态（auto 跟随系统 / zh-CN / en / ja）的单一真相源。
- *
- * - systemLocale：优先来自 Go 侧操作系统显示语言，浏览器预览或 OS 不可判定时自动回落到 navigator.languages；
- * - locale：实际生效的语言（zh-CN / en / ja），实时驱动全站翻译词典、Element Plus 组件包与 <html lang>；
- * - 持久化：localStorage 缓存（首屏零闪烁）+ 后端 SQLite（跨清缓存保留，并同步原生窗口标题与托盘菜单）。
+ * 按需加载当前生效的词典与 Element Plus 语言包，内存中始终只常驻 1 种语言。
  */
 export const useLocaleStore = defineStore('locale', () => {
   const browserFallback = detectSystemLocale(browserLanguageCandidates(), 'en')
   const mode = ref<LocaleMode>(readCachedMode() ?? 'auto')
   const systemLocale = ref<SupportedLocale>(readCachedSystemLocale() ?? browserFallback)
+  const elLocale = shallowRef<Language | undefined>(undefined)
 
   const locale = computed<SupportedLocale>(() => resolveLocale(mode.value, systemLocale.value))
-  const elLocale = computed(() => EL_LOCALES[locale.value])
 
   let langListenerBound = false
+  let commitSeq = 0
 
-  function commit(): void {
+  async function loadAndCommit(): Promise<void> {
+    const seq = ++commitSeq
     const resolved = locale.value
+    const [, elPkg] = await Promise.all([loadLocale(resolved), importElLocale(resolved)])
+    if (seq !== commitSeq) return
+    elLocale.value = elPkg
     setActiveLocale(resolved)
     applyDocumentLocale(resolved)
   }
@@ -94,7 +99,7 @@ export const useLocaleStore = defineStore('locale', () => {
     const changed = mode.value !== next
     mode.value = next
     writeStorage(STORAGE_KEY, next)
-    commit()
+    void loadAndCommit()
     if (changed || isWailsRuntime()) {
       void syncBackend(next)
     }
@@ -105,16 +110,16 @@ export const useLocaleStore = defineStore('locale', () => {
     const nextSys = detectSystemLocale(browserLanguageCandidates(), 'en')
     systemLocale.value = nextSys
     writeStorage(STORAGE_SYS_KEY, nextSys)
-    commit()
+    void loadAndCommit()
   }
 
   async function init(): Promise<void> {
-    // 1) 本地缓存 + 浏览器语言立刻落盘，避免首屏语言闪烁
+    // 1) 本地缓存 + 浏览器语言立刻确定并等待单语包就绪，确保首屏挂载零闪烁
     const cachedMode = readCachedMode()
     mode.value = cachedMode ?? 'auto'
     const browserSys = detectSystemLocale(browserLanguageCandidates(), 'en')
     systemLocale.value = isWailsRuntime() ? (readCachedSystemLocale() ?? browserSys) : browserSys
-    commit()
+    await loadAndCommit()
 
     // 2) 桌面端向 Go 侧读取权威系统显示语言与持久化语言模式
     if (isWailsRuntime()) {
@@ -124,6 +129,7 @@ export const useLocaleStore = defineStore('locale', () => {
           GetLocale().catch(() => ''),
         ])
         const resolvedSys = matchSupportedLocale(osLoc) ?? browserSys
+        const prevLoc = locale.value
         systemLocale.value = resolvedSys
         writeStorage(STORAGE_SYS_KEY, resolvedSys)
 
@@ -132,7 +138,9 @@ export const useLocaleStore = defineStore('locale', () => {
           mode.value = normalized
           writeStorage(STORAGE_KEY, normalized)
         }
-        commit()
+        if (locale.value !== prevLoc) {
+          await loadAndCommit()
+        }
         void syncBackend(mode.value)
       } catch {
         /* 保持当前判定 */
@@ -145,6 +153,13 @@ export const useLocaleStore = defineStore('locale', () => {
     }
   }
 
+  function dispose(): void {
+    if (langListenerBound && typeof window !== 'undefined') {
+      window.removeEventListener('languagechange', onBrowserLanguageChange)
+      langListenerBound = false
+    }
+  }
+
   return {
     mode,
     systemLocale,
@@ -152,5 +167,6 @@ export const useLocaleStore = defineStore('locale', () => {
     elLocale,
     init,
     setMode,
+    dispose,
   }
 })

@@ -3,15 +3,15 @@ package app
 import (
 	"context"
 	"encoding/json"
-	"net/http"
 	"time"
 
+	"github.com/bailicode/baili-desk/internal/httpx"
 	"github.com/bailicode/baili-desk/internal/store"
 	"github.com/bailicode/baili-desk/internal/themeauto"
 )
 
 // autoThemeHTTPClient 专用于 IP 定位请求：短超时，避免离线时拖慢首屏。
-var autoThemeHTTPClient = &http.Client{Timeout: 5 * time.Second}
+var autoThemeHTTPClient = httpx.NewClient(5 * time.Second)
 
 // autoThemeLocationTTL 是本地定位缓存的有效期：过期后重新定位，避免搬家/出差后
 // 仍按旧经纬度计算日出日落。

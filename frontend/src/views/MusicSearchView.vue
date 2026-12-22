@@ -6,7 +6,7 @@
  * 逐字歌词在播放页呈现。骨架屏 / 空状态 / 错误状态分开呈现，失败文案来自
  * Go 绑定边界，前端不上抛原始错误、不白屏。
  */
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { Box, Headset, List, Refresh, Search, VideoPlay, WarningFilled } from '@element-plus/icons-vue'
 
 import { musicSearch } from '@/api/backend'
@@ -21,6 +21,7 @@ import {
   type MusicSearchResult,
   type MusicTrack,
 } from '@/types/music'
+import { musicCoverThumb } from '@/utils/music-cover'
 import { formatDuration } from '@/utils/musicFormat'
 
 const { t } = useI18n()
@@ -31,7 +32,7 @@ const keyword = ref('')
 const loading = ref(false)
 const searched = ref(false)
 const errorText = ref('')
-const result = ref<MusicSearchResult>({
+const result = shallowRef<MusicSearchResult>({
   tracks: [],
   playlists: [],
   artists: [],
@@ -193,7 +194,8 @@ function openSettings(): void {
               <div class="track-cover music-cover">
                 <img
                   v-if="track.cover_url"
-                  :src="track.cover_url"
+                  :src="musicCoverThumb(track.cover_url, 80)"
+                  decoding="async"
                   :alt="t('music.common.albumCoverAlt', { title: track.title })"
                   loading="lazy"
                 />
@@ -218,7 +220,7 @@ function openSettings(): void {
           <div class="music-track-list">
             <div v-for="pl in result.playlists" :key="pl.id" class="music-track-row result-row">
               <div class="track-cover music-cover">
-                <img v-if="pl.cover_url" :src="pl.cover_url" :alt="t('music.common.playlistCoverAlt', { name: pl.name })" loading="lazy" />
+                <img v-if="pl.cover_url" :src="musicCoverThumb(pl.cover_url, 240)" decoding="async" :alt="t('music.common.playlistCoverAlt', { name: pl.name })" loading="lazy" />
                 <el-icon v-else :size="18" class="text-c-muted"><List /></el-icon>
               </div>
               <div class="min-w-0 flex-1">
@@ -237,7 +239,7 @@ function openSettings(): void {
           <div class="music-track-list">
             <div v-for="artist in result.artists" :key="artist.id" class="music-track-row result-row">
               <div class="track-cover is-round music-cover">
-                <img v-if="artist.cover_url" :src="artist.cover_url" :alt="t('music.common.artistAvatarAlt', { name: artist.name })" loading="lazy" />
+                <img v-if="artist.cover_url" :src="musicCoverThumb(artist.cover_url, 120)" decoding="async" :alt="t('music.common.artistAvatarAlt', { name: artist.name })" loading="lazy" />
                 <el-icon v-else :size="18" class="text-c-muted"><Headset /></el-icon>
               </div>
               <div class="min-w-0 flex-1">

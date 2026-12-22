@@ -12,7 +12,7 @@
 请勿通过公开 Issue 报告安全问题。
 
 - 首选：本仓库 **Security** → **Report a vulnerability**，通过 GitHub 私下报告。
-- 备用：发邮件至 <findhtop@163.com>。
+- 备用：发邮件至 <hi@bailicode.com>。
 
 请尽量提供：受影响版本、复现步骤、影响范围、PoC。
 

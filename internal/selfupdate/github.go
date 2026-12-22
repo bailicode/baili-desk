@@ -13,6 +13,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/bailicode/baili-desk/internal/httpx"
 )
 
 const (
@@ -38,7 +40,7 @@ func NewClient() *Client {
 	return &Client{
 		APIURL: defaultAPIURL,
 		WebURL: defaultWebURL,
-		HTTP:   &http.Client{Timeout: 15 * time.Second},
+		HTTP:   httpx.NewClient(15 * time.Second),
 	}
 }
 
@@ -222,7 +224,7 @@ func (c *Client) checkWeb(ctx context.Context, currentVersion string) (*Release,
 
 func (c *Client) httpClient() *http.Client {
 	if c == nil || c.HTTP == nil {
-		return &http.Client{Timeout: 15 * time.Second}
+		return httpx.NewClient(15 * time.Second)
 	}
 	return c.HTTP
 }

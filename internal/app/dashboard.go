@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bailicode/baili-desk/internal/gpu"
 	"github.com/bailicode/baili-desk/internal/logging"
 	"github.com/bailicode/baili-desk/internal/processes"
 	"github.com/bailicode/baili-desk/internal/traffic"
@@ -228,10 +229,8 @@ func (a *App) GetDashboard() Dashboard {
 	return d
 }
 
-// processSnapshot 取一次进程快照，供工作台自身进程信息使用。
-//
-// 与 GetProcessSnapshot 的区别：不补中文标注、不触发 AI 补全队列——
-// 仪表盘每 10 秒轮询一次，走那条路径会无谓地唤醒后台 AI 请求。
+// processSnapshot returns the cached process snapshot when available so Dashboard
+// and fallback paths avoid re-enumerating processes or triggering GPU subprocesses.
 func (a *App) processSnapshot() processes.Snapshot {
 	if a.procs == nil {
 		return processes.Snapshot{
@@ -240,7 +239,10 @@ func (a *App) processSnapshot() processes.Snapshot {
 			Message:     "进程采集服务未初始化",
 		}
 	}
-	return a.procs.Snapshot(a.processGPUContext())
+	if snap, ok := a.procs.LastSnapshot(); ok {
+		return snap
+	}
+	return a.procs.Snapshot(a.processSummaryGPUContext())
 }
 
 func firstNonEmpty(values ...string) string {
@@ -325,6 +327,15 @@ func (a *App) dashboardTrend() DashboardTrend {
 		out.LoadError = "榜单服务未初始化"
 		return out
 	}
+
+	ver := a.ts.Version()
+	a.dashTrendMu.Lock()
+	if a.dashTrendValid && a.dashTrendVer == ver {
+		cached := a.dashTrendCache
+		a.dashTrendMu.Unlock()
+		return cached
+	}
+	a.dashTrendMu.Unlock()
 
 	m := a.ts.Meta()
 	out.LoadError = m.LoadError
@@ -414,6 +425,14 @@ func (a *App) dashboardTrend() DashboardTrend {
 		days = days[len(days)-30:]
 	}
 	out.Daily = days
+	a.dashTrendMu.Lock()
+	a.dashTrendVer = ver
+	a.dashTrendCache = out
+	a.dashTrendValid = true
+	a.dashTrendMu.Unlock()
+	if !strings.HasPrefix(a.currentActiveView(), "trend-") {
+		a.ts.ReleaseSnapshot()
+	}
 	return out
 }
 
@@ -456,7 +475,7 @@ func (a *App) dashboardPorts() DashboardPorts {
 		out.Message = "端口服务未初始化"
 		return out
 	}
-	snap, err := a.ports.List()
+	snap, err := a.ports.ListCached(10 * time.Second)
 	if err != nil {
 		out.Message = err.Error()
 		return out
@@ -524,7 +543,11 @@ func (a *App) dashboardGPU() DashboardGPU {
 		out.Message = "GPU 服务未初始化"
 		return out
 	}
-	snap, err := a.gpu.Snapshot()
+	snap, err := a.gpu.SampleWithOptions(gpu.SampleOptions{
+		NeedProcesses: false,
+		NeedSensors:   true,
+		NeedNames:     false,
+	})
 	if err != nil {
 		out.Message = err.Error()
 		return out

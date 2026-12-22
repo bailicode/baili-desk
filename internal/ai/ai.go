@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/bailicode/baili-desk/internal/config"
+	"github.com/bailicode/baili-desk/internal/httpx"
 )
 
 // Client 统一的对话式大模型客户端接口。
@@ -182,7 +183,7 @@ func newOpenAIClient(cfg config.AI) *openAIClient {
 		baseURL: baseURL,
 		apiKey:  cfg.APIKey,
 		model:   model,
-		client:  &http.Client{Timeout: timeout(cfg)},
+		client:  httpx.NewClient(timeout(cfg)),
 		info:    newEndpointInfo(cfg),
 	}
 }
@@ -254,7 +255,7 @@ func newAnthropicClient(cfg config.AI) *anthropicClient {
 		baseURL: baseURL,
 		apiKey:  cfg.APIKey,
 		model:   model,
-		client:  &http.Client{Timeout: timeout(cfg)},
+		client:  httpx.NewClient(timeout(cfg)),
 		info:    newEndpointInfo(cfg),
 	}
 }
@@ -328,7 +329,7 @@ func newGeminiClient(cfg config.AI) *geminiClient {
 		baseURL: baseURL,
 		apiKey:  cfg.APIKey,
 		model:   model,
-		client:  &http.Client{Timeout: timeout(cfg)},
+		client:  httpx.NewClient(timeout(cfg)),
 		info:    newEndpointInfo(cfg),
 	}
 }

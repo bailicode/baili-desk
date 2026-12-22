@@ -14,3 +14,13 @@ export interface TodoAddSubRequest {
 
 /** TodoView 提供的请求信号 */
 export const TODO_ADD_SUB_KEY: InjectionKey<Ref<TodoAddSubRequest | null>> = Symbol('todo-add-sub')
+
+/** 递归任务节点的收缩/展开上下文，由 TodoView 统一提供与持久化 */
+export interface TodoCollapseContext {
+  isCollapsed: (id: number) => boolean
+  toggle: (id: number) => void
+  expand: (id: number) => void
+}
+
+/** TodoView 提供的树节点收缩/展开控制器 */
+export const TODO_COLLAPSE_KEY: InjectionKey<TodoCollapseContext> = Symbol('todo-collapse')

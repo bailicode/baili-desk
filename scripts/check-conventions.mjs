@@ -215,6 +215,157 @@ if (versionCheck.status !== 0) {
   note(`version: ${(versionCheck.stderr || versionCheck.stdout).trim().replace(/\n/g, '; ')}`)
 }
 
+// 13. Memory & performance lifecycle guardrails (/baili-fix strict permanent gates).
+const viewContainer = read('frontend/src/components/baili-work/ViewContainer.vue')
+if (!/touchWeightedTabCache/.test(viewContainer) || !/evictIdleTabs/.test(viewContainer)) {
+  note('memory: ViewContainer.vue must enforce weighted KeepAlive budget (touchWeightedTabCache) and idle TTL hibernation (evictIdleTabs)')
+}
+const echartVue = read('frontend/src/components/baili-work/EChart.vue')
+if (!/useTabActive/.test(echartVue) || !/\.dispose\(\)/.test(echartVue)) {
+  note('memory: EChart.vue must use useTabActive and dispose() charts on deactivation')
+}
+function walkVueFiles(dir) {
+  const out = []
+  for (const ent of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, ent.name)
+    if (ent.isDirectory()) out.push(...walkVueFiles(full))
+    else if (ent.name.endsWith('.vue')) out.push(full)
+  }
+  return out
+}
+for (const file of walkVueFiles(join(ROOT, 'frontend/src'))) {
+  const src = readFileSync(file, 'utf8')
+  for (const m of src.matchAll(/<el-(drawer|dialog)\b[^>]*>/g)) {
+    const tag = m[0]
+    const rel = file.slice(ROOT.length + 1).replace(/\\/g, '/')
+    if (/:destroy-on-close\s*=\s*["']false["']/.test(tag)) {
+      note(`memory: ${rel} forbids :destroy-on-close="false" on <el-${m[1]}>`)
+    } else if (!/\bdestroy-on-close\b/.test(tag)) {
+      note(`memory: ${rel} <el-${m[1]}> must specify destroy-on-close`)
+    }
+  }
+}
+const storeGo = read('internal/store/store.go')
+const storeGoCode = storeGo.replace(/\/\/.*$/gm, '')
+if (/SetMaxOpenConns\(\s*1\s*\)/.test(storeGoCode)) {
+  note('db: internal/store/store.go must NEVER call SetMaxOpenConns(1) (causes nested-rows self-deadlock)')
+}
+if (!/SetConnMaxIdleTime\(/.test(storeGo) || !/cache_size\(/.test(storeGo)) {
+  note('db: internal/store/store.go must configure SetConnMaxIdleTime and cache_size pragma')
+}
+const playerBarVue = read('frontend/src/components/PlayerBar.vue')
+const playerMounted = playerBarVue.match(/onMounted\(\(\) => \{[\s\S]*?\n\}\)/)
+if (playerMounted && /dlnaTimer\s*=\s*setInterval/.test(playerMounted[0])) {
+  note('memory: PlayerBar.vue must not unconditionally start dlnaTimer in onMounted (gate on player.dlnaCasting)')
+}
+const healthSvcGo = read('internal/health/service.go')
+if (!/s\.statsDirty/.test(healthSvcGo) || !/s\.cachedToday/.test(healthSvcGo)) {
+  note('perf: internal/health/service.go must cache SQLite stats (statsDirty / cachedToday) instead of querying every 1s tick')
+}
+const cliGo = read('internal/cli/cli.go')
+if (!/WebviewGpuIsDisabled/.test(cliGo)) {
+  note('memory: internal/cli/cli.go must configure WebviewGpuIsDisabled on Windows options')
+}
+const memLimitMatch = cliGo.match(/debug\.SetMemoryLimit\(\s*(\d+)\s*<<\s*20\s*\)/)
+if (!memLimitMatch || Number(memLimitMatch[1]) > 32) {
+  note('memory: internal/cli/cli.go must set debug.SetMemoryLimit(<= 32 << 20)')
+}
+if (!/\.width\s*=\s*0/.test(echartVue) || !/\.height\s*=\s*0/.test(echartVue)) {
+  note('memory: EChart.vue must zero canvas dimensions (width = 0 / height = 0) before dispose()')
+}
+for (const rel of [
+  'frontend/src/api/todo.ts',
+  'frontend/src/api/game.ts',
+  'frontend/src/api/checkin.ts',
+  'frontend/src/api/countdown.ts',
+  'frontend/src/api/backend.ts',
+  'frontend/src/stores/app.ts',
+]) {
+  const src = read(rel)
+  if (/^\s*import\s+[\s\S]*?from\s+['"]@\/api\/preview/m.test(src)) {
+    note(`memory: ${rel} must not statically import @/api/preview* (use dynamic import)`)
+  }
+}
+const homeVue = read('frontend/src/views/HomeView.vue')
+if (/^\s*import\s+EChart\s+from\b/m.test(homeVue) || !/defineAsyncComponent/.test(homeVue)) {
+  note('memory: HomeView.vue must lazy-load EChart.vue via defineAsyncComponent')
+}
+if (!/<audio\b[^>]*\bv-if="player\.audioActive"/s.test(playerBarVue)) {
+  note('memory: PlayerBar.vue must lazy-mount <audio> gated by v-if="player.audioActive"')
+}
+
+// 14. Brand & About identity anti-regression guardrails (/baili-fix strict permanent gates).
+const aboutVue = read('frontend/src/views/AboutView.vue')
+if (
+  !/const\s+AUTHOR_HANDLE\s*=\s*'bailicode'/.test(aboutVue) ||
+  !/const\s+AUTHOR_HOMEPAGE\s*=\s*'https:\/\/desk\.bailicode\.com'/.test(aboutVue) ||
+  !/const\s+AUTHOR_EMAIL\s*=\s*'hi@bailicode\.com'/.test(aboutVue) ||
+  !/const\s+AUTHOR_HOMEPAGE_LABEL\s*=\s*new URL\(AUTHOR_HOMEPAGE\)\.host/.test(aboutVue)
+) {
+  note('brand: AboutView.vue must define canonical bailicode / https://desk.bailicode.com / hi@bailicode.com and derive AUTHOR_HOMEPAGE_LABEL')
+}
+const aboutTemplate = aboutVue.slice(aboutVue.indexOf('<template>'))
+if (/desk\.bailicode\.com|7778880\.xyz/.test(aboutTemplate)) {
+  note('brand: AboutView.vue template must render {{ AUTHOR_HOMEPAGE_LABEL }} instead of hardcoding domain')
+}
+const settingsLocale = read('frontend/src/i18n/locales/settings.ts')
+if (
+  !/'zh-CN':\s*'您的个人工作空间，完全本地。'/.test(settingsLocale) ||
+  !/en:\s*'Your Personal Workspace, Entirely Local\.'/.test(settingsLocale)
+) {
+  note('brand: frontend/src/i18n/locales/settings.ts about.tagline must match canonical zh-CN/en copy')
+}
+const darwinPlist = read('build/darwin/Info.plist')
+const autostartGo = read('internal/autostart/autostart.go')
+if (!/<string>com\.bailicode\.desk<\/string>/.test(darwinPlist) || !/MacLabel\s*=\s*"com\.bailicode\.desk"/.test(autostartGo)) {
+  note('brand: build/darwin/Info.plist and internal/autostart/autostart.go must use com.bailicode.desk')
+}
+const brandTextExts = new Set(['.ts', '.js', '.mjs', '.mts', '.vue', '.go', '.html', '.svg', '.css', '.md', '.yml', '.yaml', '.json', '.iss', '.plist'])
+function walkBrandFiles(relPath) {
+  const full = join(ROOT, relPath)
+  if (!existsSync(full)) return []
+  const out = []
+  for (const ent of readdirSync(full, { withFileTypes: true })) {
+    if (ent.name === 'node_modules' || ent.name === 'dist' || ent.name === 'bin' || ent.name === 'Output') continue
+    const childRel = `${relPath}/${ent.name}`.replace(/\\/g, '/')
+    if (ent.isDirectory()) out.push(...walkBrandFiles(childRel))
+    else if (ent.name === 'NOTICE' || ent.name === 'Makefile' || [...brandTextExts].some((ext) => ent.name.endsWith(ext))) out.push(childRel)
+  }
+  return out
+}
+const brandTargets = [
+  'frontend/index.html',
+  'wails.json',
+  'DISCLAIMER.md',
+  'NOTICE',
+  'THIRD_PARTY_NOTICES.md',
+  'README.md',
+  'README.en.md',
+  'README.ja.md',
+  'Makefile',
+  'main.go',
+  ...walkBrandFiles('frontend/src'),
+  ...walkBrandFiles('frontend/public'),
+  ...walkBrandFiles('internal'),
+  ...walkBrandFiles('cmd'),
+  ...walkBrandFiles('build'),
+  ...walkBrandFiles('.github'),
+  ...walkBrandFiles('landing'),
+  ...walkBrandFiles('manual'),
+]
+const staleBrandTokens = ['7778880.xyz', 'findhtop@163.com', 'com.yezihack.', '百里觅码工作台', '百里觅码ワークベンチ', 'yezihack']
+for (const rel of brandTargets) {
+  let content = read(rel)
+  if (rel === 'internal/app/locale.go') content = content.replace('legacyDefaultAppTitleZh = "百里觅码工作台"', '')
+  if (rel === 'internal/app/locale_test.go') content = content.replaceAll('localizedAppTitle(LocaleZhCN, "百里觅码工作台")', '').replaceAll('localizedAppTitle(LocaleEn, "百里觅码工作台")', '').replaceAll('localizedAppTitle(LocaleJa, "百里觅码工作台")', '')
+  if (rel === 'frontend/src/i18n/index.ts') content = content.replace("trimmed === '百里觅码工作台'", '')
+  for (const token of staleBrandTokens) {
+    if (content.includes(token)) {
+      note(`brand: stale token '${token}' found in ${rel}`)
+    }
+  }
+}
+
 if (errors.length) {
   console.error(`check-conventions: ${errors.length} violation(s)`)
   for (const e of errors) console.error(`  - ${e}`)

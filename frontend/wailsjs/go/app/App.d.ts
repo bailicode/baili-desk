@@ -5,6 +5,7 @@ import {ainews} from '../models';
 import {favorites} from '../models';
 import {backup} from '../models';
 import {checkin} from '../models';
+import {modules} from '../models';
 import {countdown} from '../models';
 import {context} from '../models';
 import {badge} from '../models';
@@ -72,6 +73,8 @@ export function CheckinHeatmap():Promise<checkin.Heatmap>;
 export function CheckinUndo(arg1:number):Promise<void>;
 
 export function ClearAICooldowns():Promise<void>;
+
+export function CompleteOnboarding(arg1:modules.Config):Promise<void>;
 
 export function CountdownAdd(arg1:countdown.Input):Promise<countdown.Detail>;
 
@@ -305,6 +308,8 @@ export function NoteSaveAsset(arg1:string,arg2:string):Promise<string>;
 
 export function NoteUpdate(arg1:number,arg2:string,arg3:string,arg4:string):Promise<void>;
 
+export function NotifyWindowVisible(arg1:boolean):Promise<void>;
+
 export function OpenAppPath(arg1:string):Promise<void>;
 
 export function OpenExternalLink(arg1:string):Promise<void>;
@@ -315,6 +320,8 @@ export function Quit():Promise<void>;
 
 export function RefreshTrendData():Promise<trendshift.Meta>;
 
+export function ReleaseModuleMemory(arg1:Array<string>,arg2:string):Promise<void>;
+
 export function RemoveFavorite(arg1:string):Promise<void>;
 
 export function ResetGpuMonitor(arg1:number):Promise<gpu.MonitorState>;
@@ -324,6 +331,8 @@ export function ResetProcessMonitor(arg1:string):Promise<processes.MonitorState>
 export function ResetTrafficSession():Promise<void>;
 
 export function SaveSettings(arg1:app.AppSettings):Promise<void>;
+
+export function SetActiveView(arg1:string,arg2:boolean):Promise<void>;
 
 export function SetAutoStart(arg1:boolean):Promise<void>;
 
@@ -430,6 +439,8 @@ export function TodoStats():Promise<todo.Stats>;
 export function TodoStopFocus(arg1:number):Promise<void>;
 
 export function TodoToggleDone(arg1:number):Promise<void>;
+
+export function TriggerMemoryTrim(arg1:boolean):Promise<void>;
 
 export function UpdateTrendData():Promise<trendshift.UpdateResult>;
 

@@ -15,6 +15,7 @@ import (
 // EventHooks 允许宿主（internal/app）订阅健康引擎的实时状态与事件广播。
 type EventHooks struct {
 	OnStateUpdate     func(snap Snapshot)
+	OnTick            func(delta TickDelta)
 	OnPreNotify       func(ev PreNotifyEvent)
 	OnLockStart       func(lock ActiveLock)
 	OnLockTick        func(lock ActiveLock)
@@ -38,11 +39,20 @@ type Service struct {
 	nowFn    func() time.Time
 	hooks    EventHooks
 
-	stopCh       chan struct{}
-	doneCh       chan struct{}
-	stopSession  func()
-	running      bool
-	closed       bool
+	stopCh        chan struct{}
+	doneCh        chan struct{}
+	stopSession   func()
+	running       bool
+	closed        bool
+	windowVisible bool
+
+	// Cached SQLite aggregates invalidated on log writes, work-minute updates, or day rollover.
+	statsDirty  bool
+	statsDay    string
+	cachedToday DailyStats
+	cachedTrend []DailyTrendPoint
+	cachedLogs  []LogEntry
+	statsLoads  int // incremented whenever SQLite stats are refreshed (used by tests)
 }
 
 // NewWithStore 使用共享工作台库创建健康管理服务。st 为 nil 时优雅降级为纯内存模式。
@@ -63,11 +73,13 @@ func newService(st *store.Store, plat Platform, log zerolog.Logger, nowFn func()
 	}
 	cfg := r.loadConfig()
 	return &Service{
-		engine:   NewEngine(cfg, nowFn()),
-		repo:     r,
-		platform: plat,
-		log:      log,
-		nowFn:    nowFn,
+		engine:        NewEngine(cfg, nowFn()),
+		repo:          r,
+		platform:      plat,
+		log:           log,
+		nowFn:         nowFn,
+		windowVisible: true,
+		statsDirty:    true,
 	}, nil
 }
 
@@ -167,8 +179,38 @@ func (s *Service) Snapshot() Snapshot {
 	return s.snapshotLocked(s.nowFn())
 }
 
+// SetWindowVisible updates host window visibility. When hidden with no active
+// lock, 1s IPC tick broadcasts are suppressed; restoring visibility emits a fresh snapshot.
+func (s *Service) SetWindowVisible(visible bool) {
+	s.mu.Lock()
+	wasHidden := !s.windowVisible
+	s.windowVisible = visible
+	var (
+		emit  bool
+		snap  Snapshot
+		hooks EventHooks
+	)
+	if visible && wasHidden {
+		emit = true
+		snap = s.snapshotLocked(s.nowFn())
+		hooks = s.hooks
+	}
+	s.mu.Unlock()
+	if emit && hooks.OnStateUpdate != nil {
+		hooks.OnStateUpdate(snap)
+	}
+}
+
 func (s *Service) snapshotLocked(now time.Time) Snapshot {
 	today := now.Format("2006-01-02")
+	if s.statsDirty || s.statsDay != today {
+		s.cachedToday = s.repo.queryDailyStats(today)
+		s.cachedTrend = s.repo.queryTrend(now, 7)
+		s.cachedLogs = s.repo.queryRecentLogs(30)
+		s.statsDay = today
+		s.statsDirty = false
+		s.statsLoads++
+	}
 	return Snapshot{
 		Config:          s.engine.Config(),
 		Runtimes:        s.engine.Runtimes(now),
@@ -178,9 +220,9 @@ func (s *Service) snapshotLocked(now time.Time) Snapshot {
 		IdleSeconds:     s.engine.idleSeconds,
 		ActiveLock:      s.engine.ActiveLockView(),
 		DynamicSchedule: s.engine.DynamicScheduleState(now),
-		TodayStats:      s.repo.queryDailyStats(today),
-		Trend7Days:      s.repo.queryTrend(now, 7),
-		RecentLogs:      s.repo.queryRecentLogs(30),
+		TodayStats:      s.cachedToday,
+		Trend7Days:      s.cachedTrend,
+		RecentLogs:      s.cachedLogs,
 		SoundPresets:    BuiltinSoundPresets(),
 		Capabilities:    s.platform.Capabilities(),
 	}
@@ -418,6 +460,9 @@ func (s *Service) SnoozeActiveLock() (Snapshot, error) {
 			CreatedAt:   now.Unix(),
 		})
 	}
+	if len(snoozedTasks) > 0 {
+		s.statsDirty = true
+	}
 	plat := s.platform
 	hooks := s.hooks
 	snap := s.snapshotLocked(now)
@@ -493,6 +538,9 @@ func (s *Service) EmergencyUnlock() (Snapshot, error) {
 			CreatedAt:   now.Unix(),
 		})
 	}
+	if len(completed) > 0 {
+		s.statsDirty = true
+	}
 	plat := s.platform
 	hooks := s.hooks
 	snap := s.snapshotLocked(now)
@@ -536,9 +584,12 @@ func (s *Service) StepOnce() {
 
 	s.mu.Lock()
 	now := s.nowFn()
+	today := now.Format("2006-01-02")
+	dayChanged := s.statsDay != "" && s.statsDay != today
 	fx := s.engine.Tick(now, idleSec)
 	if fx.WorkDeltaSec > 0 && fx.WorkDay != "" {
 		_ = s.repo.addWorkSeconds(fx.WorkDay, fx.WorkDeltaSec, now.Unix())
+		s.statsDirty = true
 	}
 	if fx.LockCompleted {
 		s.recordCompletedLogsLocked(fx.CompletedTasks, fx.CompletedDurSec, now)
@@ -548,7 +599,35 @@ func (s *Service) StepOnce() {
 	soundVol := s.engine.cfg.Settings.SoundVolume
 	hooks := s.hooks
 	plat := s.platform
-	snap := s.snapshotLocked(now)
+	structural := fx.LockStarted != nil || fx.LockCompleted || fx.WorkDeltaSec > 0 || fx.IdleReset != nil || fx.DynamicAdjust != nil || dayChanged
+	visible := s.windowVisible
+	activeLock := s.engine.ActiveLockView()
+	var (
+		fullSnap  Snapshot
+		haveSnap  bool
+		tickDelta TickDelta
+		emitTick  bool
+	)
+	if structural {
+		fullSnap = s.snapshotLocked(now)
+		haveSnap = true
+	} else if visible || activeLock != nil {
+		if hooks.OnTick != nil {
+			tickDelta = TickDelta{
+				Runtimes:        s.engine.Runtimes(now),
+				Paused:          s.engine.paused,
+				SystemLocked:    s.engine.systemLocked,
+				IsIdle:          s.engine.isIdle,
+				IdleSeconds:     s.engine.idleSeconds,
+				ActiveLock:      activeLock,
+				DynamicSchedule: s.engine.DynamicScheduleState(now),
+			}
+			emitTick = true
+		} else if hooks.OnStateUpdate != nil {
+			fullSnap = s.snapshotLocked(now)
+			haveSnap = true
+		}
+	}
 	s.mu.Unlock()
 
 	// 先处理提前预告
@@ -565,7 +644,8 @@ func (s *Service) StepOnce() {
 	if fx.LockStarted != nil {
 		s.activatePlatformLock(fx.LockStarted, fx.PauseMediaMode, fx.PlaySound, soundPreset, soundCustom, soundVol, hooks)
 		s.mu.Lock()
-		snap = s.snapshotLocked(s.nowFn())
+		fullSnap = s.snapshotLocked(s.nowFn())
+		haveSnap = true
 		s.mu.Unlock()
 	} else if fx.LockTicked != nil {
 		if plat != nil {
@@ -589,8 +669,10 @@ func (s *Service) StepOnce() {
 		}
 	}
 
-	if hooks.OnStateUpdate != nil {
-		hooks.OnStateUpdate(snap)
+	if haveSnap && hooks.OnStateUpdate != nil {
+		hooks.OnStateUpdate(fullSnap)
+	} else if emitTick && hooks.OnTick != nil {
+		hooks.OnTick(tickDelta)
 	}
 }
 
@@ -673,5 +755,8 @@ func (s *Service) recordCompletedLogsLocked(completed []TaskConfig, durSec int, 
 			DurationSec: durSec,
 			CreatedAt:   now.Unix(),
 		})
+	}
+	if len(completed) > 0 {
+		s.statsDirty = true
 	}
 }

@@ -33,6 +33,10 @@ const (
 
 	// monitorMaxPoints 极端配置（24h × 1s）下的内存上限兜底。
 	monitorMaxPoints = 20000
+	// procArchiveMaxEntries keeps at most 3 archived app histories in memory.
+	procArchiveMaxEntries = 3
+	// procArchiveMaxAge expires idle archived app histories after 10 minutes.
+	procArchiveMaxAge = 10 * time.Minute
 )
 
 // MonitorPoint 一个采样点。
@@ -72,9 +76,10 @@ type MonitorData struct {
 // monitorHistory 一次监听会话归档下来的历史（应用级，进程内）。
 // 只保留恢复曲线所需的点与会话题元信息，不含 goroutine 控制字段与采集器消息。
 type monitorHistory struct {
-	points    []MonitorPoint
-	startedAt time.Time
-	name      string
+	points     []MonitorPoint
+	startedAt  time.Time
+	name       string
+	archivedAt time.Time
 }
 
 // monitor 一次监听会话。stop 由 stopOnce 保证只关闭一次（暂停后重开不会重复
@@ -171,11 +176,13 @@ func (s *Service) archiveMonitor(m *monitor) {
 	if m == nil {
 		return
 	}
+	now := time.Now()
 	m.mu.Lock()
 	h := monitorHistory{
-		points:    append([]MonitorPoint(nil), m.points...),
-		startedAt: m.startedAt,
-		name:      m.name,
+		points:     append([]MonitorPoint(nil), m.points...),
+		startedAt:  m.startedAt,
+		name:       m.name,
+		archivedAt: now,
 	}
 	m.mu.Unlock()
 
@@ -184,7 +191,50 @@ func (s *Service) archiveMonitor(m *monitor) {
 		s.history = make(map[string]*monitorHistory)
 	}
 	s.history[m.key] = &h
+	s.pruneHistoryLocked(now)
 	s.monMu.Unlock()
+}
+
+func (s *Service) pruneHistoryLocked(now time.Time) {
+	for k, h := range s.history {
+		if h == nil || (!h.archivedAt.IsZero() && now.Sub(h.archivedAt) > procArchiveMaxAge) {
+			delete(s.history, k)
+		}
+	}
+	for len(s.history) > procArchiveMaxEntries {
+		var oldestKey string
+		var oldestAt time.Time
+		first := true
+		for k, h := range s.history {
+			if first || h.archivedAt.Before(oldestAt) {
+				oldestKey = k
+				oldestAt = h.archivedAt
+				first = false
+			}
+		}
+		if oldestKey == "" {
+			break
+		}
+		delete(s.history, oldestKey)
+	}
+}
+
+// SetExternalDriver enables hub-driven monitoring (no per-monitor goroutine).
+func (s *Service) SetExternalDriver(enabled bool) {
+	s.monMu.Lock()
+	s.externalDriver = enabled
+	s.monMu.Unlock()
+}
+
+// IsMonitorActive reports whether a process monitor session is currently active.
+func (s *Service) IsMonitorActive() bool {
+	s.monMu.Lock()
+	m := s.mon
+	s.monMu.Unlock()
+	if m == nil {
+		return false
+	}
+	return m.state().Active
 }
 
 // StartMonitor 启动或重新配置监听。
@@ -223,6 +273,7 @@ func (s *Service) StartMonitor(key string, intervalMS, windowSec int, gpuFn func
 	// 从应用级仓库恢复这个软件此前采到的历史：关闭监听、换软件都不会丢点。
 	// message 不恢复，交给新会话的第一帧采样填写。
 	s.monMu.Lock()
+	s.pruneHistoryLocked(now)
 	if h := s.history[key]; h != nil {
 		m.points = append(m.points, h.points...)
 		m.startedAt = h.startedAt
@@ -230,6 +281,7 @@ func (s *Service) StartMonitor(key string, intervalMS, windowSec int, gpuFn func
 			m.name = h.name
 		}
 	}
+	external := s.externalDriver
 	s.monMu.Unlock()
 	trimPoints(&m.points, now, window)
 
@@ -245,6 +297,14 @@ func (s *Service) StartMonitor(key string, intervalMS, windowSec int, gpuFn func
 
 	if m.gpuFn == nil {
 		m.gpuFn = func() GPUContext { return GPUContext{} }
+	}
+
+	if external {
+		close(m.done)
+		s.monMu.Lock()
+		s.mon = m
+		s.monMu.Unlock()
+		return m.state()
 	}
 
 	s.monMu.Lock()
@@ -357,10 +417,37 @@ func (s *Service) runMonitor(m *monitor) {
 //
 // CPU 是差值型指标：这里复用主页面的 Service.Snapshot，因此与页面轮询共用
 // 同一份 CPU 基线；每次调用得到的都是「距上一次调用」这段窗口的瞬时占用率。
+// TickExternalMonitor records one point from a shared hub snapshot if the active
+// monitor is due for a sample (zero extra goroutines or process enumerations).
+func (s *Service) TickExternalMonitor(now time.Time, snap Snapshot) {
+	s.monMu.Lock()
+	m := s.mon
+	s.monMu.Unlock()
+	if m == nil {
+		return
+	}
+	select {
+	case <-m.stop:
+		return
+	default:
+	}
+	m.mu.Lock()
+	last := m.lastSampleAt
+	interval := m.interval
+	m.mu.Unlock()
+	if last > 0 && now.Sub(time.UnixMilli(last)) < interval {
+		return
+	}
+	s.recordMonitorPoint(m, now, snap)
+}
+
 func (s *Service) sampleMonitor(m *monitor) {
 	now := time.Now()
 	snap := s.Snapshot(m.gpuFn())
+	s.recordMonitorPoint(m, now, snap)
+}
 
+func (s *Service) recordMonitorPoint(m *monitor, now time.Time, snap Snapshot) {
 	var row *AppRow
 	for i := range snap.Apps {
 		if snap.Apps[i].Key == m.key {

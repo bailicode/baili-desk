@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { ElMessage, ElNotification } from 'element-plus'
 
 import {
@@ -42,12 +42,12 @@ import { localizedTaskTitle, pickNextDueTask, summarizeDynamicAdjustEvent } from
  * 都能即时响应后端倒计时、提前预告、全屏锁屏休息与内置音乐暂停联动。
  */
 export const useHealthStore = defineStore('health', () => {
-  const snapshot = ref<HealthSnapshot | null>(null)
+  const snapshot = shallowRef<HealthSnapshot | null>(null)
   const loading = ref(false)
   const error = ref('')
-  const idleResetBanner = ref<HealthIdleResetEvent | null>(null)
-  const dynamicAdjustBanner = ref<HealthDynamicAdjustEvent | null>(null)
-  const preNotifyBanner = ref<HealthPreNotifyEvent | null>(null)
+  const idleResetBanner = shallowRef<HealthIdleResetEvent | null>(null)
+  const dynamicAdjustBanner = shallowRef<HealthDynamicAdjustEvent | null>(null)
+  const preNotifyBanner = shallowRef<HealthPreNotifyEvent | null>(null)
 
   let initialized = false
   let unsubscribe: (() => void) | null = null
@@ -86,6 +86,19 @@ export const useHealthStore = defineStore('health', () => {
     unsubscribe = subscribeHealthEvents({
       onState: (snap) => {
         applySnapshot(snap)
+      },
+      onTick: (delta) => {
+        if (!snapshot.value) return
+        snapshot.value = {
+          ...snapshot.value,
+          runtimes: delta.runtimes,
+          paused: delta.paused,
+          systemLocked: delta.systemLocked,
+          isIdle: delta.isIdle,
+          idleSeconds: delta.idleSeconds,
+          activeLock: delta.activeLock,
+          dynamicSchedule: delta.dynamicSchedule,
+        }
       },
       onPreNotify: (ev) => {
         preNotifyBanner.value = ev

@@ -17,7 +17,9 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox, ElTable, ElTableColumn } from 'element-plus'
+import 'element-plus/es/components/table/style/css'
+import 'element-plus/es/components/table-column/style/css'
 import { useTabActive } from '@/composables/useTabActive'
 import EChart from '@/components/baili-work/EChart.vue'
 import HardwareSpecPanel from '@/components/baili-work/HardwareSpecPanel.vue'
@@ -650,6 +652,8 @@ onBeforeUnmount(() => {
   observer?.disconnect()
   observer = null
   window.removeEventListener('resize', scheduleSyncHeight)
+  snapshot.value = null
+  hardware.value = null
 })
 </script>
 
@@ -933,10 +937,10 @@ onBeforeUnmount(() => {
             <el-table-column :label="t('tools.common.actions')" width="236" fixed="right">
               <template #default="{ row }">
                 <div class="flex items-center gap-1.5">
-                  <el-button size="small" type="primary" plain @click.stop="openDetail(row)">
+                  <el-button size="small" type="primary" plain @click.stop="openDetail(row as ProcessApp)">
                     {{ t('tools.proc.detailBtn') }}
                   </el-button>
-                  <el-button size="small" type="success" plain @click.stop="openMonitor(row)">
+                  <el-button size="small" type="success" plain @click.stop="openMonitor(row as ProcessApp)">
                     {{ t('tools.proc.monitorBtn') }}
                   </el-button>
                   <el-tooltip
@@ -953,7 +957,7 @@ onBeforeUnmount(() => {
                     plain
                     :loading="terminatingKey === row.key"
                     :disabled="terminatingKey !== ''"
-                    @click.stop="confirmTerminate(row)"
+                    @click.stop="confirmTerminate(row as ProcessApp)"
                   >
                     {{ t('tools.proc.endBtn') }}
                   </el-button>
@@ -976,6 +980,7 @@ onBeforeUnmount(() => {
       size="72%"
       :with-header="false"
       append-to-body
+      destroy-on-close
       class="wb-process-drawer"
     >
       <div v-if="selected" class="flex h-full min-h-0 flex-col">

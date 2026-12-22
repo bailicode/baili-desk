@@ -17,6 +17,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 )
 
 // 视图键与分组标识。
@@ -120,15 +122,20 @@ type Snapshot struct {
 
 // Service 提供端口列表查询能力。
 //
-// 每次调用都实时采集：端口状态变化频繁，缓存会带来过期数据。
-type Service struct{}
+// List() 保持实时采集；ListCached(maxAge) 供仪表盘等高频轮询共享短 TTL 快照。
+type Service struct {
+	mu       sync.Mutex
+	cached   Snapshot
+	cachedAt time.Time
+	hasCache bool
+}
 
 // New 创建端口服务。
 func New() *Service {
 	return &Service{}
 }
 
-// List 采集当前所有监听端口。
+// List 采集当前所有监听端口（总是执行真实采集并刷新短时缓存）。
 //
 // 失败只在完全无法取到任何数据时返回错误；单个进程信息缺失属于正常情况，
 // 会以 Restricted 标记体现，不影响整体结果。
@@ -139,7 +146,28 @@ func (s *Service) List() (Snapshot, error) {
 	}
 	normalize(entries)
 	summarize(entries, &summary)
-	return Snapshot{Entries: entries, Summary: summary}, nil
+	snap := Snapshot{Entries: entries, Summary: summary}
+	s.mu.Lock()
+	s.cached = snap
+	s.cachedAt = time.Now()
+	s.hasCache = true
+	s.mu.Unlock()
+	return snap, nil
+}
+
+// ListCached returns a shared snapshot if it is younger than maxAge, otherwise
+// performs a fresh scan. Used by Dashboard polling to avoid redundant OS table scans.
+func (s *Service) ListCached(maxAge time.Duration) (Snapshot, error) {
+	if maxAge > 0 {
+		s.mu.Lock()
+		if s.hasCache && time.Since(s.cachedAt) < maxAge {
+			snap := s.cached
+			s.mu.Unlock()
+			return snap, nil
+		}
+		s.mu.Unlock()
+	}
+	return s.List()
 }
 
 // normalize 补齐派生字段并排序。

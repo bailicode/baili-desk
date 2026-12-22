@@ -11,6 +11,7 @@ import { Delete, Headset, Rank, VideoPlay } from '@element-plus/icons-vue'
 
 import { useI18n } from '@/i18n'
 import { useMusicPlayerStore } from '@/stores/musicPlayer'
+import { musicCoverThumb } from '@/utils/music-cover'
 import { formatDuration } from '@/utils/musicFormat'
 import { playModeMeta } from '@/utils/musicPlayMode'
 import MusicLikeButton from './MusicLikeButton.vue'
@@ -111,7 +112,7 @@ function onDragEnd(): void {
         <span class="drag-handle" aria-hidden="true"><el-icon :size="16"><Rank /></el-icon></span>
         <span class="queue-index">{{ String(index + 1).padStart(2, '0') }}</span>
         <div class="queue-cover">
-          <img v-if="track.cover_url" :src="track.cover_url" :alt="t('music.common.albumCoverAlt', { title: track.title })" loading="lazy" />
+          <img v-if="track.cover_url" :src="musicCoverThumb(track.cover_url, 64)" decoding="async" :alt="t('music.common.albumCoverAlt', { title: track.title })" loading="lazy" />
           <el-icon v-else :size="16" class="text-c-muted"><Headset /></el-icon>
         </div>
         <div class="min-w-0 flex-1">

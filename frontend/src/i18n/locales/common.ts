@@ -6,7 +6,7 @@ import type { MessageDict } from '../types'
 export const commonMessages: MessageDict = {
   // 应用品牌与语言名称
   'app.title': {
-    'zh-CN': '百里觅码工作台',
+    'zh-CN': '百里工作台',
     en: 'Baili Workbench',
     ja: '百里ワークベンチ',
   },
@@ -580,7 +580,7 @@ export const commonMessages: MessageDict = {
     ja: 'ブラウザプレビューでは終了できません（デスクトップ版のみ）',
   },
   'statusBar.quitConfirmMsg': {
-    'zh-CN': '确定退出百里觅码工作台吗？',
+    'zh-CN': '确定退出百里工作台吗？',
     en: 'Are you sure you want to quit Baili Workbench?',
     ja: '百里ワークベンチを終了してもよろしいですか？',
   },

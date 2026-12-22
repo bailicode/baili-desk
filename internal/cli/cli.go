@@ -144,8 +144,8 @@ func newRootCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:           "baili-work",
-		Short:         "百里觅码工作台桌面应用",
-		Long:          "百里觅码工作台：基于 Go + Wails v2 + Vue3 的桌面工作台骨架。\n不带子命令直接运行即启动图形界面。",
+		Short:         "百里工作台桌面应用",
+		Long:          "百里工作台：基于 Go + Wails v2 + Vue3 的桌面工作台骨架。\n不带子命令直接运行即启动图形界面。",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -176,6 +176,14 @@ func newVersionCmd() *cobra.Command {
 
 // run 完成依赖装配并启动 Wails 应用。
 func run(_ context.Context, f *flags) error {
+	// Tune Go GC for a low-memory desktop footprint unless overridden by env vars.
+	if os.Getenv("GOGC") == "" {
+		debug.SetGCPercent(25)
+	}
+	if os.Getenv("GOMEMLIMIT") == "" {
+		debug.SetMemoryLimit(24 << 20)
+	}
+
 	// 单实例保护：点 X 会隐藏到托盘而非退出，用户很容易忘记程序仍在后台，
 	// 于是反复双击 exe。多个实例同开一个 baili-work.db 会争抢 SQLite 写锁
 	// （实测日志出现 SQLITE_BUSY），新窗口初始化被拖慢，表现为「双击没反应」。
@@ -202,7 +210,7 @@ func run(_ context.Context, f *flags) error {
 			msg := fmt.Sprintf("检测到后台仍有残留的 bailiwork 进程占用单实例锁（等待 %s 仍未释放且未找到主窗口），请稍候重试或在任务管理器中结束残留进程后再启动。", res.Waited.Round(time.Millisecond))
 			logging.MarkStartupNote("singleinstance_stuck_without_window " + msg)
 			_, _ = logging.WriteCrashLog(fmt.Errorf("%s", msg))
-			winui.ShowWarningBox("百里觅码工作台", msg)
+			winui.ShowWarningBox("百里工作台", msg)
 			return nil
 		} else if res.Waited > 0 {
 			logging.MarkStartupNote(fmt.Sprintf("singleinstance_acquired_after_wait waited=%s", res.Waited.Round(time.Millisecond)))
@@ -323,6 +331,8 @@ func run(_ context.Context, f *flags) error {
 				Int("repos", meta.TotalRepos).
 				Str("latest", meta.LatestDate).
 				Msg("TrendShift 数据已就绪")
+			// 启动后立即释放完整榜单快照内存，仅保留 Meta；打开榜单页时按需从 SQLite 重载。
+			trendSvc.ReleaseSnapshot()
 		}
 	}
 	// 本模块自带分组节点，挂到根（parentID 为空）；若只想挂到已有分组，
@@ -545,36 +555,32 @@ func run(_ context.Context, f *flags) error {
 		gameSvc.SetCheckinReset(checkinSvc.ClearHistoryTx)
 	}
 
-	// 曲库服务适配器：第三方库的类型只留在 netease 包内，App 只拿到 music.Catalog
-	// 接口。初始化失败不阻断工作台启动——音乐模块将给出明确提示，其余模块照常可用。
-	// 音乐模块被禁用时完全不初始化曲库，也不启动音频转发端点。
-	var musicCatalog music.Catalog
+	// 曲库服务改为懒加载：启动时不初始化 netease 客户端、cookie 临时目录与音频转发端点，
+	// 仅在前端首次真正调用音乐接口时按需创建，由 app.Shutdown 统一关闭。
+	var musicCatalogFactory func() (music.Catalog, error)
 	if mods.Enabled(modules.Music) {
 		var secretStore netease.SecretStore
 		if st != nil {
 			secretStore = st
 		}
-		musicAdapter, musicErr := netease.New(filepath.Dir(dbPath), secretStore)
-		if musicErr != nil {
-			logger.Warn().Err(musicErr).Msg("曲库服务初始化失败，音乐模块暂不可用")
-		} else {
-			musicCatalog = musicAdapter
-			defer func() {
-				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-				defer cancel()
-				if err := musicAdapter.Close(ctx); err != nil {
-					logger.Warn().Err(err).Msg("关闭曲库服务失败")
-				}
-			}()
+		dir := filepath.Dir(dbPath)
+		musicCatalogFactory = func() (music.Catalog, error) {
+			musicAdapter, musicErr := netease.New(dir, secretStore)
+			if musicErr != nil {
+				logger.Warn().Err(musicErr).Msg("曲库服务初始化失败，音乐模块暂不可用")
+				return nil, musicErr
+			}
+			return musicAdapter, nil
 		}
 	}
 
 	application := app.New(
 		cfg, logger, navSvc, trendSvc, aiNewsSvc, portSvc, gpuSvc, procSvc, st,
-		todoSvc, gameSvc, checkinSvc, countdownSvc, badgeSvc, favSvc, ledgerSvc, musicCatalog, likedSvc, noteSvc, mods,
+		todoSvc, gameSvc, checkinSvc, countdownSvc, badgeSvc, favSvc, ledgerSvc, nil, likedSvc, noteSvc, mods,
 		app.WithStockMarket(stockMarketSvc),
 		app.WithTraffic(trafficSvc),
 		app.WithHealth(healthSvc),
+		app.WithMusicCatalogFactory(musicCatalogFactory),
 	)
 	if instanceGuard != nil {
 		// 工作台库在 Shutdown 内关闭后立即释放单实例互斥锁，避免退出尾部清理
@@ -596,6 +602,7 @@ func run(_ context.Context, f *flags) error {
 			wailsruntime.WindowUnminimise(ctx)
 			wailsruntime.WindowShow(ctx)
 			winui.BringMainWindowToFront()
+			application.NotifyWindowVisible(true)
 		}
 	}
 	tray.Start(tray.Options{
@@ -696,6 +703,7 @@ func run(_ context.Context, f *flags) error {
 			if !shouldPreventClose(tray.Supported(), tray.IsForceQuit()) {
 				return false
 			}
+			application.NotifyWindowVisible(false)
 			wailsruntime.WindowHide(ctx)
 			return true
 		},
@@ -706,6 +714,7 @@ func run(_ context.Context, f *flags) error {
 			WebviewIsTransparent:              false,
 			WindowIsTranslucent:               false,
 			DisableFramelessWindowDecorations: false,
+			WebviewGpuIsDisabled:              os.Getenv("BAILIWORK_ENABLE_GPU") != "1",
 		},
 		Mac: &mac.Options{
 			TitleBar:                     mac.TitleBarDefault(),

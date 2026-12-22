@@ -5,8 +5,11 @@
  * - 默认按成交额降序（amount-desc）展示活跃标的，告别退市空壳刷屏
  * - 表格标记「已持仓」微标，提供关注星标、快捷「AI 研报」与「加入持仓」入口，点击行直达个股研究台
  */
-import { computed, onMounted, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { computed, onMounted, ref, shallowRef, watch } from 'vue'
+import { ElMessage, ElPagination, ElTable, ElTableColumn } from 'element-plus'
+import 'element-plus/es/components/table/style/css'
+import 'element-plus/es/components/table-column/style/css'
+import 'element-plus/es/components/pagination/style/css'
 import {
   MagicStick,
   Plus,
@@ -89,9 +92,9 @@ const hideInactive = ref(true)
 
 const page = ref(1)
 const pageSize = ref(50)
-const rows = ref<StockRow[]>([])
+const rows = shallowRef<StockRow[]>([])
 const total = ref(0)
-const industries = ref<StockIndustryGroup[]>([])
+const industries = shallowRef<StockIndustryGroup[]>([])
 const loading = ref(false)
 const error = ref('')
 let listSeq = 0
@@ -447,7 +450,7 @@ onMounted(() => {
         >
           <el-table-column prop="code" label="代码" :width="TABLE_COL_WIDTHS.code" />
           <el-table-column label="名称" :min-width="TABLE_COL_WIDTHS.nameMin" show-overflow-tooltip>
-            <template #default="{ row }: { row: StockRow }">
+            <template #default="{ row }">
               <div class="name-cell">
                 <span class="stock-name">{{ row.name }}</span>
                 <span v-if="row.inPortfolio" class="holding-badge">已持仓</span>
@@ -455,62 +458,62 @@ onMounted(() => {
             </template>
           </el-table-column>
           <el-table-column label="行业" :width="TABLE_COL_WIDTHS.industry" show-overflow-tooltip>
-            <template #default="{ row }: { row: StockRow }">
+            <template #default="{ row }">
               <span class="muted-cell">{{ row.industry || STOCK_INDUSTRY_UNKNOWN_LABEL }}</span>
             </template>
           </el-table-column>
           <el-table-column label="板块" :width="TABLE_COL_WIDTHS.board" show-overflow-tooltip>
-            <template #default="{ row }: { row: StockRow }">
+            <template #default="{ row }">
               <span class="muted-cell">{{ boardName(row.board) }}</span>
             </template>
           </el-table-column>
           <el-table-column label="最新价" :width="TABLE_COL_WIDTHS.price" align="right">
-            <template #default="{ row }: { row: StockRow }">
+            <template #default="{ row }">
               <span class="tabular">{{ formatPrice(row.price) }}</span>
             </template>
           </el-table-column>
           <el-table-column label="涨跌幅" :width="TABLE_COL_WIDTHS.changePct" align="right">
-            <template #default="{ row }: { row: StockRow }">
+            <template #default="{ row }">
               <span class="tabular font-semibold" :class="toneClass(row.changePct)">
                 {{ formatSignedPct(row.changePct) }}
               </span>
             </template>
           </el-table-column>
           <el-table-column label="市盈率" :width="TABLE_COL_WIDTHS.pe" align="right">
-            <template #default="{ row }: { row: StockRow }">
+            <template #default="{ row }">
               <span class="tabular">{{ row.pe > 0 ? row.pe.toFixed(1) : '—' }}</span>
             </template>
           </el-table-column>
           <el-table-column label="总市值" :width="TABLE_COL_WIDTHS.marketCap" align="right">
-            <template #default="{ row }: { row: StockRow }">
+            <template #default="{ row }">
               <span class="tabular">{{ formatAmount(row.marketCap) }}</span>
             </template>
           </el-table-column>
           <el-table-column label="成交额" :width="TABLE_COL_WIDTHS.amount" align="right">
-            <template #default="{ row }: { row: StockRow }">
+            <template #default="{ row }">
               <span class="tabular">{{ formatAmount(row.amount) }}</span>
             </template>
           </el-table-column>
           <el-table-column label="换手" :width="TABLE_COL_WIDTHS.turnover" align="right">
-            <template #default="{ row }: { row: StockRow }">
+            <template #default="{ row }">
               <span class="tabular">{{ row.turnover > 0 ? `${row.turnover.toFixed(2)}%` : '—' }}</span>
             </template>
           </el-table-column>
           <el-table-column label="关注" :width="TABLE_COL_WIDTHS.watch" align="center">
-            <template #default="{ row }: { row: StockRow }">
+            <template #default="{ row }">
               <el-button
                 link
                 :type="row.watched ? 'warning' : 'info'"
                 size="small"
                 :aria-label="row.watched ? '取消关注' : '加入关注'"
-                @click.stop="toggleWatch(row)"
+                @click.stop="toggleWatch(row as StockRow)"
               >
                 <el-icon><StarFilled v-if="row.watched" /><Star v-else /></el-icon>
               </el-button>
             </template>
           </el-table-column>
           <el-table-column label="操作" :width="TABLE_COL_WIDTHS.actions" align="right" fixed="right">
-            <template #default="{ row }: { row: StockRow }">
+            <template #default="{ row }">
               <div class="row-actions">
                 <el-button
                   link

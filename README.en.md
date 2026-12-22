@@ -22,7 +22,7 @@
 
 🌐 **Language / 语言 / 言語**：[简体中文](./README.md) · [English](./README.en.md) · [日本語](./README.ja.md)
 
-> Author: **Baili (yezihack)** · Homepage: [7778880.xyz](https://7778880.xyz) · Email: [findhtop@163.com](mailto:findhtop@163.com) · License: [Apache-2.0](./LICENSE) (including [NOTICE](./NOTICE)) · [Disclaimer](./DISCLAIMER.md)
+> Author: **Baili (bailicode)** · Homepage: [desk.bailicode.com](https://desk.bailicode.com) · Email: [hi@bailicode.com](mailto:hi@bailicode.com) · License: [Apache-2.0](./LICENSE) (including [NOTICE](./NOTICE)) · [Disclaimer](./DISCLAIMER.md)
 
 A local-first desktop workbench built on **Go + Wails v2 + Vue 3**: it brings **AI news, GitHub Boards, TODO / Cultivation / check-ins / Countdowns, Health Management, Notes, Investment Management and stock research, music and DLNA casting, and local system monitoring (processes / GPU / ports / traffic)** together in one place, with a global `Ctrl+K` Command Palette and one-click hot backup / startup restore. All personal data stays on your machine.
 
@@ -79,10 +79,10 @@ The desktop side is **Go + Wails v2** (`github.com/wailsapp/wails/v2` v2.16); CL
 ### Development and Build
 
 ```bash
-# Development mode (hot reload; on Windows you can also double-click scripts/dev.cmd)
+# Development mode (hot reload; double-click scripts/dev.cmd on Windows, or run ./scripts/dev.sh on macOS / Linux)
 wails dev
 
-# Build the production app (on Windows you can double-click scripts/build.cmd)
+# Build the production app (double-click scripts/build.cmd on Windows, or run ./scripts/build.sh on macOS / Linux)
 # Windows / macOS:
 wails build
 # macOS: specify the Apple Silicon / Intel architecture:
@@ -217,7 +217,7 @@ Domain terminology is in [docs/GLOSSARY.md](./docs/GLOSSARY.md), and architectur
 
 ## 9. References, Data Sources and Open-Source Licenses
 
-The project's self-developed source code is open-sourced under the **[Apache License 2.0](./LICENSE)** (`Copyright 2026 Baili (yezihack)`); redistributions or derivative works must retain the **[NOTICE](./NOTICE)** attribution statement in accordance with Section 4(d) of the license. For complete third-party copyright notices, excerpts of upstream `NOTICE` files and the boundaries of interface terms, see **[THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)**.
+The project's self-developed source code is open-sourced under the **[Apache License 2.0](./LICENSE)** (`Copyright 2026 Baili (bailicode)`); redistributions or derivative works must retain the **[NOTICE](./NOTICE)** attribution statement in accordance with Section 4(d) of the license. For complete third-party copyright notices, excerpts of upstream `NOTICE` files and the boundaries of interface terms, see **[THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)**.
 
 ### 1. Projects Referenced and Used for Inspiration
 
@@ -244,7 +244,7 @@ All external services below are only requested on demand from the user's local m
 ### 3. Open-Source Licenses and Brand Statement
 
 - **License boundary**: the [Apache License 2.0](./LICENSE) covers only this project's original source code and **does not apply to** the third-party online data, website content, audio streams or external services described above. All Go / frontend open-source dependencies compiled into the binary are under MIT / Apache-2.0 / BSD permissive licenses (see [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)).
-- **Trademarks and personal IP protection**: under Section 6 of Apache-2.0, the names "Baili", "Baili Workbench" and "Bailiwork" and the original icons are owned by the author **Baili (yezihack)**. Modified redistributions must retain [NOTICE](./NOTICE) and must not be released or promoted in the name of the official project.
+- **Trademarks and personal IP protection**: under Section 6 of Apache-2.0, the names "Baili", "Baili Workbench" and "Bailiwork" and the original icons are owned by the author **Baili (bailicode)**. Modified redistributions must retain [NOTICE](./NOTICE) and must not be released or promoted in the name of the official project.
 
 ---
 
@@ -257,5 +257,5 @@ For the full terms, please read **[DISCLAIMER.md](./DISCLAIMER.md)** (the comple
 3. **No investment or medical advice**: stock / fund quotes, technical indicators and AI research analysis may be delayed or inaccurate and **absolutely do not constitute any investment advice**; Health Management reminders are daily aids only and **do not constitute any medical diagnosis or treatment advice**.
 4. **Risks of high-privilege system operations**: Health Management's strict screen lock (the global keyboard hook `WH_KEYBOARD_LL`) and System Tools' process termination both involve system-level operations; use them carefully in non-critical workflows and confirm the consequences yourself.
 5. **Local data and privacy**: all personal data, API keys and login credentials are stored only on your machine in `~/.bailiwork/`; this project does not collect or upload user data. Please protect your local machine and perform regular hot backups.
-6. **Infringement feedback and contact**: if any rights holder considers a reference or interface call in this project inappropriate, please contact **[findhtop@163.com](mailto:findhtop@163.com)** or file a [GitHub Issue](https://github.com/bailicode/baili-desk/issues). We will correct it or take it down as soon as possible after verification.
+6. **Infringement feedback and contact**: if any rights holder considers a reference or interface call in this project inappropriate, please contact **[hi@bailicode.com](mailto:hi@bailicode.com)** or file a [GitHub Issue](https://github.com/bailicode/baili-desk/issues). We will correct it or take it down as soon as possible after verification.
 

@@ -1,22 +1,50 @@
 /**
- * 从专辑封面提取音乐模块的局部强调色。
- *
- * 取封面平均色 → 饱和度收敛到 ~68% → 亮度收敛到 ~60%（暗色）/ ~45%（亮色），
- * 保证在明暗主题下都有足够对比度。图片跨域或加载失败时返回 null，
- * 调用方回退到品牌琥珀色（见设计方案「封面取色规则」）。
+ * 从专辑封面提取音乐模块的局部强调色（带 32 条 LRU 缓存 + 复用离屏 24×24 canvas + 64px 缩略图）。
  */
+import { musicCoverThumb } from '@/utils/music-cover'
+
+const MAX_ACCENT_CACHE = 32
+const accentCache = new Map<string, string | null>()
+let sharedCanvas: HTMLCanvasElement | null = null
+
+function getSharedCanvas(): HTMLCanvasElement {
+  if (!sharedCanvas) {
+    sharedCanvas = document.createElement('canvas')
+    sharedCanvas.width = 24
+    sharedCanvas.height = 24
+  }
+  return sharedCanvas
+}
+
+function cacheSet(key: string, value: string | null): void {
+  if (accentCache.has(key)) accentCache.delete(key)
+  accentCache.set(key, value)
+  if (accentCache.size > MAX_ACCENT_CACHE) {
+    const oldest = accentCache.keys().next().value
+    if (oldest !== undefined) accentCache.delete(oldest)
+  }
+}
+
 export async function extractCoverAccent(url: string, dark = true): Promise<string | null> {
   if (!url) return null
+  const thumbUrl = musicCoverThumb(url, 64)
+  const key = `${dark ? 'd' : 'l'}:${thumbUrl}`
+  if (accentCache.has(key)) {
+    const val = accentCache.get(key) ?? null
+    accentCache.delete(key)
+    accentCache.set(key, val)
+    return val
+  }
+
   return new Promise((resolve) => {
     const img = new Image()
     img.crossOrigin = 'anonymous'
     img.onload = () => {
       try {
-        const canvas = document.createElement('canvas')
-        canvas.width = 24
-        canvas.height = 24
-        const ctx = canvas.getContext('2d')
+        const canvas = getSharedCanvas()
+        const ctx = canvas.getContext('2d', { willReadFrequently: true })
         if (!ctx) return resolve(null)
+        ctx.clearRect(0, 0, 24, 24)
         ctx.drawImage(img, 0, 0, 24, 24)
         const data = ctx.getImageData(0, 0, 24, 24).data
         let r = 0
@@ -30,17 +58,26 @@ export async function extractCoverAccent(url: string, dark = true): Promise<stri
           b += data[i + 2]
           n++
         }
-        if (n === 0) return resolve(null)
+        if (n === 0) {
+          cacheSet(key, null)
+          return resolve(null)
+        }
         const [h] = rgbToHsl(r / n, g / n, b / n)
         const [rr, gg, bb] = hslToRgb(h, 0.68, dark ? 0.6 : 0.45)
-        resolve(`rgb(${rr}, ${gg}, ${bb})`)
+        const color = `rgb(${rr}, ${gg}, ${bb})`
+        cacheSet(key, color)
+        resolve(color)
       } catch {
         // 跨域图片会污染 canvas，getImageData 抛错时静默回退品牌色。
+        cacheSet(key, null)
         resolve(null)
       }
     }
-    img.onerror = () => resolve(null)
-    img.src = url
+    img.onerror = () => {
+      cacheSet(key, null)
+      resolve(null)
+    }
+    img.src = thumbUrl
   })
 }
 

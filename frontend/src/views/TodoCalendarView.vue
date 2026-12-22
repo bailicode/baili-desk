@@ -16,7 +16,8 @@
  *
  * 写操作由 Go 侧广播 todo:updated，本页据此刷新；浏览器预览走本地 mock。
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { useTabActive } from '@/composables/useTabActive'
 import { ElMessage } from 'element-plus'
 import { ArrowLeft, ArrowRight, Refresh } from '@element-plus/icons-vue'
 import { loadCountdownOccurrences, subscribeCountdownEvents } from '@/api/countdown'
@@ -83,8 +84,21 @@ const calWeek = computed(() => [
 /** 行数固定 6 行：切月时网格高度不跳 */
 const CAL_ROWS = 6
 
-const tasks = ref<TodoTask[]>([])
-const countdownOccs = ref<CountdownCalendarOccurrence[]>([])
+const tasks = shallowRef<TodoTask[]>([])
+const countdownOccs = shallowRef<CountdownCalendarOccurrence[]>([])
+let todoStale = false
+let cdStale = false
+const tabActive = useTabActive((active) => {
+  if (!active) return
+  if (todoStale) {
+    todoStale = false
+    void refresh()
+  }
+  if (cdStale) {
+    cdStale = false
+    void refreshCountdowns()
+  }
+})
 const loading = ref(false)
 const error = ref('')
 const showDone = ref(true)
@@ -306,8 +320,18 @@ function onHotkey(e: KeyboardEvent): void {
 
 onMounted(() => {
   void refresh()
-  unsubscribe = subscribeTodoEvents({ onUpdated: () => void refresh() })
-  unsubscribeCountdown = subscribeCountdownEvents({ onUpdated: () => void refreshCountdowns() })
+  unsubscribe = subscribeTodoEvents({
+    onUpdated: () => {
+      if (tabActive.value) void refresh()
+      else todoStale = true
+    },
+  })
+  unsubscribeCountdown = subscribeCountdownEvents({
+    onUpdated: () => {
+      if (tabActive.value) void refreshCountdowns()
+      else cdStale = true
+    },
+  })
   document.addEventListener('visibilitychange', onVisible)
   document.addEventListener('keydown', onHotkey)
 })

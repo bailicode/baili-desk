@@ -1927,6 +1927,7 @@ export namespace app {
 	    runtime: RuntimeInfo;
 	    preferences: UIPreferences;
 	    menu: navigation.Node[];
+	    needsOnboarding: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new Bootstrap(source);
@@ -1937,6 +1938,7 @@ export namespace app {
 	        this.runtime = this.convertValues(source["runtime"], RuntimeInfo);
 	        this.preferences = this.convertValues(source["preferences"], UIPreferences);
 	        this.menu = this.convertValues(source["menu"], navigation.Node);
+	        this.needsOnboarding = source["needsOnboarding"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, shallowRef } from 'vue'
 import { RefreshRight, Delete, Refresh, DeleteFilled } from '@element-plus/icons-vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElCheckboxGroup, ElMessage, ElMessageBox } from 'element-plus'
+import 'element-plus/es/components/checkbox-group/style/css'
 
 import { noteList, notePurge, noteRestore } from '@/api/backend'
 import { getDateLocale, useI18n } from '@/i18n'
@@ -9,7 +10,7 @@ import type { NoteSummary } from '@/types/notes'
 
 const { t } = useI18n()
 
-const list = ref<NoteSummary[]>([])
+const list = shallowRef<NoteSummary[]>([])
 const loading = ref(false)
 const busy = ref(false)
 const selectedIds = ref<number[]>([])

@@ -6,7 +6,7 @@
     <meta name="color-scheme" content="light dark"/>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg"/>
     <link rel="alternate icon" type="image/x-icon" href="./favicon.ico"/>
-    <title>百里觅码工作台</title>
+    <title>百里工作台</title>
     <script>
         // 首屏防闪烁：在 body 绘制前按「已缓存主题 → 自动(缓存昼夜/本地时段)」决定明暗，
         // 同时提前落 <html lang>，消除白/暗与字体渲染跳变。
@@ -37,7 +37,7 @@
                 var lower = String(rawLang).replace('_', '-').toLowerCase();
                 var resolved = lower.indexOf('zh') === 0 ? 'zh-CN' : lower.indexOf('ja') === 0 ? 'ja' : 'en';
                 el.lang = resolved;
-                document.title = resolved === 'en' ? 'Baili Workbench' : resolved === 'ja' ? '百里ワークベンチ' : '百里觅码工作台';
+                document.title = resolved === 'en' ? 'Baili Workbench' : resolved === 'ja' ? '百里ワークベンチ' : '百里工作台';
             } catch (e) {}
         })();
     </script>

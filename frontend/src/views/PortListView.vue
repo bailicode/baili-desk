@@ -7,8 +7,11 @@
  *
  * 过滤与查询全部在本地完成：记录量在百条量级，来回打后端不划算。
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 
+import { ElTable, ElTableColumn } from 'element-plus'
+import 'element-plus/es/components/table/style/css'
+import 'element-plus/es/components/table-column/style/css'
 import { fetchListeningPorts, isWailsRuntime, logger } from '@/api/backend'
 import { getDateLocale, useI18n } from '@/i18n'
 import {
@@ -26,7 +29,7 @@ const { t } = useI18n()
 const loading = ref(false)
 const error = ref('')
 const previewBlocked = ref(false)
-const snapshot = ref<PortSnapshot | null>(null)
+const snapshot = shallowRef<PortSnapshot | null>(null)
 const displayError = computed(() => (previewBlocked.value ? t('tools.ports.previewError') : error.value))
 
 // 筛选状态
@@ -286,14 +289,14 @@ onBeforeUnmount(() => {
           <el-table-column prop="scopeLabel" :label="t('tools.ports.colScope')" width="116">
             <template #default="{ row }">
               <el-tag size="small" effect="light" :type="scopeTagType(row.scope)">
-                {{ scopeText(row) }}
+                {{ scopeText(row as PortEntry) }}
               </el-tag>
             </template>
           </el-table-column>
 
           <el-table-column prop="process" :label="t('tools.ports.colProcess')" min-width="150" sortable>
             <template #default="{ row }">
-              <span class="text-[12.5px] text-c-text">{{ processText(row) }}</span>
+              <span class="text-[12.5px] text-c-text">{{ processText(row as PortEntry) }}</span>
             </template>
           </el-table-column>
 

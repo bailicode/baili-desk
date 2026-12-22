@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/bailicode/baili-desk/internal/httpx"
 )
 
 // PricePoint 一个交易日的价格 / 净值数据。
@@ -88,7 +90,7 @@ func NewEastmoneyProvider(opt ProviderOptions) *EastmoneyProvider {
 		opt.MarketBaseURL = defaultMarketBaseURL
 	}
 	if opt.Client == nil {
-		opt.Client = &http.Client{Timeout: 12 * time.Second}
+		opt.Client = httpx.NewClient(12 * time.Second)
 	}
 	if opt.Limit <= 0 {
 		// 默认抓取约三年交易日，足以覆盖「买入日至今」的净值回填。

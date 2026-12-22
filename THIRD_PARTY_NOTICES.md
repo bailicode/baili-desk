@@ -1,6 +1,6 @@
 # 第三方项目、数据来源与开源许可声明（Third-Party Notices）
 
-本项目 **百里觅码工作台（Bailiwork）** 的自研源代码采用 [Apache License 2.0](./LICENSE) 开源（`Copyright 2026 百里觅码 (yezihack)`，归属声明见 [NOTICE](./NOTICE)，免责声明见 [DISCLAIMER.md](./DISCLAIMER.md)）。
+本项目 **百里工作台（Bailiwork）** 的自研源代码采用 [Apache License 2.0](./LICENSE) 开源（`Copyright 2026 百里觅码 (bailicode)`，归属声明见 [NOTICE](./NOTICE)，免责声明见 [DISCLAIMER.md](./DISCLAIMER.md)）。
 
 > **重要边界声明**：Apache License 2.0 **仅适用于本仓库中由本项目作者原创编写的代码与文档**，**不覆盖**下文列出的任何第三方公开数据、网站内容、音频流媒体、服务接口或开源依赖。使用、二次开发或再分发本项目时，请同时保留 [NOTICE](./NOTICE) 并遵守各第三方项目的开源协议及各在线服务的条款要求。
 
@@ -200,4 +200,4 @@ Copyright 2025 The go-yaml Project Contributors (Apache License, Version 2.0)
 
 ## 六、侵权反馈与处理
 
-本项目尊重所有开源作者与数据服务提供方的合法权益。如任何权利人认为本项目的引用、接口对接或标注存在疏漏或不妥，请通过 [findhtop@163.com](mailto:findhtop@163.com) 或 [GitHub Issues](https://github.com/bailicode/baili-desk/issues) 联系项目维护者（个人主页：https://7778880.xyz ），我们将在核实后第一时间更正或下线相关模块。
+本项目尊重所有开源作者与数据服务提供方的合法权益。如任何权利人认为本项目的引用、接口对接或标注存在疏漏或不妥，请通过 [hi@bailicode.com](mailto:hi@bailicode.com) 或 [GitHub Issues](https://github.com/bailicode/baili-desk/issues) 联系项目维护者（个人主页：https://desk.bailicode.com ），我们将在核实后第一时间更正或下线相关模块。

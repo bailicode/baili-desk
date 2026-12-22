@@ -248,7 +248,7 @@ export const PREVIEW_MENU: MenuNode[] = [
 export const PREVIEW_BOOTSTRAP: Bootstrap = {
   runtime: {
     appName: 'baili-work',
-    appTitle: '百里觅码工作台',
+    appTitle: '百里工作台',
     version: 'preview',
     commit: 'browser',
     go: '-',
@@ -264,6 +264,7 @@ export const PREVIEW_BOOTSTRAP: Bootstrap = {
     systemLocale: '',
   },
   menu: PREVIEW_MENU,
+  needsOnboarding: false,
 }
 
 /**
@@ -274,7 +275,7 @@ export const PREVIEW_BOOTSTRAP: Bootstrap = {
  */
 export const PREVIEW_APP_INFO: AppInfo = {
   appName: 'baili-work',
-  appTitle: '百里觅码工作台',
+  appTitle: '百里工作台',
   version: '0.1.0',
   commit: 'preview',
   buildTime: 'unknown',

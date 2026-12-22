@@ -127,6 +127,10 @@ func (s *Store) MigrateLegacy(legacy []LegacyDB) (MigrateReport, error) {
 	if err := s.PutSetting(migrationMarkerKey, string(data)); err != nil {
 		return rep, fmt.Errorf("写入迁移标记失败: %w", err)
 	}
+	// 迁移出真实旧数据的老用户升级时静默跳过首次引导，避免打扰。
+	if rep.Copied > 0 {
+		_ = s.PutSetting(SettingOnboardingDone, "true")
+	}
 	return rep, nil
 }
 

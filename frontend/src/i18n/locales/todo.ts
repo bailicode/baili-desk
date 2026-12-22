@@ -191,6 +191,23 @@ export const todoMessages: MessageDict = {
     ja: '{label}に設定 · {hint}',
   },
   'todo.node.subCount': { 'zh-CN': '{count} 子项', en: '{count} sub', ja: '子 {count}件' },
+  'todo.node.collapseSubtasks': { 'zh-CN': '收起子任务', en: 'Collapse subtasks', ja: 'サブタスクを折畳' },
+  'todo.node.expandSubtasks': { 'zh-CN': '展开子任务', en: 'Expand subtasks', ja: 'サブタスクを展開' },
+  'todo.node.collapsedActive': {
+    'zh-CN': '{count} 项未完成',
+    en: '{count} active',
+    ja: '未完了 {count}件',
+  },
+  'todo.node.collapsedDone': {
+    'zh-CN': '{count} 项已完成',
+    en: '{count} done',
+    ja: '完了 {count}件',
+  },
+  'todo.node.collapsedMixed': {
+    'zh-CN': '{active} 待办 / {done} 已完成',
+    en: '{active} active / {done} done',
+    ja: '未完了 {active} / 完了 {done}',
+  },
   'todo.node.elapsedTip': {
     'zh-CN': '创建于 {created}，历经 {elapsed}',
     en: 'Created {created} · Elapsed {elapsed}',
@@ -515,6 +532,18 @@ export const todoMessages: MessageDict = {
   },
   'todo.workspace.expandAll': { 'zh-CN': '全部展开', en: 'Expand all', ja: 'すべて展開' },
   'todo.workspace.collapseAll': { 'zh-CN': '全部收起', en: 'Collapse all', ja: 'すべて折畳' },
+  'todo.workspace.collapseSubtasks': { 'zh-CN': '收起子任务', en: 'Collapse tree', ja: '子を折畳' },
+  'todo.workspace.expandSubtasks': { 'zh-CN': '展开子任务', en: 'Expand tree', ja: '子を展開' },
+  'todo.workspace.collapseSubtasksTip': {
+    'zh-CN': '一键收起当前列表中所有父任务的子任务树',
+    en: 'Collapse all parent tasks in the current list',
+    ja: '一覧内のすべての親タスクのサブタスクを折りたたむ',
+  },
+  'todo.workspace.expandSubtasksTip': {
+    'zh-CN': '一键展开当前列表中所有已收起的子任务树',
+    en: 'Expand all collapsed parent tasks in the current list',
+    ja: '折りたたまれているすべてのサブタスクを展開する',
+  },
   'todo.workspace.stratifyOn': { 'zh-CN': '时间分层', en: 'Time Layers', ja: '時間階層' },
   'todo.workspace.stratifyTip': {
     'zh-CN': '按活跃时间分层显示（最近 3 天 / 3 天前 / 7 天前 / 1 个月前）；关闭则平铺',

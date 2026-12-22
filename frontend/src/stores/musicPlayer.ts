@@ -169,18 +169,20 @@ export const useMusicPlayerStore = defineStore('musicPlayer', () => {
   /** 播放器条是否显示：隐藏仅作用于界面，audio 元素仍挂载不中断播放 */
   const barVisible = ref(loadBarVisible())
   /** 随机模式下已听曲目的历史栈，用于「上一首」回到真正听过的位置 */
-  const shuffleHistory = ref<string[]>(restored?.shuffleHistory ?? [])
+  const shuffleHistory = shallowRef<string[]>(restored?.shuffleHistory ?? [])
   const proxyBase = ref('')
   const loading = ref(false)
   /** 最近一次失败的原因码与可理解文案（由 Go 绑定边界给出） */
   const reason = ref('')
   const message = ref('')
   /** 已点播曲目，仅用于上一首 / 下一首定位，不等同于播放队列；随快照恢复 */
-  const sessionTracks = ref<MusicTrack[]>(restored?.sessionTracks ?? restored?.queue ?? [])
+  const sessionTracks = shallowRef<MusicTrack[]>(restored?.sessionTracks ?? restored?.queue ?? [])
   /** 播放队列（本地状态，重启后恢复），顺序由用户拖拽决定，不影响云端歌单 */
-  const queue = ref<MusicTrack[]>(restored?.queue ?? [])
-  /** 由全局播放器条挂载的真实 <audio> 元素 */
+  const queue = shallowRef<MusicTrack[]>(restored?.queue ?? [])
+  /** 由全局播放器条挂载的真实 <audio> 元素（未播放时不挂载，避免常驻 Audio Service 进程） */
   const audioEl = shallowRef<HTMLAudioElement | null>(null)
+  const audioActive = ref(shouldResumeOnStart)
+  const audioWaiters: Array<(el: HTMLAudioElement | null) => void> = []
 
   // DLNA 投屏：音箱主动拉取本地转发端点，工作台只做遥控。
   const dlnaCasting = ref(false)
@@ -270,11 +272,34 @@ export const useMusicPlayerStore = defineStore('musicPlayer', () => {
 
   function attachAudio(el: HTMLAudioElement | null): void {
     audioEl.value = el
-    if (el) el.volume = volume.value
+    if (el) {
+      el.volume = volume.value
+      while (audioWaiters.length) {
+        const resolve = audioWaiters.shift()
+        resolve?.(el)
+      }
+    }
   }
 
   function detachAudio(): void {
     audioEl.value = null
+  }
+
+  async function ensureAudioEl(): Promise<HTMLAudioElement | null> {
+    if (audioEl.value) return audioEl.value
+    audioActive.value = true
+    return new Promise<HTMLAudioElement | null>((resolve) => {
+      const timer = setTimeout(() => {
+        const idx = audioWaiters.indexOf(onReady)
+        if (idx >= 0) audioWaiters.splice(idx, 1)
+        resolve(audioEl.value)
+      }, 1500)
+      const onReady = (el: HTMLAudioElement | null) => {
+        clearTimeout(timer)
+        resolve(el)
+      }
+      audioWaiters.push(onReady)
+    })
   }
 
   function setVolume(value: number): void {
@@ -401,7 +426,7 @@ export const useMusicPlayerStore = defineStore('musicPlayer', () => {
         resetDLNATracking()
       }
 
-      const el = audioEl.value
+      const el = await ensureAudioEl()
       if (!el) {
         reason.value = MUSIC_REASON.UNAVAILABLE
         message.value = t('music.player.audioNotReady')
@@ -439,8 +464,13 @@ export const useMusicPlayerStore = defineStore('musicPlayer', () => {
       void musicDLNAControl(action).then(applyDLNA)
       return
     }
+    const track = currentTrack.value
+    if (!track) return
     const el = audioEl.value
-    if (!el || !currentTrack.value) return
+    if (!el || !el.src) {
+      await play(track, { startTime: currentTime.value, autoPlay: true })
+      return
+    }
     if (el.paused) {
       try {
         await el.play()
@@ -466,7 +496,7 @@ export const useMusicPlayerStore = defineStore('musicPlayer', () => {
   /** 记一次「离开的曲目」历史，供随机模式的上一首回退。 */
   function rememberForShuffle(trackID: string | undefined): void {
     if (playMode.value === 'shuffle' && trackID) {
-      shuffleHistory.value.push(trackID)
+      shuffleHistory.value = [...shuffleHistory.value, trackID]
     }
   }
 
@@ -548,7 +578,9 @@ export const useMusicPlayerStore = defineStore('musicPlayer', () => {
   function prev(): void {
     // 随机模式：优先回到历史栈里真正听过的上一首。
     if (playMode.value === 'shuffle' && shuffleHistory.value.length) {
-      const previousID = shuffleHistory.value.pop() as string
+      const nextHist = shuffleHistory.value.slice(0, -1)
+      const previousID = shuffleHistory.value[shuffleHistory.value.length - 1] as string
+      shuffleHistory.value = nextHist
       const target = sessionTracks.value.find((t) => t.id === previousID)
       if (target) {
         void play(target)
@@ -686,7 +718,7 @@ export const useMusicPlayerStore = defineStore('musicPlayer', () => {
     persistPlayback()
   }
 
-  watch([queue, sessionTracks, currentTrack, shuffleHistory], persistPlayback, { deep: true })
+  watch([queue, sessionTracks, currentTrack, shuffleHistory], schedulePersist)
   watch(isPlaying, persistPlayback)
 
   /**
@@ -697,20 +729,25 @@ export const useMusicPlayerStore = defineStore('musicPlayer', () => {
    */
   async function restorePlayback(): Promise<void> {
     const track = currentTrack.value
-    if (!track || !audioEl.value) return
+    if (!track) return
     dlnaCasting.value = false
     dlnaDeviceID.value = ''
     dlnaDeviceName.value = ''
     resetDLNATracking()
     const resumeAt = currentTime.value
     const shouldResume = shouldResumeOnStart
-    const ok = await play(track, { startTime: resumeAt, autoPlay: shouldResume })
+    // 启动时不处于播放态：仅恢复曲目/进度 UI，不挂载 <audio>、不唤起后端曲库与 Audio Service。
+    if (!shouldResume) {
+      if (resumeAt > 0) message.value = t('music.player.restoredPositionResume')
+      return
+    }
+    audioActive.value = true
+    const ok = await play(track, { startTime: resumeAt, autoPlay: true })
     if (!ok) {
       reason.value = ''
       message.value = t('music.player.restoredQueueReconnect')
       return
     }
-    if (!shouldResume && resumeAt > 0) message.value = t('music.player.restoredPositionResume')
   }
 
   // ---------------------------------------------------------------------------
@@ -828,6 +865,10 @@ export const useMusicPlayerStore = defineStore('musicPlayer', () => {
     dlnaDeviceName.value = ''
     resetDLNATracking()
     const el = audioEl.value
+    if (track && !el) {
+      await play(track, { startTime: resumePos, autoPlay: true })
+      return
+    }
     if (el && track) {
       const expectedPath = `/stream/${encodeURIComponent(track.id)}`
       if (!el.src || !el.src.includes(expectedPath)) {
@@ -978,6 +1019,7 @@ export const useMusicPlayerStore = defineStore('musicPlayer', () => {
     message,
     sessionTracks,
     queue,
+    audioActive,
     // 曲目红心
     likedIDs,
     likeMessage,

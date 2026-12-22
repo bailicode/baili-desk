@@ -3,7 +3,7 @@
 // 各平台落点：
 //   - Windows：注册表 HKCU\Software\Microsoft\Windows\CurrentVersion\Run（值名 BailiWork），
 //     同时在显式开启/关闭时清理 StartupApproved\Run 的覆盖标记；
-//   - macOS  ：~/Library/LaunchAgents/com.yezihack.bailiwork.plist；
+//   - macOS  ：~/Library/LaunchAgents/com.bailicode.desk.plist；
 //   - Linux  ：$XDG_CONFIG_HOME/autostart/bailiwork.desktop（回退 ~/.config/autostart/）。
 //
 // 安全护栏：开发态临时构建（go test / go run / bailiwork-dev）不会向系统启动项写入临时路径，
@@ -22,11 +22,11 @@ const (
 	// ValueName 是 Windows 注册表启动项名称。
 	ValueName = "BailiWork"
 	// MacLabel 是 macOS LaunchAgent 的反向域名标识。
-	MacLabel = "com.yezihack.bailiwork"
+	MacLabel = "com.bailicode.desk"
 	// LinuxDesktopName 是 Linux XDG autostart 桌面项文件名。
 	LinuxDesktopName = "bailiwork.desktop"
 	// DisplayName 是系统启动项展示名称。
-	DisplayName = "百里觅码工作台"
+	DisplayName = "百里工作台"
 )
 
 var (
@@ -163,7 +163,7 @@ func RenderLinuxDesktopEntry(name, exePath string) string {
 Type=Application
 Version=1.0
 Name=%s
-Comment=百里觅码工作台桌面应用
+Comment=百里工作台桌面应用
 Exec="%s"
 Terminal=false
 X-GNOME-Autostart-enabled=true

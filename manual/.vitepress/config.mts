@@ -61,10 +61,10 @@ interface LocaleDict {
 const zh: LocaleDict = {
   label: '简体中文',
   lang: 'zh-CN',
-  title: '百里觅码工作台',
+  title: '百里工作台',
   description:
-    '百里觅码工作台（Bailiwork）官方使用手册 —— 本地优先的全栈桌面工作台，覆盖 AI 新闻、GitHub 榜单、TODO 与修行、Markdown 笔记、投资管理与股票投研、健康管理与强制休息、音乐投屏、流量监听与系统监控。',
-  siteTitle: '百里觅码工作台',
+    '百里工作台（Bailiwork）官方使用手册 —— 本地优先的全栈桌面工作台，覆盖 AI 新闻、GitHub 榜单、TODO 与修行、Markdown 笔记、投资管理与股票投研、健康管理与强制休息、音乐投屏、流量监听与系统监控。',
+  siteTitle: '百里工作台',
   navQuickStart: '快速上手',
   navFeatures: '核心功能',
   navShortcuts: '命令与快捷键',
@@ -105,7 +105,7 @@ const zh: LocaleDict = {
   returnToTop: '回到顶部',
   editLinkText: '在 GitHub 上改进此页',
   footerMessage: '基于 Apache-2.0 许可开源 · 本地优先，个人数据仅存本机',
-  footerCopyright: 'Copyright © 2026 百里觅码 (yezihack) · 百里觅码工作台（Bailiwork）',
+  footerCopyright: 'Copyright © 2026 百里觅码 (bailicode) · 百里工作台（Bailiwork）',
 }
 
 const en: LocaleDict = {
@@ -155,7 +155,7 @@ const en: LocaleDict = {
   returnToTop: 'Back to top',
   editLinkText: 'Edit this page on GitHub',
   footerMessage: 'Open source under Apache-2.0 · Local-first, personal data stays on your device',
-  footerCopyright: 'Copyright © 2026 Baili (yezihack) · Baili Workbench',
+  footerCopyright: 'Copyright © 2026 Baili (bailicode) · Baili Workbench',
 }
 
 const ja: LocaleDict = {
@@ -206,7 +206,7 @@ const ja: LocaleDict = {
   editLinkText: 'GitHubでこのページを編集',
   footerMessage:
     'Apache-2.0ライセンスでオープンソース · ローカルファースト、個人データは本機にのみ保存',
-  footerCopyright: 'Copyright © 2026 百里 (yezihack) · 百里ワークベンチ（Bailiwork）',
+  footerCopyright: 'Copyright © 2026 百里 (bailicode) · 百里ワークベンチ（Bailiwork）',
 }
 
 function buildThemeConfig(prefix: string, d: LocaleDict) {

@@ -197,7 +197,7 @@ export interface AppSettings {
   autoRefreshMinutes: number
   /** 抓取成功后是否一次补全本次榜单里所有缺中文解读的仓库；失败静默跳过只写日志 */
   autoInterpretOnFetch: boolean
-  /** 系统登录时是否自动启动百里觅码工作台（默认开启） */
+  /** 系统登录时是否自动启动百里工作台（默认开启） */
   autoStart: boolean
   /** 当前运行平台是否支持配置开机启动（只读能力标记） */
   autoStartSupported?: boolean

@@ -8,6 +8,7 @@ import (
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/bailicode/baili-desk/internal/ai"
+	"github.com/bailicode/baili-desk/internal/httpx"
 )
 
 const (
@@ -217,6 +218,7 @@ func (a *App) runAIHealthCheckOnce(ctx context.Context, skipCooling bool) {
 		}(ep)
 	}
 	wg.Wait()
+	httpx.CloseIdleConnections()
 	if ctx.Err() != nil {
 		return
 	}

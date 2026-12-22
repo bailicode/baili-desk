@@ -137,3 +137,21 @@ func TestFormatResourceTooltipLocalized(t *testing.T) {
 		t.Errorf("ja tooltip = %q", got)
 	}
 }
+
+func TestLocalizedAppTitleMapsLegacyDefault(t *testing.T) {
+	if defaultAppTitleZh != "百里工作台" {
+		t.Fatalf("defaultAppTitleZh = %q, want %q", defaultAppTitleZh, "百里工作台")
+	}
+	if got := localizedAppTitle(LocaleZhCN, "百里觅码工作台"); got != "百里工作台" {
+		t.Fatalf("zh legacy title = %q, want %q", got, "百里工作台")
+	}
+	if got := localizedAppTitle(LocaleEn, "百里觅码工作台"); got != "Baili Workbench" {
+		t.Fatalf("en legacy title = %q, want %q", got, "Baili Workbench")
+	}
+	if got := localizedAppTitle(LocaleJa, "百里觅码工作台"); got != "百里ワークベンチ" {
+		t.Fatalf("ja legacy title = %q, want %q", got, "百里ワークベンチ")
+	}
+	if got := localizedAppTitle(LocaleZhCN, "我的自定义工作台"); got != "我的自定义工作台" {
+		t.Fatalf("custom title = %q, want preserved", got)
+	}
+}

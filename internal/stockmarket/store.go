@@ -8,8 +8,9 @@ import (
 	"math"
 	"sort"
 	"strings"
-	"sync"
 	"time"
+
+	"github.com/bailicode/baili-desk/internal/memcache"
 )
 
 const schemaSQL = `
@@ -76,15 +77,17 @@ CREATE TABLE IF NOT EXISTS stock_kv_cache (
 );
 `
 
-const maxKVCacheRows = 400
+const (
+	maxKVCacheRows  = 400
+	maxKVMemEntries = 64
+	maxKVMemBytes   = 1536 << 10 // 1.5 MiB L1 budget; SQLite L2 retains up to maxKVCacheRows.
+)
 
 // Store 封装工作台库中 5 张 stock_* 表读写及对 invest_* 表的只读联查。
 type Store struct {
-	db  *sql.DB
-	now func() time.Time
-
-	mu       sync.RWMutex
-	memCache map[string]kvCacheEntry
+	db       *sql.DB
+	now      func() time.Time
+	memCache *memcache.Cache[string, kvCacheEntry]
 }
 
 type kvCacheEntry struct {
@@ -102,9 +105,13 @@ func NewStore(db *sql.DB, nowFn func() time.Time) (*Store, error) {
 		nowFn = time.Now
 	}
 	st := &Store{
-		db:       db,
-		now:      nowFn,
-		memCache: make(map[string]kvCacheEntry),
+		db:  db,
+		now: nowFn,
+		memCache: memcache.New[string, kvCacheEntry](memcache.Options{
+			MaxBytes:   maxKVMemBytes,
+			MaxEntries: maxKVMemEntries,
+			Now:        nowFn,
+		}),
 	}
 	if err := st.Migrate(); err != nil {
 		return nil, err
@@ -120,16 +127,24 @@ func (st *Store) Migrate() error {
 	return nil
 }
 
+func kvEntrySize(key, payload string) int64 {
+	return int64(len(key) + len(payload) + 64)
+}
+
+// ClearMemCache releases L1 in-memory entries while keeping SQLite L2 intact.
+func (st *Store) ClearMemCache() {
+	if st != nil && st.memCache != nil {
+		st.memCache.Clear()
+	}
+}
+
 // GetCache 读取 KV 缓存；fresh 表示是否在 TTL 内。即使已过期仍返回陈旧副本用于断网降级。
 func (st *Store) GetCache(key string) (payload string, fetchedAt int64, fresh bool, ok bool) {
 	nowUnix := st.now().Unix()
 
-	st.mu.RLock()
-	if e, exists := st.memCache[key]; exists {
-		st.mu.RUnlock()
+	if e, _, exists := st.memCache.GetStale(key); exists {
 		return e.Payload, e.FetchedAt, e.TTLSec > 0 && nowUnix-e.FetchedAt <= e.TTLSec, true
 	}
-	st.mu.RUnlock()
 
 	var p string
 	var f, ttl int64
@@ -141,9 +156,7 @@ func (st *Store) GetCache(key string) (payload string, fetchedAt int64, fresh bo
 		return "", 0, false, false
 	}
 
-	st.mu.Lock()
-	st.memCache[key] = kvCacheEntry{Payload: p, FetchedAt: f, TTLSec: ttl}
-	st.mu.Unlock()
+	st.memCache.Put(key, kvCacheEntry{Payload: p, FetchedAt: f, TTLSec: ttl}, kvEntrySize(key, p), 0)
 	return p, f, ttl > 0 && nowUnix-f <= ttl, true
 }
 
@@ -158,12 +171,7 @@ func (st *Store) PutCache(key, payload string, ttl time.Duration) {
 		ttlSec = 60
 	}
 
-	st.mu.Lock()
-	st.memCache[key] = kvCacheEntry{Payload: payload, FetchedAt: nowUnix, TTLSec: ttlSec}
-	if len(st.memCache) > maxKVCacheRows {
-		st.pruneMemLocked()
-	}
-	st.mu.Unlock()
+	st.memCache.Put(key, kvCacheEntry{Payload: payload, FetchedAt: nowUnix, TTLSec: ttlSec}, kvEntrySize(key, payload), 0)
 
 	_, _ = st.db.Exec(
 		`INSERT INTO stock_kv_cache(cache_key, payload, fetched_at, ttl_sec)
@@ -181,25 +189,6 @@ func (st *Store) PutCache(key, payload string, ttl time.Duration) {
 		 )`,
 		maxKVCacheRows,
 	)
-}
-
-func (st *Store) pruneMemLocked() {
-	for len(st.memCache) > maxKVCacheRows {
-		var oldestKey string
-		var oldestAt int64
-		first := true
-		for k, v := range st.memCache {
-			if first || v.FetchedAt < oldestAt {
-				oldestKey = k
-				oldestAt = v.FetchedAt
-				first = false
-			}
-		}
-		if oldestKey == "" {
-			break
-		}
-		delete(st.memCache, oldestKey)
-	}
 }
 
 // UpsertBarometerHistory 按交易日幂等落库股市晴雨表快照。

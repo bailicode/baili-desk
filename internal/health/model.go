@@ -389,3 +389,15 @@ type Snapshot struct {
 	SoundPresets    []SoundPreset        `json:"soundPresets"`
 	Capabilities    Capabilities         `json:"capabilities"`
 }
+
+// TickDelta carries only the per-second dynamic state so 1s ticks do not
+// re-serialize static config, sound presets, 7-day trends, or recent logs.
+type TickDelta struct {
+	Runtimes        []TaskRuntime        `json:"runtimes"`
+	Paused          bool                 `json:"paused"`
+	SystemLocked    bool                 `json:"systemLocked"`
+	IsIdle          bool                 `json:"isIdle"`
+	IdleSeconds     int                  `json:"idleSeconds"`
+	ActiveLock      *ActiveLock          `json:"activeLock"`
+	DynamicSchedule DynamicScheduleState `json:"dynamicSchedule"`
+}

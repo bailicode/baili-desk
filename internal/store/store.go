@@ -76,6 +76,9 @@ const (
 	// SettingModules 存放可插拔模块开关（JSON：modules.Config）。
 	// 设置页即时读写；后端服务的真正启停由装配层在启动时读取本键决定。
 	SettingModules = "modules"
+	// SettingOnboardingDone 标记新用户首次引导向导是否已完成（"false" / "true"）。
+	// 全新空库在 Open 时写入 "false"；老版本升级库不存在该键，视为已完成以免打扰老用户。
+	SettingOnboardingDone = "onboarding.completed"
 	// SettingAutoUpdate 存放「自动检查 GitHub 新版本」开关（"true" / "false"；未设置时默认开启）。
 	SettingAutoUpdate = "update.autoCheckEnabled"
 	// SettingAINewsNotify 存放 AI 新闻额度重置桌面通知配置（JSON）。
@@ -114,21 +117,34 @@ func Open(path string, kp KeyProvider) (*Store, error) {
 	//    （如同时触发 GameProfile 起步笔与 TODO 状态变更）时的 "database is locked"。
 	//  - journal_mode=WAL：读不阻塞写、写不阻塞读，进一步降低锁竞争面。
 	// 不设 SetMaxOpenConns(1)：仓库内 Atlas/Profile 存在「rows 遍历后再发查询」的
-	// 模式，单连接会导致自死锁；WAL + busy_timeout 已足够且无此风险。
-	dsn := path + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"
+	// 模式，单连接会导致自死锁；这里使用 4 最大连接 / 1 空闲 / 30 秒回收 + 1MB 页缓存上限与关闭 mmap。
+	dsn := path + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=cache_size(-1000)&_pragma=temp_store(FILE)&_pragma=mmap_size(0)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("打开 SQLite 库 %s 失败: %w", path, err)
 	}
+	db.SetMaxOpenConns(4)
+	db.SetMaxIdleConns(1)
+	db.SetConnMaxIdleTime(30 * time.Second)
 	if err := db.Ping(); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("连接 SQLite 库 %s 失败: %w", path, err)
 	}
+	// 在建表前判定是否为全新空库，避免后续启动流程写入主题/语言等默认项后误判。
+	var existingSettings string
+	isFreshDB := errors.Is(
+		db.QueryRow("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'settings'").Scan(&existingSettings),
+		sql.ErrNoRows,
+	)
 	if _, err := db.Exec(schemaSQL); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("初始化 SQLite 表结构失败: %w", err)
 	}
-	return &Store{db: db, path: path, kp: kp}, nil
+	st := &Store{db: db, path: path, kp: kp}
+	if isFreshDB {
+		_ = st.PutSetting(SettingOnboardingDone, "false")
+	}
+	return st, nil
 }
 
 // GetSetting 读取 KV 设置；不存在时 ok=false、返回空串。
@@ -204,6 +220,14 @@ func (s *Store) DeleteSecret(name string) error {
 		return fmt.Errorf("删除密钥 %s 失败: %w", name, err)
 	}
 	return nil
+}
+
+// ShrinkMemory asks SQLite to free as much heap memory as possible across the shared pool.
+func (s *Store) ShrinkMemory() {
+	if s == nil || s.db == nil {
+		return
+	}
+	_, _ = s.db.Exec("PRAGMA shrink_memory")
 }
 
 // Close 关闭数据库连接。共享连接的生命周期由 Store 拥有，todo / favorites

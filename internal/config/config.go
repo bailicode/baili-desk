@@ -138,7 +138,7 @@ func Default() *Config {
 	return &Config{
 		App: App{
 			Name:      "baili-work",
-			Title:     "百里觅码工作台",
+			Title:     "百里工作台",
 			Width:     1360,
 			Height:    860,
 			MinWidth:  1080,
@@ -371,7 +371,7 @@ func (c *Config) normalize() {
 		c.App.Name = "baili-work"
 	}
 	if c.App.Title == "" {
-		c.App.Title = "百里觅码工作台"
+		c.App.Title = "百里工作台"
 	}
 	if c.App.Width <= 0 {
 		c.App.Width = 1360

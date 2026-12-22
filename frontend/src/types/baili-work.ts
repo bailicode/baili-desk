@@ -74,4 +74,6 @@ export interface Bootstrap {
   runtime: RuntimeInfo
   preferences: UIPreferences
   menu: MenuNode[]
+  /** 仅全新空库安装时为 true，老用户升级静默为 false */
+  needsOnboarding?: boolean
 }

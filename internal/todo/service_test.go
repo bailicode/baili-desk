@@ -686,3 +686,103 @@ func TestStatsDerivedMetrics(t *testing.T) {
 	}
 	t.Fatalf("热力图缺少今天 %s 的格子", todayKey)
 }
+
+func TestAddSubtaskBumpsAncestorOrderNo(t *testing.T) {
+	svc := newTestService(t)
+	base := time.Now().Unix() - 3600
+
+	// 构造两条旧根任务：B 比 A 更新
+	a, err := svc.Add("根任务 A", 0)
+	if err != nil {
+		t.Fatalf("add A: %v", err)
+	}
+	b, err := svc.Add("根任务 B", 0)
+	if err != nil {
+		t.Fatalf("add B: %v", err)
+	}
+	if _, err := svc.db.Exec("UPDATE todos SET created_at = ?, order_no = ? WHERE id = ?", base-200, base-200, a.ID); err != nil {
+		t.Fatalf("backdate A: %v", err)
+	}
+	if _, err := svc.db.Exec("UPDATE todos SET created_at = ?, order_no = ? WHERE id = ?", base-100, base-100, b.ID); err != nil {
+		t.Fatalf("backdate B: %v", err)
+	}
+
+	// 1) 给较老的 A 添加子任务：A 应上浮到 B 之上
+	sub1, err := svc.Add("A-子1", a.ID)
+	if err != nil {
+		t.Fatalf("add sub1: %v", err)
+	}
+	list, err := svc.List()
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	gotA, _ := findTask(list, a.ID)
+	gotB, _ := findTask(list, b.ID)
+	if gotA.OrderNo <= gotB.OrderNo {
+		t.Fatalf("添加子任务后 A(%d) 应高于 B(%d)", gotA.OrderNo, gotB.OrderNo)
+	}
+
+	// 2) 多级嵌套：给 sub1 添加孙任务，sub1 与 A 都应沿祖先链上浮
+	sub2, err := svc.Add("A-子2", a.ID)
+	if err != nil {
+		t.Fatalf("add sub2: %v", err)
+	}
+	if _, err := svc.db.Exec("UPDATE todos SET order_no = ? WHERE id = ?", base-50, sub1.ID); err != nil {
+		t.Fatalf("backdate sub1: %v", err)
+	}
+	if _, err := svc.db.Exec("UPDATE todos SET order_no = ? WHERE id = ?", base-10, sub2.ID); err != nil {
+		t.Fatalf("backdate sub2: %v", err)
+	}
+	grand, err := svc.Add("A-孙1", sub1.ID)
+	if err != nil {
+		t.Fatalf("add grand: %v", err)
+	}
+	list, _ = svc.List()
+	gotSub1, _ := findTask(list, sub1.ID)
+	gotSub2, _ := findTask(list, sub2.ID)
+	gotA, _ = findTask(list, a.ID)
+	if gotSub1.OrderNo <= gotSub2.OrderNo {
+		t.Fatalf("添加孙任务后 sub1(%d) 应高于 sub2(%d)", gotSub1.OrderNo, gotSub2.OrderNo)
+	}
+	if gotA.OrderNo < grand.CreatedAt {
+		t.Fatalf("添加孙任务后根任务 A(%d) 应不低于孙任务创建时刻(%d)", gotA.OrderNo, grand.CreatedAt)
+	}
+
+	// 3) 手动拖拽给出高基准 order_no 后，给靠后的 A 再加子任务仍应上浮到最前
+	high := time.Now().Unix() + 100000
+	if err := svc.Reorder([]ReorderItem{
+		{ID: b.ID, ParentID: 0, OrderNo: high},
+		{ID: a.ID, ParentID: 0, OrderNo: high - 10},
+	}); err != nil {
+		t.Fatalf("reorder: %v", err)
+	}
+	sub3, err := svc.Add("A-子3", a.ID)
+	if err != nil {
+		t.Fatalf("add sub3: %v", err)
+	}
+	list, _ = svc.List()
+	gotA, _ = findTask(list, a.ID)
+	gotB, _ = findTask(list, b.ID)
+	gotSub3, _ := findTask(list, sub3.ID)
+	if gotA.OrderNo <= gotB.OrderNo {
+		t.Fatalf("拖拽高基准后再加子任务，A(%d) 应高于 B(%d)", gotA.OrderNo, gotB.OrderNo)
+	}
+	// 子任务自身维持创建时刻作为 order_no（不被祖先高基准污染）
+	if gotSub3.OrderNo != gotSub3.CreatedAt {
+		t.Fatalf("子任务自身 order_no(%d) 应等于 created_at(%d)", gotSub3.OrderNo, gotSub3.CreatedAt)
+	}
+
+	// 4) 后续仍可手动拖拽将 A 移回 B 下方
+	if err := svc.Reorder([]ReorderItem{
+		{ID: b.ID, ParentID: 0, OrderNo: high + 50},
+		{ID: a.ID, ParentID: 0, OrderNo: high + 40},
+	}); err != nil {
+		t.Fatalf("reorder back: %v", err)
+	}
+	list, _ = svc.List()
+	gotA, _ = findTask(list, a.ID)
+	gotB, _ = findTask(list, b.ID)
+	if gotA.OrderNo >= gotB.OrderNo {
+		t.Fatalf("手动拖拽回下方后 A(%d) 应低于 B(%d)", gotA.OrderNo, gotB.OrderNo)
+	}
+}

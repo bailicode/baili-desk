@@ -127,10 +127,13 @@ type Service struct {
 	// 抽出成字段是为了让单测能注入假采集器（不依赖网络）。
 	fetcher func(ctx context.Context, onProgress func(src string, count int, err error)) []collector.SourceResult
 
-	mu   sync.RWMutex
-	snap *Snapshot
-	byID map[string]*Board // source -> board
-	load error             // 最近一次加载错误，供前端提示
+	mu         sync.RWMutex
+	snap       *Snapshot
+	byID       map[string]*Board // source -> board
+	load       error             // 最近一次加载错误，供前端提示
+	version    uint64
+	released   bool
+	cachedMeta *Meta
 }
 
 // New 创建服务并从工作台库加载数据。
@@ -215,6 +218,7 @@ func (s *Service) loadLocked() error {
 
 // applySnapshot 把已解析/重建的 Snapshot 落到内存索引，并做字段规整。
 func (s *Service) applySnapshot(snap *Snapshot) {
+	s.snap = snap
 	s.byID = make(map[string]*Board, len(snap.Boards))
 	for i := range snap.Boards {
 		b := &snap.Boards[i]
@@ -224,8 +228,43 @@ func (s *Service) applySnapshot(snap *Snapshot) {
 		normalizeItems(b.Items)
 		s.byID[b.Source] = b
 	}
-	s.snap = snap
 	s.load = nil
+	s.released = false
+	s.version++
+	meta := s.buildMetaLocked()
+	s.cachedMeta = &meta
+}
+
+// Version returns a monotonically increasing snapshot version counter.
+func (s *Service) Version() uint64 {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.version
+}
+
+// ReleaseSnapshot drops the full in-memory boards/items snapshot while keeping
+// cached Meta intact. Subsequent List/Detail calls transparently reload from SQLite.
+func (s *Service) ReleaseSnapshot() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.snap == nil {
+		return
+	}
+	meta := s.buildMetaLocked()
+	s.cachedMeta = &meta
+	s.snap = nil
+	s.byID = map[string]*Board{}
+	s.released = true
+}
+
+func (s *Service) ensureLoaded() error {
+	s.mu.RLock()
+	need := s.snap == nil && s.released
+	s.mu.RUnlock()
+	if !need {
+		return nil
+	}
+	return s.Refresh()
 }
 
 // normalizeItems 规整条目的派生字段。
@@ -398,7 +437,10 @@ type BoardBrief struct {
 func (s *Service) Meta() Meta {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	return s.buildMetaLocked()
+}
 
+func (s *Service) buildMetaLocked() Meta {
 	m := Meta{
 		RefreshAt: time.Now().Format("2006-01-02 15:04:05"),
 	}
@@ -406,6 +448,14 @@ func (s *Service) Meta() Meta {
 		m.LoadError = s.load.Error()
 	}
 	if s.snap == nil {
+		if s.released && s.cachedMeta != nil {
+			cp := *s.cachedMeta
+			cp.RefreshAt = m.RefreshAt
+			if cp.Boards != nil {
+				cp.Boards = append([]BoardBrief(nil), cp.Boards...)
+			}
+			return cp
+		}
 		return m
 	}
 
@@ -472,6 +522,9 @@ type ListResult struct {
 
 // List 按条件返回某个榜单的仓库列表。
 func (s *Service) List(opt ListOptions) (*ListResult, error) {
+	if err := s.ensureLoaded(); err != nil {
+		return nil, err
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.listLocked(opt)
@@ -594,6 +647,9 @@ type RepoRecord struct {
 
 // Detail 返回某个仓库的跨榜详情。
 func (s *Service) Detail(repo string) (*RepoDetail, error) {
+	if err := s.ensureLoaded(); err != nil {
+		return nil, err
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 

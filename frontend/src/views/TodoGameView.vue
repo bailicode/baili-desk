@@ -14,8 +14,12 @@
  * 数值与幂等全部由后端 internal/game 负责，本页只做展示与动作编排；
  * 浏览器预览时 api/preview-game 以同口径实现同样的行为。
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { useTabActive } from '@/composables/useTabActive'
+import { ElForm, ElFormItem, ElInputNumber, ElMessage, ElMessageBox } from 'element-plus'
+import 'element-plus/es/components/form/style/css'
+import 'element-plus/es/components/form-item/style/css'
+import 'element-plus/es/components/input-number/style/css'
 import { Check, List, Plus, Refresh, Tickets } from '@element-plus/icons-vue'
 
 import StatsPanel from '@/components/todo/StatsPanel.vue'
@@ -84,9 +88,16 @@ function badgeIcon(item: BadgeStatus): string {
 // ---------------------------------------------------------------------------
 
 const profile = ref<GameProfile | null>(null)
-const rewards = ref<GameReward[]>([])
-const redemptions = ref<GameRedemption[]>([])
-const ledger = ref<GameLedgerEntry[]>([])
+const rewards = shallowRef<GameReward[]>([])
+const redemptions = shallowRef<GameRedemption[]>([])
+const ledger = shallowRef<GameLedgerEntry[]>([])
+let stale = false
+const tabActive = useTabActive((active) => {
+  if (active && stale) {
+    stale = false
+    void refresh()
+  }
+})
 const badges = ref<BadgeSummary | null>(null)
 const loading = ref(false)
 const resetting = ref(false)
@@ -140,7 +151,12 @@ let offEvents: (() => void) | null = null
 
 onMounted(async () => {
   // 写操作与任务完成都会改变灵石/修为，统一由事件触发重拉
-  offEvents = subscribeGameEvents({ onUpdated: () => void refresh() })
+  offEvents = subscribeGameEvents({
+  onUpdated: () => {
+    if (tabActive.value) void refresh()
+    else stale = true
+  },
+})
   await refresh()
 })
 
@@ -856,6 +872,7 @@ async function archiveReward(reward: GameReward): Promise<void> {
       :title="editingID === null ? t('game.dialog.createTitle') : t('game.dialog.editTitle')"
       width="400px"
       append-to-body
+      destroy-on-close
     >
       <el-form :label-width="locale === 'en' ? '104px' : '64px'" @submit.prevent>
         <el-form-item :label="t('game.dialog.name')">

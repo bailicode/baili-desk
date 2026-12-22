@@ -7,7 +7,8 @@
  */
 import { computed, ref, watch } from 'vue'
 import MarkdownIt from 'markdown-it'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElPopconfirm } from 'element-plus'
+import 'element-plus/es/components/popconfirm/style/css'
 import {
   ArrowDown,
   ArrowUp,

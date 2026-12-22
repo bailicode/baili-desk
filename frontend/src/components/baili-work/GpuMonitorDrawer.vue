@@ -13,7 +13,7 @@
  * 功耗、温度、风扇只有整卡口径，进程视角下也一并展示（标注「整卡」），
  * 读不到的指标整张卡片不出现，而不是画一条贴底的直线。
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 
 import EChart from '@/components/baili-work/EChart.vue'
 import {
@@ -147,8 +147,8 @@ const intervalMs = ref(1000)
 /** 默认 15 分钟：打开抽屉先看一小段近期走势，需要更长可自行切换 */
 const windowSec = ref(900)
 const scope = ref<'proc' | 'device'>('proc')
-const points = ref<GpuMonitorPoint[]>([])
-const state = ref<GpuMonitorState | null>(null)
+const points = shallowRef<GpuMonitorPoint[]>([])
+const state = shallowRef<GpuMonitorState | null>(null)
 const error = ref('')
 const pageVisible = ref(true)
 
@@ -762,7 +762,10 @@ async function applySettings(): Promise<void> {
 
 watch(() => props.open, (open) => {
   if (open) void start()
-  else requestStop()
+  else {
+    requestStop()
+    points.value = []
+  }
 })
 watch(() => props.pid, () => {
   if (props.open) void start()
@@ -796,6 +799,7 @@ onBeforeUnmount(() => {
     size="84%"
     :with-header="false"
     append-to-body
+    destroy-on-close
     class="wb-gpu-monitor-drawer"
   >
     <div class="flex h-full min-h-0 flex-col">

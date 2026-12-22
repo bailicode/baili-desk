@@ -2,72 +2,50 @@ import type { App, Component } from 'vue'
 import {
   ElAlert,
   ElButton,
-  ElCard,
   ElCheckbox,
-  ElCheckboxGroup,
   ElCollapseTransition,
   ElConfigProvider,
-  ElDatePicker,
   ElDialog,
   ElDrawer,
   ElEmpty,
-  ElForm,
-  ElFormItem,
   ElIcon,
   ElInput,
-  ElInputNumber,
   ElLoading,
   ElOption,
-  ElPagination,
-  ElPopconfirm,
   ElPopover,
-  ElProgress,
   ElRadioButton,
   ElRadioGroup,
   ElSelect,
   ElSkeleton,
   ElSlider,
   ElSwitch,
-  ElTable,
-  ElTableColumn,
   ElTag,
   ElTooltip,
 } from 'element-plus'
 
-// 按需样式：仅加载本项目实际使用的组件 CSS，替代全量 element-plus/dist/index.css
+// 按需样式：仅在启动包加载首屏及高频轻量组件 CSS；重型组件（表格/日期选择器/表单/分页等）随异步视图按需加载
 import 'element-plus/es/components/base/style/css'
 import 'element-plus/es/components/alert/style/css'
 import 'element-plus/es/components/button/style/css'
-import 'element-plus/es/components/card/style/css'
 import 'element-plus/es/components/checkbox/style/css'
-import 'element-plus/es/components/checkbox-group/style/css'
 import 'element-plus/es/components/collapse-transition/style/css'
-import 'element-plus/es/components/date-picker/style/css'
 import 'element-plus/es/components/dialog/style/css'
 import 'element-plus/es/components/drawer/style/css'
 import 'element-plus/es/components/empty/style/css'
-import 'element-plus/es/components/form/style/css'
-import 'element-plus/es/components/form-item/style/css'
 import 'element-plus/es/components/icon/style/css'
 import 'element-plus/es/components/input/style/css'
-import 'element-plus/es/components/input-number/style/css'
 import 'element-plus/es/components/loading/style/css'
 import 'element-plus/es/components/message/style/css'
 import 'element-plus/es/components/message-box/style/css'
 import 'element-plus/es/components/notification/style/css'
 import 'element-plus/es/components/option/style/css'
-import 'element-plus/es/components/pagination/style/css'
-import 'element-plus/es/components/popconfirm/style/css'
 import 'element-plus/es/components/popover/style/css'
-import 'element-plus/es/components/progress/style/css'
 import 'element-plus/es/components/radio-button/style/css'
 import 'element-plus/es/components/radio-group/style/css'
 import 'element-plus/es/components/select/style/css'
 import 'element-plus/es/components/skeleton/style/css'
 import 'element-plus/es/components/slider/style/css'
 import 'element-plus/es/components/switch/style/css'
-import 'element-plus/es/components/table/style/css'
-import 'element-plus/es/components/table-column/style/css'
 import 'element-plus/es/components/tag/style/css'
 import 'element-plus/es/components/tooltip/style/css'
 import 'element-plus/theme-chalk/dark/css-vars.css'
@@ -163,33 +141,22 @@ import {
 const USED_COMPONENTS: [string, Component][] = [
   ['ElAlert', ElAlert],
   ['ElButton', ElButton],
-  ['ElCard', ElCard],
   ['ElCheckbox', ElCheckbox],
-  ['ElCheckboxGroup', ElCheckboxGroup],
   ['ElCollapseTransition', ElCollapseTransition],
   ['ElConfigProvider', ElConfigProvider],
-  ['ElDatePicker', ElDatePicker],
   ['ElDialog', ElDialog],
   ['ElDrawer', ElDrawer],
   ['ElEmpty', ElEmpty],
-  ['ElForm', ElForm],
-  ['ElFormItem', ElFormItem],
   ['ElIcon', ElIcon],
   ['ElInput', ElInput],
-  ['ElInputNumber', ElInputNumber],
   ['ElOption', ElOption],
-  ['ElPagination', ElPagination],
-  ['ElPopconfirm', ElPopconfirm],
   ['ElPopover', ElPopover],
-  ['ElProgress', ElProgress],
   ['ElRadioButton', ElRadioButton],
   ['ElRadioGroup', ElRadioGroup],
   ['ElSelect', ElSelect],
   ['ElSkeleton', ElSkeleton],
   ['ElSlider', ElSlider],
   ['ElSwitch', ElSwitch],
-  ['ElTable', ElTable],
-  ['ElTableColumn', ElTableColumn],
   ['ElTag', ElTag],
   ['ElTooltip', ElTooltip],
 ]

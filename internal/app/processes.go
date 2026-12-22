@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/bailicode/baili-desk/internal/processes"
+	"github.com/bailicode/baili-desk/internal/telemetry"
 )
 
 // 进程资源视图的编排层。
@@ -43,7 +44,14 @@ func (a *App) SetProcessMonitor(key string, intervalMS int, windowSec int) proce
 	if a.procs == nil {
 		return processes.MonitorState{Message: "进程采集服务未初始化"}
 	}
-	return a.procs.StartMonitor(key, intervalMS, windowSec, a.processGPUContext)
+	st := a.procs.StartMonitor(key, intervalMS, windowSec, a.processGPUContext)
+	if a.telemetryHub != nil {
+		a.telemetryHub.SetCap(telemetry.CapProcMonitor, st.Active)
+		if st.Active {
+			a.telemetryHub.Trigger()
+		}
+	}
+	return st
 }
 
 // GetProcessMonitor 增量拉取监听数据：只返回 since（Unix 毫秒）之后的采样点。
@@ -67,7 +75,11 @@ func (a *App) StopProcessMonitor() processes.MonitorState {
 	if a.procs == nil {
 		return processes.MonitorState{Message: "进程采集服务未初始化"}
 	}
-	return a.procs.StopMonitor()
+	st := a.procs.StopMonitor()
+	if a.telemetryHub != nil {
+		a.telemetryHub.SetCap(telemetry.CapProcMonitor, false)
+	}
+	return st
 }
 
 // ResetProcessMonitor 清空指定软件已采到的历史（前端「重新采样」）。
@@ -106,6 +118,24 @@ func (a *App) TerminateProcessApp(key string) processes.TerminateResult {
 		Int("failed", res.Failed).
 		Msg("结束软件进程")
 	return res
+}
+
+// processSummaryGPUContext reads only adapter-level VRAM summary without
+// spawning process enumeration or GPU sensor subprocesses.
+func (a *App) processSummaryGPUContext() processes.GPUContext {
+	ctx := processes.GPUContext{Processes: map[int]processes.GPUUsage{}}
+	if a.gpu == nil {
+		ctx.Message = "GPU 服务未初始化"
+		return ctx
+	}
+	ded, sh, dedTotal, shTotal, devName, avail := a.gpu.SampleSummary()
+	ctx.Available = avail
+	ctx.DeviceName = devName
+	ctx.DedicatedUsedBytes = ded
+	ctx.SharedUsedBytes = sh
+	ctx.DedicatedTotalBytes = dedTotal
+	ctx.SharedTotalBytes = shTotal
+	return ctx
 }
 
 // processGPUContext 把 gpu.Snapshot 转成进程聚合所需的上下文。

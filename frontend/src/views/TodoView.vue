@@ -13,13 +13,14 @@
  *
  * 写操作统一由 Go 侧广播 todo:updated 触发刷新，不轮询。
  */
-import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   ArrowLeft,
   Check,
   CircleClose,
   Expand,
+  Fold,
   Grid,
   List,
   Refresh,
@@ -54,7 +55,21 @@ import {
   toggleTask,
 } from '@/api/todo'
 import { useI18n } from '@/i18n'
-import { TODO_ADD_SUB_KEY, type TodoAddSubRequest } from '@/utils/todo-shortcuts'
+import {
+  TODO_ADD_SUB_KEY,
+  TODO_COLLAPSE_KEY,
+  type TodoAddSubRequest,
+} from '@/utils/todo-shortcuts'
+import {
+  areAllCollapsed,
+  collectAncestorIdsOfId,
+  collectAncestorIdsOfMatches,
+  collectExpandableIds,
+  isNodeCollapsed,
+  parseCollapsedIds,
+  pruneCollapsedIds,
+  serializeCollapsedIds,
+} from '@/utils/todo-collapse'
 import { useCountUp } from '@/utils/animate'
 import { useTabActive } from '@/composables/useTabActive'
 import { useDraftsStore } from '@/stores/drafts'
@@ -91,6 +106,7 @@ const VIEW_MODE_KEY = 'bailiwork.todo.view-mode'
 const STRATIFY_KEY = 'bailiwork.todo.stratify'
 const SPLIT_LAYOUT_KEY = 'bailiwork.todo.split-layout'
 const RAIL_OPEN_KEY = 'bailiwork.todo.rail-open'
+const COLLAPSED_IDS_KEY = 'bailiwork.todo.collapsed-ids'
 
 function readStorage(key: string): string | null {
   try {
@@ -108,7 +124,8 @@ function writeStorage(key: string, val: string): void {
   }
 }
 
-const tasks = ref<TodoTaskNode[]>([])
+const tasks = shallowRef<TodoTaskNode[]>([])
+let stale = false
 const loading = ref(false)
 const error = ref('')
 const showBoardDone = ref(false)
@@ -131,7 +148,12 @@ const boardDragOver = ref<TodoPriority | null>(null)
 const { t } = useI18n()
 const now = useNowTick()
 const drafts = useDraftsStore()
-const tabActive = useTabActive()
+const tabActive = useTabActive((active) => {
+  if (active && stale) {
+    stale = false
+    void refresh()
+  }
+})
 
 const keyword = ref(drafts.todoFilter?.keyword ?? '')
 const bucket = ref<TodoBucket>((drafts.todoFilter?.statusTab as TodoBucket) || 'all')
@@ -168,6 +190,21 @@ const droppedFlash = ref(false)
 
 /** 用户手动点击折叠/展开各时间层的覆写记录（未点过时按 defaultTierExpanded 决策） */
 const tierExpandOverrides = reactive<Partial<Record<TodoAgeTierKey, boolean>>>({})
+
+/** 任务树节点收缩状态（持久化至 localStorage）与搜索/标签筛选期间的临时覆写 */
+const collapsedIds = ref<Set<number>>(parseCollapsedIds(readStorage(COLLAPSED_IDS_KEY)))
+const searchCollapseOverrides = reactive<Record<number, boolean>>({})
+
+function persistCollapsed(next: Set<number>): void {
+  collapsedIds.value = next
+  writeStorage(COLLAPSED_IDS_KEY, serializeCollapsedIds(next))
+}
+
+function clearSearchCollapseOverrides(): void {
+  for (const key of Object.keys(searchCollapseOverrides)) {
+    delete searchCollapseOverrides[Number(key)]
+  }
+}
 
 /** 鼠标当前悬停的任务行 id；回车快捷键据此决定「加子任务」还是「聚焦录入框」 */
 const hoveredTodoId = ref<number | null>(null)
@@ -294,6 +331,99 @@ const isDualColumnActive = computed(
 )
 
 const isSearching = computed(() => keyword.value.trim().length > 0)
+const isFilteringTree = computed(() => isSearching.value || tagFilter.value !== null)
+
+watch([keyword, tagFilter], () => {
+  clearSearchCollapseOverrides()
+})
+
+const forcedExpandedIds = computed<Set<number>>(() => {
+  const forced = new Set<number>()
+  if (isSearching.value && matchedIds.value && matchedIds.value.size > 0) {
+    for (const id of collectAncestorIdsOfMatches(tasks.value, matchedIds.value)) {
+      forced.add(id)
+    }
+  }
+  if (tagFilter.value) {
+    const tagMatched = new Set<number>()
+    const tag = tagFilter.value
+    const walkTag = (arr: TodoTaskNode[]): void => {
+      for (const n of arr) {
+        if (hasTag(n.title, tag)) tagMatched.add(n.id)
+        if (n.children.length > 0) walkTag(n.children)
+      }
+    }
+    walkTag(tasks.value)
+    for (const id of collectAncestorIdsOfMatches(tasks.value, tagMatched)) {
+      forced.add(id)
+    }
+  }
+  return forced
+})
+
+function isTaskCollapsed(id: number): boolean {
+  if (isFilteringTree.value) {
+    const override = searchCollapseOverrides[id]
+    if (override !== undefined) return override
+    return isNodeCollapsed(id, collapsedIds.value, forcedExpandedIds.value)
+  }
+  return collapsedIds.value.has(id)
+}
+
+function toggleTaskCollapse(id: number): void {
+  if (isFilteringTree.value) {
+    searchCollapseOverrides[id] = !isTaskCollapsed(id)
+    return
+  }
+  const next = new Set(collapsedIds.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  persistCollapsed(next)
+}
+
+function expandTaskChain(id: number): void {
+  const chain = [...collectAncestorIdsOfId(tasks.value, id), id]
+  const next = new Set(collapsedIds.value)
+  let changed = false
+  for (const nodeId of chain) {
+    if (isFilteringTree.value) {
+      searchCollapseOverrides[nodeId] = false
+    } else if (nodeId in searchCollapseOverrides) {
+      delete searchCollapseOverrides[nodeId]
+    }
+    if (next.delete(nodeId)) changed = true
+  }
+  if (changed) persistCollapsed(next)
+}
+
+provide(TODO_COLLAPSE_KEY, {
+  isCollapsed: isTaskCollapsed,
+  toggle: toggleTaskCollapse,
+  expand: expandTaskChain,
+})
+
+const currentListRoots = computed<TodoTaskNode[]>(() => {
+  if (archiveMeta.value) return archiveMeta.value.nodes
+  if (focusedTier.value) return focusedTier.value.nodes
+  if (stratified.value) return scheduleTasks.value
+  return visibleActiveTasks.value
+})
+
+const expandableTaskIds = computed(() => collectExpandableIds(currentListRoots.value))
+const allTasksCollapsed = computed(() =>
+  areAllCollapsed(expandableTaskIds.value, collapsedIds.value),
+)
+
+function toggleAllTasksCollapse(): void {
+  const next = new Set(collapsedIds.value)
+  if (allTasksCollapsed.value) {
+    for (const id of expandableTaskIds.value) next.delete(id)
+  } else {
+    for (const id of expandableTaskIds.value) next.add(id)
+  }
+  clearSearchCollapseOverrides()
+  persistCollapsed(next)
+}
 
 function isTierExpanded(key: TodoAgeTierKey): boolean {
   // 搜索时自动展开所有命中时段，避免结果藏在折叠区里
@@ -538,6 +668,13 @@ async function refresh(): Promise<void> {
   error.value = ''
   try {
     tasks.value = buildTree(await loadTasks(), sortBy.value)
+    if (flatTasks.value.length > 0 && collapsedIds.value.size > 0) {
+      const validIds = new Set(flatTasks.value.map((item) => item.id))
+      const prunedSet = pruneCollapsedIds(collapsedIds.value, validIds)
+      if (prunedSet.size !== collapsedIds.value.size) {
+        persistCollapsed(prunedSet)
+      }
+    }
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err)
   } finally {
@@ -560,8 +697,10 @@ async function onAdd(payload: { title: string; dueAt: number; priority: TodoPrio
 
 async function onAddSub(payload: { parentId: number; title: string }): Promise<void> {
   try {
+    expandTaskChain(payload.parentId)
     await addTask(payload.title, payload.parentId)
     await refresh()
+    expandTaskChain(payload.parentId)
   } catch (err) {
     ElMessage.error(err instanceof Error ? err.message : t('todo.err.addSub'))
   }
@@ -883,6 +1022,7 @@ async function onDragDrop(hint: TodoDragHint): Promise<void> {
   renumber(tree)
 
   try {
+    if (hint.position === 'inside') expandTaskChain(hint.id)
     await reorderTasks(flattenReorderItems(tree))
     await refresh()
   } catch (err) {
@@ -956,7 +1096,10 @@ onMounted(async () => {
   await refresh()
   kickStagger()
   unsubscribe = subscribeTodoEvents({
-    onUpdated: () => void refresh(),
+    onUpdated: () => {
+      if (tabActive.value) void refresh()
+      else stale = true
+    },
     onRemind,
   })
   document.addEventListener('visibilitychange', onVisible)
@@ -1206,6 +1349,23 @@ onBeforeUnmount(() => {
                 <el-icon :size="11"><Grid /></el-icon>
                 <span>
                   {{ splitLayout === 'split' ? t('todo.workspace.layoutSplit') : t('todo.workspace.layoutStack') }}
+                </span>
+              </button>
+
+              <button
+                v-if="expandableTaskIds.length > 0"
+                type="button"
+                class="todo-pill-btn"
+                :class="allTasksCollapsed ? 'is-on' : ''"
+                :title="allTasksCollapsed ? t('todo.workspace.expandSubtasksTip') : t('todo.workspace.collapseSubtasksTip')"
+                @click="toggleAllTasksCollapse"
+              >
+                <el-icon :size="11">
+                  <Expand v-if="allTasksCollapsed" />
+                  <Fold v-else />
+                </el-icon>
+                <span>
+                  {{ allTasksCollapsed ? t('todo.workspace.expandSubtasks') : t('todo.workspace.collapseSubtasks') }}
                 </span>
               </button>
 

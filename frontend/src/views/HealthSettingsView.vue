@@ -9,7 +9,8 @@
  *   4. 提示音（默认提供 3 款内置音色 + 音量 + 试听 + 自定义本地音频与回退）
  */
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElInputNumber, ElMessage } from 'element-plus'
+import 'element-plus/es/components/input-number/style/css'
 import {
   ArrowLeft,
   Bell,

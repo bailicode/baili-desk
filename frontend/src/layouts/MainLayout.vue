@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { h, onBeforeUnmount, onMounted } from 'vue'
+import { defineAsyncComponent, h, onBeforeUnmount, onMounted } from 'vue'
 import { ElNotification } from 'element-plus'
 
 import { subscribeAppUpdateStatus } from '@/api/backend'
@@ -44,6 +44,9 @@ import { resolveGlobalShortcut } from '@/utils/shortcuts'
  *   └────────────────────────────────────────────┘
  */
 const appStore = useAppStore()
+const OnboardingModal = defineAsyncComponent(
+  () => import('@/components/layout/OnboardingModal.vue'),
+)
 const navStore = useNavigationStore()
 const tabsStore = useTabsStore()
 const player = useMusicPlayerStore()
@@ -58,8 +61,8 @@ let offBadgeEarned: (() => void) | null = null
 let offUpdateStatus: (() => void) | null = null
 
 function onKeydown(event: KeyboardEvent): void {
-  // 健康休息锁屏期间禁止工作台全局快捷键（Ctrl+K / Ctrl+W / Ctrl+Tab 等）穿透触发
-  if (healthStore.activeLock) return
+  // 健康休息锁屏或新用户引导向导期间禁止工作台全局快捷键穿透触发
+  if (healthStore.activeLock || appStore.onboardingOpen) return
   const action = resolveGlobalShortcut(event)
   if (!action) return
   event.preventDefault()
@@ -236,6 +239,7 @@ onBeforeUnmount(() => {
 
     <AppStatusBar />
     <CommandPalette />
+    <OnboardingModal v-if="appStore.onboardingOpen" />
     <HealthLockOverlay />
   </div>
 </template>

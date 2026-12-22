@@ -5,7 +5,7 @@
  * 支持编辑精选 / 全部动态、近 24 小时 / 近 7 天、入库 / 发布排序、
  * 分类筛选、中英切换、关键词检索（2-200 字符）及游标分页加载更多。
  */
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { CopyDocument, DocumentAdd, Link, Refresh, Search, Tickets, TopRight } from '@element-plus/icons-vue'
 
@@ -52,7 +52,8 @@ const queryHint = ref('')
 const loading = ref(false)
 const loadingMore = ref(false)
 const error = ref('')
-const items = ref<AINewsItem[]>([])
+const MAX_FEED_ITEMS = 300
+const items = shallowRef<AINewsItem[]>([])
 const hasMore = ref(false)
 const nextCursor = ref('')
 const cache = ref<AINewsCacheMeta | null>(null)
@@ -144,7 +145,8 @@ async function loadMore(): Promise<void> {
     if (seq !== loadSeq) return
     const existing = new Set(items.value.map((i) => i.id))
     const appended = (res.items ?? []).filter((i) => !existing.has(i.id))
-    items.value = [...items.value, ...appended]
+    const merged = [...items.value, ...appended]
+    items.value = merged.length > MAX_FEED_ITEMS ? merged.slice(merged.length - MAX_FEED_ITEMS) : merged
     hasMore.value = !!res.page?.hasMore
     nextCursor.value = res.page?.nextCursor ?? ''
     cache.value = res.cache ?? cache.value
@@ -247,6 +249,12 @@ onMounted(() => {
   if (!consumePendingSearch()) {
     void load(false)
   }
+})
+
+onBeforeUnmount(() => {
+  items.value = []
+  cache.value = null
+  notice.value = null
 })
 </script>
 

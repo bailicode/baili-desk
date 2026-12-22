@@ -203,3 +203,40 @@ func TestWindowsLiveSmoke(t *testing.T) {
 		}
 	}
 }
+
+func TestTrimInactiveHistory(t *testing.T) {
+	clock := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	fc := &fakeCollector{
+		adapters: []rawAdapter{
+			{ID: "eth0", Alias: "Eth", Kind: KindPhysical, Up: true, InOctets: 1000},
+			{ID: "vpn0", Alias: "VPN", Kind: KindVirtual, Up: true, InOctets: 2000},
+		},
+	}
+	svc := newWithCollector(fc, nil, func() time.Time { return clock })
+	svc.Summary()
+	clock = clock.Add(time.Second)
+	fc.adapters[0].InOctets += 500
+	fc.adapters[1].InOctets += 500
+	svc.Summary()
+
+	// Disconnect vpn0 and advance past 5-minute TTL. Sampling refreshes eth0.lastUpAt
+	// and auto-prunes disconnected vpn0 while keeping active eth0.
+	fc.adapters[1].Up = false
+	clock = clock.Add(6 * time.Minute)
+	svc.Summary()
+	if _, ok := svc.adapterHistory["vpn0"]; ok {
+		t.Fatal("expected vpn0 history removed by auto-prune")
+	}
+	if _, ok := svc.adapterHistory["eth0"]; !ok {
+		t.Fatal("expected active eth0 history retained")
+	}
+
+	// Advancing past 5m without sampling lets explicit TrimInactiveHistory reclaim eth0 too.
+	clock = clock.Add(6 * time.Minute)
+	if removed := svc.TrimInactiveHistory(); removed != 1 {
+		t.Fatalf("expected 1 inactive adapter history pruned, got %d", removed)
+	}
+	if len(svc.adapterHistory) != 0 {
+		t.Fatalf("expected empty adapterHistory after trim, got %d", len(svc.adapterHistory))
+	}
+}

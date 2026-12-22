@@ -107,9 +107,9 @@ jobs:
           Copy-Item "build\bin\bailiwork.exe" -Destination "$stage\bailiwork.exe" -Force
           Copy-Item "LICENSE","NOTICE","DISCLAIMER.md","THIRD_PARTY_NOTICES.md" -Destination "$stage\" -Force
           $lines = @(
-            "百里觅码工作台（bailiwork）${{ steps.meta.outputs.version }} - Windows (${{ matrix.arch }})",
+            "百里工作台（bailiwork）${{ steps.meta.outputs.version }} - Windows (${{ matrix.arch }})",
             "========================================",
-            "作者：百里觅码 (yezihack) | 主页：https://7778880.xyz | 邮箱：findhtop@163.com",
+            "作者：百里觅码 (bailicode) | 主页：https://desk.bailicode.com | 邮箱：hi@bailicode.com",
             "开源协议：Apache-2.0（详见 LICENSE 与 NOTICE）| 免责声明见 DISCLAIMER.md",
             "",
             "1. 双击 bailiwork.exe 启动，无需安装；系统需 WebView2 Runtime（Win11 自带）。",
@@ -266,9 +266,9 @@ jobs:
           ln -s /Applications "${STAGE}/Applications"
 
           cat > "${STAGE}/README.txt" <<'EOF'
-          百里觅码工作台（bailiwork）${{ steps.meta.outputs.version }} - macOS (${{ matrix.arch_label }})
+          百里工作台（bailiwork）${{ steps.meta.outputs.version }} - macOS (${{ matrix.arch_label }})
           ========================================
-          作者：百里觅码 (yezihack) | 主页：https://7778880.xyz | 邮箱：findhtop@163.com
+          作者：百里觅码 (bailicode) | 主页：https://desk.bailicode.com | 邮箱：hi@bailicode.com
           开源协议：Apache-2.0（详见 LICENSE 与 NOTICE）| 免责声明见 DISCLAIMER.md
 
           1. 将 bailiwork.app 拖入 Applications（应用程序）文件夹即可使用。
@@ -279,7 +279,7 @@ jobs:
           EOF
 
           hdiutil create \
-            -volname "百里觅码工作台" \
+            -volname "百里工作台" \
             -srcfolder "$STAGE" \
             -ov \
             -format UDZO \
@@ -465,7 +465,7 @@ jobs:
 
           cat > "${STAGE}/bailiwork.desktop" <<'EOF'
           [Desktop Entry]
-          Name=百里觅码工作台
+          Name=百里工作台
           GenericName=Bailiwork
           Comment=本地优先桌面工作台
           Exec=bailiwork
@@ -477,9 +477,9 @@ jobs:
           EOF
 
           cat > "${STAGE}/README.txt" <<EOF
-          百里觅码工作台（bailiwork）${{ steps.meta.outputs.version }} - Linux (${{ matrix.arch }})
+          百里工作台（bailiwork）${{ steps.meta.outputs.version }} - Linux (${{ matrix.arch }})
           ========================================
-          作者：百里觅码 (yezihack) | 主页：https://7778880.xyz | 邮箱：findhtop@163.com
+          作者：百里觅码 (bailicode) | 主页：https://desk.bailicode.com | 邮箱：hi@bailicode.com
           开源协议：Apache-2.0（详见 LICENSE 与 NOTICE）| 免责声明见 DISCLAIMER.md
 
           1. 直接运行 ./bailiwork 启动；系统需安装 GTK3 与 WebKit2GTK 4.1 运行库：
@@ -544,11 +544,11 @@ jobs:
         with:
           name: bailiwork v${{ steps.meta.outputs.version }}
           body: |
-            ## 百里觅码工作台（bailiwork）v${{ steps.meta.outputs.version }}
+            ## 百里工作台（bailiwork）v${{ steps.meta.outputs.version }}
 
             本地优先跨平台桌面工作台：AI 新闻、GitHub 榜单、TODO / 修行 / 打卡、健康管理、笔记、投资管理、音乐（含 DLNA 投屏）、系统监控、全局命令面板与数据备份恢复。
 
-            > 作者：**百里觅码（yezihack）** · 主页：[7778880.xyz](https://7778880.xyz) · 协议：Apache-2.0（含 NOTICE） · 使用前请阅读 [免责声明](https://github.com/bailicode/baili-desk/blob/main/DISCLAIMER.md) 与 [第三方许可声明](https://github.com/bailicode/baili-desk/blob/main/THIRD_PARTY_NOTICES.md)。
+            > 作者：**百里觅码（bailicode）** · 主页：[desk.bailicode.com](https://desk.bailicode.com) · 协议：Apache-2.0（含 NOTICE） · 使用前请阅读 [免责声明](https://github.com/bailicode/baili-desk/blob/main/DISCLAIMER.md) 与 [第三方许可声明](https://github.com/bailicode/baili-desk/blob/main/THIRD_PARTY_NOTICES.md)。
 
             ### 下载矩阵
 

@@ -11,7 +11,8 @@
  *   - 实时预览接下来 3 次触发日期
  */
 import { computed, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElInputNumber, ElMessage } from 'element-plus'
+import 'element-plus/es/components/input-number/style/css'
 import { Bell, Close, Plus } from '@element-plus/icons-vue'
 
 import { previewCountdownInput } from '@/api/countdown'

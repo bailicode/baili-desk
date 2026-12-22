@@ -67,7 +67,11 @@ import { getTodoPriorities, priorityMeta } from '@/utils/todo-priority'
 import { awardForPriority, awardRuleOf } from '@/utils/game-rules'
 import { splitTags } from '@/utils/todo-tags'
 import { copyText } from '@/utils/clipboard'
-import { TODO_ADD_SUB_KEY, type TodoAddSubRequest } from '@/utils/todo-shortcuts'
+import {
+  TODO_ADD_SUB_KEY,
+  TODO_COLLAPSE_KEY,
+  type TodoAddSubRequest,
+} from '@/utils/todo-shortcuts'
 
 const { t, locale } = useI18n()
 const priorities = computed(() => getTodoPriorities())
@@ -142,6 +146,27 @@ const isClosed = computed(
 /** 子节点按状态拆分：在办的直接渲染，已完成的进折叠区，封存的仍不显示 */
 const activeChildren = computed(() => props.node.children.filter((c) => c.status === 'todo'))
 const doneChildren = computed(() => props.node.children.filter((c) => c.status === 'done'))
+const hasCollapsibleChildren = computed(
+  () => activeChildren.value.length > 0 || doneChildren.value.length > 0,
+)
+const collapseCtx = inject(TODO_COLLAPSE_KEY, null)
+const childrenCollapsed = computed(
+  () =>
+    !props.compact &&
+    hasCollapsibleChildren.value &&
+    (collapseCtx?.isCollapsed(props.node.id) ?? false),
+)
+const collapsedSubLabel = computed(() => {
+  const active = activeChildren.value.length
+  const done = doneChildren.value.length
+  if (active > 0 && done > 0) return t('todo.node.collapsedMixed', { active, done })
+  if (active > 0) return t('todo.node.collapsedActive', { count: active })
+  return t('todo.node.collapsedDone', { count: done })
+})
+
+function toggleChildrenCollapse(): void {
+  collapseCtx?.toggle(props.node.id)
+}
 
 const closedLabel = computed(() => {
   switch (props.node.status) {
@@ -315,6 +340,7 @@ async function onCopyPath(): Promise<void> {
 function startAdd(): void {
   // 外部回车触发时，紧凑卡片可能还没展开，先展开否则内联输入框不会出现
   if (props.compact) expanded.value = true
+  else collapseCtx?.expand(props.node.id)
   adding.value = true
   subTitle.value = ''
   // 展开后立刻把光标送进输入框：一次点击就能开始打字，省掉二次定位。
@@ -593,6 +619,7 @@ function onDragEnd(): void {
         isDragging ? 'is-dragging' : '',
         isHighlighted ? 'is-just-done' : '',
         shelf ? 'is-shelf' : '',
+        compact ? 'is-compact' : '',
         draggableEnabled && !node.done && !isClosed ? 'cursor-grab active:cursor-grabbing' : '',
       ]"
       :draggable="draggableEnabled && !node.done && !isClosed"
@@ -612,6 +639,25 @@ function onDragEnd(): void {
       <div v-if="hintPosition === 'inside'" class="todo-dropzone" aria-hidden="true">
         <span class="todo-dropzone__label">{{ t('todo.node.dropInside') }}</span>
       </div>
+
+      <!-- 列表模式树形折叠箭头 / 对齐占位（紧凑看板卡保持原布局） -->
+      <button
+        v-if="!compact && hasCollapsibleChildren"
+        type="button"
+        class="todo-tree-toggle"
+        :aria-expanded="!childrenCollapsed"
+        :title="childrenCollapsed ? t('todo.node.expandSubtasks') : t('todo.node.collapseSubtasks')"
+        @click.stop="toggleChildrenCollapse"
+      >
+        <el-icon
+          :size="11"
+          class="transition-transform duration-150"
+          :class="childrenCollapsed ? '' : 'rotate-90'"
+        >
+          <ArrowRight />
+        </el-icon>
+      </button>
+      <span v-else-if="!compact" class="todo-tree-spacer" aria-hidden="true" />
 
       <!-- 勾选框：封存任务不可直接勾选，需先恢复 -->
       <button
@@ -669,6 +715,16 @@ function onDragEnd(): void {
             <span class="h-1 w-1 rounded-full" :class="meta.dot" />
             {{ meta.label }}
           </span>
+
+          <button
+            v-if="childrenCollapsed"
+            type="button"
+            class="todo-collapsed-pill"
+            :title="t('todo.node.expandSubtasks')"
+            @click.stop="toggleChildrenCollapse"
+          >
+            {{ collapsedSubLabel }}
+          </button>
 
           <!-- 完成奖励预告：按优先级分档，悬停看准时加成与幂等口径；紧凑态与沉淀栏收起 -->
           <span
@@ -1070,9 +1126,9 @@ function onDragEnd(): void {
       </div>
     </div>
 
-    <!-- 子孙（递归）：紧凑态随卡片展开才显示，子节点保持一致形态 -->
+    <!-- 子孙（递归）：列表模式受树收缩控制，紧凑看板态随卡片展开显示 -->
     <TransitionGroup
-      v-if="activeChildren.length && (!compact || expanded)"
+      v-if="activeChildren.length && (!compact ? !childrenCollapsed : expanded)"
       name="todo"
       tag="div"
       class="todo-children"
@@ -1110,7 +1166,7 @@ function onDragEnd(): void {
     </TransitionGroup>
 
     <!-- 已完成子任务：默认折叠，展开后可取消勾选恢复为在办 -->
-    <div v-if="doneChildren.length && (!compact || expanded)" class="todo-subdone">
+    <div v-if="doneChildren.length && (!compact ? !childrenCollapsed : expanded)" class="todo-subdone">
       <button
         type="button"
         class="todo-subdone-toggle"
@@ -1174,6 +1230,54 @@ function onDragEnd(): void {
     background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
     box-shadow 160ms cubic-bezier(0.16, 1, 0.3, 1),
     opacity 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.todo-row:not(.is-compact) {
+  padding-left: 8px;
+}
+.todo-tree-toggle,
+.todo-tree-spacer {
+  display: inline-flex;
+  width: 16px;
+  height: 18px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  margin-top: 2px;
+  margin-right: -4px;
+}
+.todo-tree-toggle {
+  border-radius: 4px;
+  color: var(--c-placeholder);
+  transition:
+    color 140ms ease,
+    background-color 140ms ease;
+}
+.todo-tree-toggle:hover {
+  background: var(--c-fill);
+  color: var(--c-strong);
+}
+.todo-collapsed-pill {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid var(--c-border-soft);
+  background: var(--c-fill-faint);
+  padding: 0 6px;
+  font-family: var(--wb-mono, monospace);
+  font-size: 10px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--c-muted);
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    color 140ms ease;
+}
+.todo-collapsed-pill:hover {
+  border-color: rgb(var(--ac-brand-400) / 0.45);
+  background: rgb(var(--ac-brand-400) / 0.1);
+  color: rgb(var(--ac-brand-300));
 }
 .todo-row:hover {
   background: var(--c-surface-2);
@@ -1797,14 +1901,14 @@ function onDragEnd(): void {
 /* ----- 子节点缩进 ----- */
 .todo-children {
   position: relative;
-  margin-left: 19px;
+  margin-left: 26px;
   padding-left: 6px;
   border-left: 1px solid var(--c-border-soft);
 }
 
 /* ----- 已完成子任务：跟在在办子节点后面，默认只露一行折叠入口 ----- */
 .todo-subdone {
-  margin-left: 19px;
+  margin-left: 26px;
   padding-left: 6px;
   border-left: 1px solid var(--c-border-soft);
 }

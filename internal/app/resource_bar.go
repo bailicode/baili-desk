@@ -9,7 +9,10 @@ import (
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
+	"github.com/bailicode/baili-desk/internal/gpu"
+	"github.com/bailicode/baili-desk/internal/processes"
 	"github.com/bailicode/baili-desk/internal/store"
+	"github.com/bailicode/baili-desk/internal/telemetry"
 	"github.com/bailicode/baili-desk/internal/traffic"
 	"github.com/bailicode/baili-desk/internal/tray"
 	"github.com/bailicode/baili-desk/internal/winui"
@@ -170,19 +173,29 @@ func (a *App) applyResourceBarSettings(s ResourceBarSettings) {
 
 func (a *App) startResourceBar() {
 	a.setResourceBarSettings(a.loadResourceBarSettings())
-	stop := make(chan struct{})
-	done := make(chan struct{})
-	a.resourceStop = stop
-	a.resourceDone = done
-	go a.resourceBarLoop(stop, done)
+	if a.gpu != nil {
+		a.gpu.SetExternalDriver(true)
+	}
+	if a.procs != nil {
+		a.procs.SetExternalDriver(true)
+	}
+	hub := telemetry.New(telemetry.Options{
+		DetailInterval: time.Second,
+		NormalInterval: resourcePollInterval,
+		HiddenInterval: 4 * time.Second,
+		OnFrame: func(fc telemetry.FrameContext) {
+			a.sampleTelemetryFrame(fc.Now, fc.Caps, fc.WindowVisible)
+		},
+	})
+	hub.SetCap(telemetry.CapSummary, true)
+	a.telemetryHub = hub
+	hub.Start()
 }
 
 func (a *App) stopResourceBar() {
-	if a.resourceStop != nil {
-		close(a.resourceStop)
-		<-a.resourceDone
-		a.resourceStop = nil
-		a.resourceDone = nil
+	if a.telemetryHub != nil {
+		a.telemetryHub.Stop()
+		a.telemetryHub = nil
 	}
 	a.taskbarMu.Lock()
 	if a.taskbar != nil {
@@ -195,44 +208,132 @@ func (a *App) stopResourceBar() {
 	a.syncWindowTitle("")
 }
 
-func (a *App) resourceBarLoop(stop <-chan struct{}, done chan<- struct{}) {
-	defer close(done)
-	ticker := time.NewTicker(resourcePollInterval)
-	defer ticker.Stop()
-	a.sampleResources()
-	for {
-		select {
-		case <-stop:
-			return
-		case <-ticker.C:
-			a.sampleResources()
+func (a *App) sampleTelemetryFrame(now time.Time, caps telemetry.Cap, visible bool) {
+	needGPUFull := caps&(telemetry.CapGPUDetail|telemetry.CapGPUMonitor) != 0
+	needGPUProcs := caps&(telemetry.CapProcDetail|telemetry.CapProcMonitor) != 0
+
+	var (
+		gpuSnap gpu.Snapshot
+		gpuCtx  processes.GPUContext
+	)
+	gpuCtx.Processes = map[int]processes.GPUUsage{}
+
+	if a.gpu != nil {
+		switch {
+		case needGPUFull:
+			snap, err := a.gpu.SampleWithOptions(gpu.SampleOptions{
+				NeedProcesses: true,
+				NeedSensors:   true,
+				NeedNames:     true,
+			})
+			if err != nil {
+				gpuCtx.Message = err.Error()
+			} else {
+				gpuSnap = snap
+				gpuCtx = gpuContextFromSnapshot(snap)
+			}
+		case needGPUProcs:
+			snap, err := a.gpu.SampleWithOptions(gpu.SampleOptions{
+				NeedProcesses: true,
+				NeedSensors:   false,
+				NeedNames:     false,
+			})
+			if err != nil {
+				gpuCtx.Message = err.Error()
+			} else {
+				gpuSnap = snap
+				gpuCtx = gpuContextFromSnapshot(snap)
+			}
+		case caps&telemetry.CapSummary != 0:
+			ded, sh, dedTotal, shTotal, devName, avail := a.gpu.SampleSummary()
+			gpuCtx.Available = avail
+			gpuCtx.DeviceName = devName
+			gpuCtx.DedicatedUsedBytes = ded
+			gpuCtx.SharedUsedBytes = sh
+			gpuCtx.DedicatedTotalBytes = dedTotal
+			gpuCtx.SharedTotalBytes = shTotal
+		}
+	} else {
+		gpuCtx.Message = "GPU 服务未初始化"
+	}
+
+	var procSnap processes.Snapshot
+	if a.procs != nil {
+		procSnap = a.procs.Snapshot(gpuCtx)
+	} else {
+		procSnap = processes.Snapshot{
+			GeneratedAt: now.Format("2006-01-02 15:04:05"),
+			Apps:        []processes.AppRow{},
+			Message:     "进程采集服务未初始化",
 		}
 	}
-}
 
-func (a *App) sampleResources() {
-	r := a.dashboardResources(a.processSnapshot())
+	// Drive active monitors from this single shared frame (zero extra goroutines or re-sampling).
+	if a.gpu != nil && a.gpu.IsMonitorActive() {
+		a.gpu.TickExternalMonitor(now, gpuSnap, func(pid int) gpu.MonitorProc {
+			for i := range procSnap.Apps {
+				for _, d := range procSnap.Apps[i].Processes {
+					if d.PID == pid {
+						return gpu.MonitorProc{
+							Name:        procSnap.Apps[i].Name,
+							CPUPercent:  d.CPUPercent,
+							MemoryBytes: d.MemoryBytes,
+							Present:     true,
+						}
+					}
+				}
+			}
+			return gpu.MonitorProc{}
+		})
+	}
+	if a.procs != nil && a.procs.IsMonitorActive() {
+		a.procs.TickExternalMonitor(now, procSnap)
+	}
+
+	r := a.dashboardResources(procSnap)
 	a.resourceCacheMu.Lock()
 	a.resourceCache = r
 	a.resourceCacheMu.Unlock()
 
 	cfg := a.getResourceBarSettings()
-	a.ensureTaskbar()
-	a.taskbarMu.Lock()
-	tb := a.taskbar
-	a.taskbarMu.Unlock()
-	if tb != nil {
-		if p, ok := metricPercent(r, cfg.TaskbarMetric); ok {
-			tb.Set(p)
-		} else {
-			tb.Clear()
+	if visible || cfg.TaskbarMetric != MetricNone {
+		a.ensureTaskbar()
+		a.taskbarMu.Lock()
+		tb := a.taskbar
+		a.taskbarMu.Unlock()
+		if tb != nil {
+			if p, ok := metricPercent(r, cfg.TaskbarMetric); ok {
+				tb.Set(p)
+			} else {
+				tb.Clear()
+			}
 		}
+		a.applyTaskbarLabel(r, cfg.TaskbarMetric)
 	}
-	a.applyTaskbarLabel(r, cfg.TaskbarMetric)
-	// 托盘由 cli 层常驻启动；SetTooltip 与 SetStatusSummary 在托盘未就绪时会暂存，不会丢数值。
 	loc := a.currentLocale()
 	tray.SetTooltip(formatResourceTooltip(r, loc))
 	tray.SetStatusSummary(formatTrayStatus(r, loc))
+}
+
+func gpuContextFromSnapshot(snap gpu.Snapshot) processes.GPUContext {
+	ctx := processes.GPUContext{
+		Available:           snap.Device.Name != "",
+		Message:             snap.Message,
+		DeviceName:          snap.Device.Name,
+		DedicatedTotalBytes: snap.Device.DedicatedTotalBytes,
+		SharedTotalBytes:    snap.Device.SharedTotalBytes,
+		DedicatedUsedBytes:  snap.Current.DedicatedUsedBytes,
+		SharedUsedBytes:     snap.Current.SharedUsedBytes,
+		Processes:           make(map[int]processes.GPUUsage, len(snap.Processes)),
+	}
+	for _, p := range snap.Processes {
+		ctx.Processes[p.PID] = processes.GPUUsage{
+			GPUPercent:         p.GPUPercent,
+			DedicatedUsedBytes: p.DedicatedUsedBytes,
+			SharedUsedBytes:    p.SharedUsedBytes,
+		}
+	}
+	return ctx
 }
 
 // taskbarLabel 生成任务栏按钮上的文字：
@@ -547,6 +648,7 @@ func (a *App) MinimizeToTray() {
 		return
 	}
 	if tray.Supported() {
+		a.NotifyWindowVisible(false)
 		wailsruntime.WindowHide(a.ctx)
 		return
 	}

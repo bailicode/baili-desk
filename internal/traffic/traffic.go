@@ -198,6 +198,7 @@ type adapterState struct {
 	peakRx      float64
 	peakTx      float64
 	initialized bool
+	lastUpAt    time.Time
 }
 
 // bucketStats 汇总桶（physical / all）的峰值与累计状态。
@@ -218,6 +219,7 @@ type Service struct {
 
 	startedAt      time.Time
 	lastAt         time.Time
+	lastPruneAt    time.Time
 	lastMessage    string
 	warming        bool
 	hasSample      bool
@@ -262,6 +264,30 @@ func (s *Service) Close() error {
 	err := s.c.Close()
 	s.c = nil
 	return err
+}
+
+// TrimInactiveHistory drops history buffers and stale baselines for adapters
+// that have been disconnected/idle for more than 5 minutes.
+func (s *Service) TrimInactiveHistory() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.trimInactiveLocked(s.nowFn())
+}
+
+const inactiveAdapterTTL = 5 * time.Minute
+
+func (s *Service) trimInactiveLocked(now time.Time) int {
+	removed := 0
+	for id, st := range s.states {
+		if st.lastUpAt.IsZero() || now.Sub(st.lastUpAt) > inactiveAdapterTTL {
+			if _, hasHist := s.adapterHistory[id]; hasHist {
+				delete(s.adapterHistory, id)
+				removed++
+			}
+			delete(s.states, id)
+		}
+	}
+	return removed
 }
 
 // ResetSession 清空本次监听的累计流量、峰值与历史曲线（保留当前基线，避免重置后跳变）。
@@ -445,6 +471,9 @@ func (s *Service) sampleLocked() bool {
 		st.rxRate = rxRate
 		st.txRate = txRate
 		st.initialized = true
+		if r.Up || rxRate > 0 || txRate > 0 {
+			st.lastUpAt = now
+		}
 
 		if !baselineReset && (r.Up || rxRate > 0 || txRate > 0) {
 			s.adapterHistory[r.ID] = appendPoint(s.adapterHistory[r.ID], Point{
@@ -544,6 +573,10 @@ func (s *Service) sampleLocked() bool {
 	s.lastAdapters = adapters
 	s.lastAt = now
 	s.hasSample = true
+	if s.lastPruneAt.IsZero() || now.Sub(s.lastPruneAt) >= time.Minute {
+		s.trimInactiveLocked(now)
+		s.lastPruneAt = now
+	}
 	s.warming = baselineReset
 	s.lastMessage = ""
 	s.lastSummary = Summary{

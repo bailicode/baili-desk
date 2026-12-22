@@ -9,6 +9,7 @@
  */
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
+import { useTabActive } from '@/composables/useTabActive'
 import { getDateLocale, useI18n } from '@/i18n'
 import type { TrafficPoint } from '@/types/traffic'
 import { useChartColors, withAlpha } from '@/utils/chartColors'
@@ -44,6 +45,31 @@ const PAD_RIGHT = 4
 const GAP_MS = 4500
 
 let observer: ResizeObserver | null = null
+let releaseTimer: number | null = null
+const RELEASE_DELAY_MS = 1200
+
+function releaseCanvas(): void {
+  const canvas = canvasRef.value
+  if (!canvas) return
+  canvas.width = 0
+  canvas.height = 0
+}
+
+const tabActive = useTabActive((active) => {
+  if (!active) {
+    if (releaseTimer !== null) window.clearTimeout(releaseTimer)
+    releaseTimer = window.setTimeout(() => {
+      releaseTimer = null
+      if (!tabActive.value) releaseCanvas()
+    }, RELEASE_DELAY_MS)
+    return
+  }
+  if (releaseTimer !== null) {
+    window.clearTimeout(releaseTimer)
+    releaseTimer = null
+  }
+  draw()
+})
 
 /** 把原始峰值向上取整到易读的速率刻度上限（B/s），避免 Y 轴剧烈抖动 */
 function niceSpeedCeiling(peakBytesPerSec: number): number {
@@ -106,6 +132,7 @@ function drawSeries(
 }
 
 function draw(): void {
+  if (!tabActive.value) return
   const canvas = canvasRef.value
   if (!canvas) return
   const ctx = canvas.getContext('2d')
@@ -297,8 +324,13 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  if (releaseTimer !== null) {
+    window.clearTimeout(releaseTimer)
+    releaseTimer = null
+  }
   observer?.disconnect()
   observer = null
+  releaseCanvas()
 })
 
 watch(() => props.points, draw, { flush: 'post' })

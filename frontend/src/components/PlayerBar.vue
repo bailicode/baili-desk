@@ -22,6 +22,7 @@ import { useI18n } from '@/i18n'
 import { useMusicPlayerStore } from '@/stores/musicPlayer'
 import { useThemeStore } from '@/stores/theme'
 import { extractCoverAccent } from '@/utils/musicAccent'
+import { musicCoverThumb } from '@/utils/music-cover'
 import { formatTime } from '@/utils/musicFormat'
 import { playModeMeta } from '@/utils/musicPlayMode'
 import CastIcon from './CastIcon.vue'
@@ -95,16 +96,52 @@ function flushOnExit(): void {
   player.flushPlayback()
 }
 
+function startDLNATimers(): void {
+  if (!dlnaTimer) {
+    dlnaTimer = setInterval(() => {
+      void player.syncDLNAStatus()
+    }, 2000)
+  }
+  if (!dlnaTickTimer) {
+    dlnaTickTimer = setInterval(() => {
+      if (!seeking.value) player.tickDLNA(1)
+    }, 1000)
+  }
+}
+
+function stopDLNATimers(): void {
+  if (dlnaTimer) {
+    clearInterval(dlnaTimer)
+    dlnaTimer = null
+  }
+  if (dlnaTickTimer) {
+    clearInterval(dlnaTickTimer)
+    dlnaTickTimer = null
+  }
+}
+
+watch(
+  () => player.dlnaCasting,
+  (casting) => {
+    if (casting) startDLNATimers()
+    else stopDLNATimers()
+  },
+  { immediate: true },
+)
+
+watch(
+  audioRef,
+  (el) => {
+    if (el) player.attachAudio(el)
+    else player.detachAudio()
+  },
+  { flush: 'post' },
+)
+
 onMounted(() => {
-  player.attachAudio(audioRef.value)
+  if (audioRef.value) player.attachAudio(audioRef.value)
   void player.restorePlayback()
   void player.loadLikedState()
-  dlnaTimer = setInterval(() => {
-    void player.syncDLNAStatus()
-  }, 2000)
-  dlnaTickTimer = setInterval(() => {
-    if (!seeking.value) player.tickDLNA(1)
-  }, 1000)
   window.addEventListener('pagehide', flushOnExit)
   window.addEventListener('beforeunload', flushOnExit)
 })
@@ -114,8 +151,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('pagehide', flushOnExit)
   window.removeEventListener('beforeunload', flushOnExit)
   player.detachAudio()
-  if (dlnaTimer) clearInterval(dlnaTimer)
-  if (dlnaTickTimer) clearInterval(dlnaTickTimer)
+  stopDLNATimers()
   applyAccent(FALLBACK_ACCENT)
 })
 </script>
@@ -127,8 +163,9 @@ onBeforeUnmount(() => {
     :aria-label="t('music.bar.aria')"
   >
     <audio
+      v-if="player.audioActive"
       ref="audioRef"
-      preload="metadata"
+      preload="none"
       @timeupdate="onTime"
       @loadedmetadata="onMeta"
       @ended="player.onEnded()"
@@ -156,7 +193,8 @@ onBeforeUnmount(() => {
         <div class="cover music-cover">
           <img
             v-if="player.coverURL"
-            :src="player.coverURL"
+            :src="musicCoverThumb(player.coverURL, 80)"
+            decoding="async"
             :alt="t('music.common.albumCoverAlt', { title: player.currentTrack?.title || t('music.common.currentTrack') })"
           />
           <div v-else class="cover-placeholder" aria-hidden="true">
@@ -290,11 +328,11 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <el-drawer v-model="queueOpen" :title="t('music.common.playQueue')" size="400px" append-to-body class="music-queue-drawer">
+    <el-drawer v-model="queueOpen" :title="t('music.common.playQueue')" size="400px" append-to-body destroy-on-close class="music-queue-drawer">
       <MusicQueuePanel />
     </el-drawer>
 
-    <el-dialog v-model="castOpen" :title="t('music.bar.castDialogTitle')" width="460px" append-to-body>
+    <el-dialog v-model="castOpen" :title="t('music.bar.castDialogTitle')" width="460px" append-to-body destroy-on-close>
       <div class="cast-hint">
         {{ t('music.bar.castHint') }}
       </div>

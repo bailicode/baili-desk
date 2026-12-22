@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
- * ECharts 通用封装（按需注册 + 活跃态感知）：
- * - 在 KeepAlive 后台标签失活期间跳过无效重绘，切回后一次性按最新 option 重绘并 resize。
- * - 容器宽高为 0 时推迟 init，杜绝 0×0 画布。
+ * ECharts 通用封装（按需注册 + 活跃态自动销毁释放 GPU 纹理 + 可选可视区懒加载）：
+ * - KeepAlive 后台标签失活 1.2s 后自动 dispose() 释放 Canvas/ZRender 显存；切回后按最新 option 重建。
+ * - 可通过 lazy 属性配合 IntersectionObserver 延后离屏图表初始化（如 TodoStatsView 10 图页）。
  */
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
@@ -58,9 +58,12 @@ use([
   CanvasRenderer,
 ])
 
+const DEACTIVATE_DISPOSE_MS = 600
+
 const props = defineProps<{
   option: EChartsCoreOption | null
   merge?: boolean
+  lazy?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -70,11 +73,53 @@ const emit = defineEmits<{
 const el = ref<HTMLDivElement | null>(null)
 let chart: ReturnType<typeof init> | null = null
 let observer: ResizeObserver | null = null
+let io: IntersectionObserver | null = null
 let rafId: number | null = null
+let disposeTimer: number | null = null
 let dirty = false
+let inViewport = true
+
+function cancelDisposeTimer(): void {
+  if (disposeTimer !== null) {
+    window.clearTimeout(disposeTimer)
+    disposeTimer = null
+  }
+}
+
+function disposeChart(): void {
+  cancelDisposeTimer()
+  if (!chart) return
+  chart.off('click', onChartClick)
+  const canvases = el.value?.querySelectorAll('canvas')
+  if (canvases) {
+    for (const c of canvases) {
+      c.width = 0
+      c.height = 0
+    }
+  }
+  chart.dispose()
+  chart = null
+  dirty = true
+}
+
+function scheduleDispose(): void {
+  cancelDisposeTimer()
+  if (!chart) return
+  disposeTimer = window.setTimeout(() => {
+    disposeTimer = null
+    if (!tabActive.value || (props.lazy && !inViewport)) {
+      disposeChart()
+    }
+  }, DEACTIVATE_DISPOSE_MS)
+}
 
 const tabActive = useTabActive((active) => {
-  if (!active) return
+  if (!active) {
+    scheduleDispose()
+    return
+  }
+  cancelDisposeTimer()
+  if (props.lazy && !inViewport) return
   ensure()
   if (dirty && chart) {
     dirty = false
@@ -88,7 +133,7 @@ function onChartClick(params: unknown): void {
 
 function render(): void {
   if (!chart || !props.option) return
-  if (!tabActive.value) {
+  if (!tabActive.value || (props.lazy && !inViewport)) {
     dirty = true
     return
   }
@@ -97,7 +142,7 @@ function render(): void {
 }
 
 function ensure(): void {
-  if (!tabActive.value) return
+  if (!tabActive.value || (props.lazy && !inViewport)) return
   const node = el.value
   if (!node) return
   if (node.clientWidth === 0 || node.clientHeight === 0) return
@@ -119,7 +164,27 @@ function scheduleEnsure(): void {
 }
 
 onMounted(() => {
-  ensure()
+  if (props.lazy && typeof IntersectionObserver !== 'undefined' && el.value) {
+    inViewport = false
+    io = new IntersectionObserver(
+      (entries) => {
+        const hit = entries.some((e) => e.isIntersecting)
+        inViewport = hit
+        if (hit) {
+          cancelDisposeTimer()
+          scheduleEnsure()
+        } else if (chart) {
+          scheduleDispose()
+        }
+      },
+      { rootMargin: '160px' },
+    )
+    io.observe(el.value)
+  } else {
+    inViewport = true
+    ensure()
+  }
+
   if (typeof ResizeObserver !== 'undefined' && el.value) {
     observer = new ResizeObserver(scheduleEnsure)
     observer.observe(el.value)
@@ -131,7 +196,7 @@ onMounted(() => {
 watch(
   () => props.option,
   () => {
-    if (!tabActive.value) {
+    if (!tabActive.value || (props.lazy && !inViewport)) {
       dirty = true
       return
     }
@@ -142,14 +207,15 @@ watch(
 )
 
 onBeforeUnmount(() => {
+  cancelDisposeTimer()
   if (rafId !== null) window.cancelAnimationFrame(rafId)
   rafId = null
+  io?.disconnect()
+  io = null
   observer?.disconnect()
   observer = null
   window.removeEventListener('resize', scheduleEnsure)
-  chart?.off('click', onChartClick)
-  chart?.dispose()
-  chart = null
+  disposeChart()
 })
 </script>
 

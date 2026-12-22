@@ -204,7 +204,13 @@ func (s *Service) add(title string, parentID, due, priority int64) (Task, error)
 		due = 0
 	}
 	now := time.Now().Unix()
-	res, err := s.db.Exec(
+	tx, err := s.db.Begin()
+	if err != nil {
+		return Task{}, fmt.Errorf("开启写入任务事务失败: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	res, err := tx.Exec(
 		"INSERT INTO todos(parent_id, title, done, status, created_at, done_at, order_no, note, due_at, priority) VALUES(?, ?, 0, ?, ?, 0, ?, '', ?, ?)",
 		parentID, title, StatusTodo, now, now, due, priority,
 	)
@@ -214,6 +220,16 @@ func (s *Service) add(title string, parentID, due, priority int64) (Task, error)
 	id, err := res.LastInsertId()
 	if err != nil {
 		return Task{}, fmt.Errorf("读取新任务 ID 失败: %w", err)
+	}
+	// 添加子任务时沿祖先链上浮排序权重：兼容手动拖拽后的高基准 order_no，
+	// 同时保持子任务自身在同级中的顺序规则不变。
+	if parentID > 0 {
+		if err := bumpAncestorOrderNo(tx, parentID, now); err != nil {
+			return Task{}, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return Task{}, fmt.Errorf("提交新任务失败: %w", err)
 	}
 	return Task{
 		ID:        id,
@@ -228,6 +244,41 @@ func (s *Service) add(title string, parentID, due, priority int64) (Task, error)
 		DueAt:     due,
 		Priority:  int(priority),
 	}, nil
+}
+
+// bumpAncestorOrderNo 沿 parentID 向上刷新每个祖先节点的 order_no，
+// 使老父任务在新增子任务后按子任务添加时间上浮；若同层已存在更高权重
+// （如手动拖拽后的 now+100000 基准或同秒新建），则取 maxSibling+1。
+func bumpAncestorOrderNo(tx *sql.Tx, parentID, now int64) error {
+	seen := make(map[int64]bool)
+	cur := parentID
+	for cur > 0 && !seen[cur] {
+		seen[cur] = true
+		var ancParentID int64
+		err := tx.QueryRow("SELECT parent_id FROM todos WHERE id = ?", cur).Scan(&ancParentID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("查询祖先任务 %d 失败: %w", cur, err)
+		}
+		var maxSibling int64
+		if err := tx.QueryRow(
+			"SELECT COALESCE(MAX(order_no), 0) FROM todos WHERE parent_id = ? AND id <> ?",
+			ancParentID, cur,
+		).Scan(&maxSibling); err != nil {
+			return fmt.Errorf("查询同层最大排序权重失败: %w", err)
+		}
+		targetOrder := now
+		if maxSibling >= targetOrder {
+			targetOrder = maxSibling + 1
+		}
+		if _, err := tx.Exec("UPDATE todos SET order_no = ? WHERE id = ?", targetOrder, cur); err != nil {
+			return fmt.Errorf("更新祖先任务 %d 排序权重失败: %w", cur, err)
+		}
+		cur = ancParentID
+	}
+	return nil
 }
 
 // List 返回扁平化的任务列表，由前端组装成树。
@@ -276,7 +327,7 @@ func (s *Service) List(opts ...ListOptions) ([]Task, error) {
 	if len(where) > 0 {
 		query += " WHERE " + strings.Join(where, " AND ")
 	}
-	query += " ORDER BY parent_id, order_no DESC, created_at DESC"
+	query += " ORDER BY parent_id, order_no DESC, created_at DESC, id DESC"
 
 	rows, err := s.db.Query(query, args...)
 	if err != nil {

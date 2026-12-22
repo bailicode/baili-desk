@@ -82,7 +82,7 @@ func textsForLocale(locale string) trayTexts {
 	default:
 		return trayTexts{
 			title:    "工作台",
-			tooltip:  "百里觅码工作台 · 待办到点提醒",
+			tooltip:  "百里工作台 · 待办到点提醒",
 			showText: "显示主窗口",
 			showTip:  "把工作台窗口重新显示出来",
 			quitText: "退出",
@@ -159,7 +159,7 @@ func onReady(stopCh <-chan struct{}) {
 	systray.SetTooltip(txt.tooltip)
 
 	// 1. 顶部信息区（只读展示：应用版本 + 实时资源概览）
-	headerItem := systray.AddMenuItem(FormatHeader(opts.AppTitle, opts.Version), "当前运行的百里觅码工作台版本")
+	headerItem := systray.AddMenuItem(FormatHeader(opts.AppTitle, opts.Version), "当前运行的百里工作台版本")
 	headerItem.Disable()
 
 	stItem := systray.AddMenuItem("资源监控：采样中…", "后台实时采样的本机资源概览")
@@ -180,7 +180,7 @@ func onReady(stopCh <-chan struct{}) {
 
 	// 3. 设置与偏好（基础设置 / 开机启动 / 外观主题）
 	settingsItem := systray.AddMenuItem("基础设置", "打开基础设置页")
-	autoItem := systray.AddMenuItemCheckbox("开机启动", "系统登录时自动启动百里觅码工作台", opts.AutoStartEnabled)
+	autoItem := systray.AddMenuItemCheckbox("开机启动", "系统登录时自动启动百里工作台", opts.AutoStartEnabled)
 	if !opts.AutoStartSupported {
 		autoItem.Disable()
 	}

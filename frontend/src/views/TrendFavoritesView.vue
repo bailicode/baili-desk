@@ -11,8 +11,9 @@
  * 行内不再重复榜单页的排名与涨星读数——收藏页关心的是「我为什么留着它」，
  * 所以把「解决了什么 + 备注」放在视觉重心上，来源与时间退成小字。
  */
-import { computed, onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { computed, onMounted, ref, shallowRef } from 'vue'
+import { ElMessage, ElPopconfirm } from 'element-plus'
+import 'element-plus/es/components/popconfirm/style/css'
 
 import {
   isWailsRuntime,
@@ -71,7 +72,7 @@ const previewMode = !isWailsRuntime()
 
 const loading = ref(false)
 const error = ref('')
-const items = ref<Favorite[]>([])
+const items = shallowRef<Favorite[]>([])
 const keyword = ref('')
 /** 来源筛选：'' = 全部 */
 const sourceFilter = ref('')
@@ -655,6 +656,7 @@ onMounted(() => {
       :title="t('trend.fav.dialog.title')"
       width="min(92vw, 520px)"
       align-center
+      destroy-on-close
       :close-on-click-modal="false"
       @keyup.enter="submitAddRef"
     >

@@ -6,7 +6,7 @@
  * - 降级提示条：部分数据源降级时以轻量提示展示，不阻断页面。
  * - 响应式双栏（左 62% K线 + 历史估值/财务/资金流；右 38% AI 深度研报 + 公告新闻），<1180px 自动堆叠。
  */
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
   ArrowLeft,
@@ -49,7 +49,7 @@ const emit = defineEmits<{
 }>()
 
 const period = ref<KLinePeriod>('day')
-const profile = ref<StockDeepProfile | null>(null)
+const profile = shallowRef<StockDeepProfile | null>(null)
 const initialLoading = ref(false)
 const klineLoading = ref(false)
 const refreshing = ref(false)

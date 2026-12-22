@@ -1,8 +1,5 @@
 /**
- * TODO 数据层：统一封装「Wails 运行时走后端 / 浏览器预览走本地 mock」两条路径。
- *
- * 写操作完成后由后端广播 todo:updated，两个页面据此重拉，取代原来各 15 秒
- * 一次的全量轮询；预览模式没有 Wails 事件，用内存监听器模拟同样的行为。
+ * TODO 数据层：统一封装「Wails 运行时走后端 / 浏览器预览按需动态加载 preview-todo」两条路径。
  */
 import {
   TodoAdd,
@@ -26,7 +23,7 @@ import {
 } from '../../wailsjs/go/app/App'
 import { EventsOn } from '../../wailsjs/runtime/runtime'
 import { isWailsRuntime } from '@/api/backend'
-import { previewTodoService } from '@/api/preview-todo'
+import { sortTodoTree } from '@/utils/todo-sort'
 import { normalizeTodoStats } from '@/utils/todo-stats'
 import type {
   TodoPriority,
@@ -45,6 +42,10 @@ export interface TodoEventHandlers {
 }
 
 const previewHandlers = new Set<TodoEventHandlers>()
+
+async function loadPreview() {
+  return (await import('@/api/preview-todo')).previewTodoService
+}
 
 /** 预览模式没有 Wails 事件，写操作后手动广播一次 */
 function emitLocalIfPreview(): void {
@@ -75,7 +76,7 @@ export async function loadTasks(): Promise<TodoTask[]> {
   if (isWailsRuntime()) {
     return (await TodoList()) as unknown as TodoTask[]
   }
-  return previewTodoService.list()
+  return (await loadPreview()).list()
 }
 
 /** 带条件的搜索（后端 ListOptions），返回扁平匹配结果 */
@@ -83,7 +84,7 @@ export async function searchTasks(keyword: string): Promise<TodoTask[]> {
   if (isWailsRuntime()) {
     return (await TodoSearch(keyword, false)) as unknown as TodoTask[]
   }
-  return previewTodoService.search(keyword)
+  return (await loadPreview()).search(keyword)
 }
 
 /** 新增任务；parentId<=0 表示根任务，dueAt<=0 表示无截止日期（默认优先级：次要） */
@@ -91,7 +92,7 @@ export async function addTask(title: string, parentId = 0, dueAt = 0): Promise<T
   if (isWailsRuntime()) {
     return (await TodoAdd(title, parentId, dueAt)) as unknown as TodoTask
   }
-  const t = previewTodoService.add(title, parentId, dueAt)
+  const t = (await loadPreview()).add(title, parentId, dueAt)
   emitLocalIfPreview()
   return t
 }
@@ -106,7 +107,7 @@ export async function addTaskWithPriority(
   if (isWailsRuntime()) {
     return (await GoTodoAddWithPriority(title, parentId, priority, dueAt)) as unknown as TodoTask
   }
-  const t = previewTodoService.addWithPriority(title, priority, parentId, dueAt)
+  const t = (await loadPreview()).addWithPriority(title, priority, parentId, dueAt)
   emitLocalIfPreview()
   return t
 }
@@ -117,7 +118,7 @@ export async function setTaskPriority(id: number, priority: TodoPriority): Promi
     await GoTodoSetPriority(id, priority)
     return
   }
-  previewTodoService.setPriority(id, priority)
+  ;(await loadPreview()).setPriority(id, priority)
   emitLocalIfPreview()
 }
 
@@ -127,7 +128,7 @@ export async function toggleTask(id: number): Promise<void> {
     await TodoToggleDone(id)
     return
   }
-  previewTodoService.toggle(id)
+  ;(await loadPreview()).toggle(id)
   emitLocalIfPreview()
 }
 
@@ -137,7 +138,7 @@ export async function deleteTask(id: number): Promise<void> {
     await TodoDelete(id)
     return
   }
-  previewTodoService.remove(id)
+  ;(await loadPreview()).remove(id)
   emitLocalIfPreview()
 }
 
@@ -147,7 +148,7 @@ export async function setTaskStatus(id: number, status: TodoStatus): Promise<voi
     await GoTodoSetStatus(id, status)
     return
   }
-  previewTodoService.setStatus(id, status)
+  ;(await loadPreview()).setStatus(id, status)
   emitLocalIfPreview()
 }
 
@@ -157,7 +158,7 @@ export async function restoreTask(id: number): Promise<void> {
     await GoTodoRestore(id)
     return
   }
-  previewTodoService.restore(id)
+  ;(await loadPreview()).restore(id)
   emitLocalIfPreview()
 }
 
@@ -167,7 +168,7 @@ export async function setTaskNote(id: number, note: string): Promise<void> {
     await GoTodoSetNote(id, note)
     return
   }
-  previewTodoService.setNote(id, note)
+  ;(await loadPreview()).setNote(id, note)
   emitLocalIfPreview()
 }
 
@@ -177,7 +178,7 @@ export async function setTaskTitle(id: number, title: string): Promise<void> {
     await TodoSetTitle(id, title)
     return
   }
-  previewTodoService.setTitle(id, title)
+  ;(await loadPreview()).setTitle(id, title)
   emitLocalIfPreview()
 }
 
@@ -187,7 +188,7 @@ export async function setTaskDue(id: number, dueAt: number): Promise<void> {
     await TodoSetDueAt(id, dueAt)
     return
   }
-  previewTodoService.setDue(id, dueAt)
+  ;(await loadPreview()).setDue(id, dueAt)
   emitLocalIfPreview()
 }
 
@@ -197,7 +198,7 @@ export async function reorderTasks(items: TodoReorderItem[]): Promise<void> {
     await TodoReorder(items)
     return
   }
-  previewTodoService.reorder(items)
+  ;(await loadPreview()).reorder(items)
   emitLocalIfPreview()
 }
 
@@ -213,7 +214,7 @@ export async function startTaskFocus(id: number): Promise<number> {
   if (isWailsRuntime()) {
     return await GoTodoStartFocus(id)
   }
-  const span = previewTodoService.startFocus(id)
+  const span = (await loadPreview()).startFocus(id)
   emitLocalIfPreview()
   return span
 }
@@ -224,7 +225,7 @@ export async function stopTaskFocus(id: number): Promise<void> {
     await GoTodoStopFocus(id)
     return
   }
-  previewTodoService.stopFocus(id)
+  ;(await loadPreview()).stopFocus(id)
   emitLocalIfPreview()
 }
 
@@ -234,7 +235,7 @@ export async function extendTaskFocus(id: number, addSec: number): Promise<void>
     await GoTodoExtendFocus(id, addSec)
     return
   }
-  previewTodoService.extendFocus(id, addSec)
+  ;(await loadPreview()).extendFocus(id, addSec)
   emitLocalIfPreview()
 }
 
@@ -244,37 +245,16 @@ export async function failTaskFocus(id: number): Promise<void> {
     await GoTodoFailFocus(id)
     return
   }
-  previewTodoService.failFocus(id)
+  ;(await loadPreview()).failFocus(id)
   emitLocalIfPreview()
 }
 
 /** 拉取统计 */
 export async function loadStats(): Promise<TodoStats> {
-  // 响应先过兼容层：旧 dev 二进制缺少新派生字段时，页面仍可渲染已有数据，
-  // 不会在 computed / 模板里因 undefined.map / undefined.toFixed 整页空白。
   if (isWailsRuntime()) {
     return normalizeTodoStats(await GoTodoStats())
   }
-  return normalizeTodoStats(previewTodoService.stats())
-}
-
-function compareBy(sort: TodoSort): (a: TodoTaskNode, b: TodoTaskNode) => number {
-  switch (sort) {
-    case 'due':
-      return (a, b) => {
-        if (!a.dueAt && !b.dueAt) return b.createdAt - a.createdAt
-        if (!a.dueAt) return 1
-        if (!b.dueAt) return -1
-        return a.dueAt - b.dueAt
-      }
-    case 'created':
-      return (a, b) => b.createdAt - a.createdAt
-    case 'title':
-      return (a, b) => a.title.localeCompare(b.title, 'zh-CN')
-    default:
-      // 手动顺序：orderNo 越大越靠前；旧数据 orderNo 取创建时刻，天然最新在前
-      return (a, b) => b.orderNo - a.orderNo || b.createdAt - a.createdAt
-  }
+  return normalizeTodoStats((await loadPreview()).stats())
 }
 
 /** 把扁平任务列表组装成树，并按指定方式排序 */
@@ -291,12 +271,7 @@ export function buildTree(tasks: TodoTask[], sort: TodoSort = 'manual'): TodoTas
     }
   })
 
-  const sortRec = (arr: TodoTaskNode[]): void => {
-    arr.sort(compareBy(sort))
-    arr.forEach((n) => sortRec(n.children))
-  }
-  sortRec(roots)
-  return roots
+  return sortTodoTree(roots, sort)
 }
 
 /** 把整棵树展平成后端 Reorder 接口需要的结构 */

@@ -6,8 +6,11 @@
  * - 热力图谱：升级版 ECharts Treemap，支持按「涨跌幅 / 主力净流入」着色、按「成交额 / 成分股家数」映射方块大小
  * - 任意点击板块即加载并展示成分股明细面板，点击任意个股直达个股研究台
  */
-import { computed, ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import type { EChartsCoreOption } from 'echarts/core'
+import { ElTable, ElTableColumn } from 'element-plus'
+import 'element-plus/es/components/table/style/css'
+import 'element-plus/es/components/table-column/style/css'
 import { Close, DataAnalysis, Grid, List, Refresh, Search, WarningFilled } from '@element-plus/icons-vue'
 
 import { loadSectorStocks } from '@/api/stockMarket'
@@ -67,7 +70,7 @@ const sizeMode = ref<SizeMode>('amount')
 const keyword = ref('')
 
 const selectedSector = ref<SectorItem | null>(null)
-const constituents = ref<StockRow[]>([])
+const constituents = shallowRef<StockRow[]>([])
 const constituentsLoading = ref(false)
 const constituentsError = ref('')
 let loadSeq = 0
@@ -588,7 +591,7 @@ watch(sectorType, () => {
         >
           <el-table-column prop="code" label="代码" width="94" />
           <el-table-column label="名称" min-width="145" show-overflow-tooltip>
-            <template #default="{ row }: { row: StockRow }">
+            <template #default="{ row }">
               <div class="name-cell">
                 <span class="stock-name">{{ row.name }}</span>
                 <span v-if="row.inPortfolio" class="holding-pill">已持仓</span>
@@ -596,39 +599,39 @@ watch(sectorType, () => {
             </template>
           </el-table-column>
           <el-table-column label="最新价" width="90" align="right">
-            <template #default="{ row }: { row: StockRow }">
+            <template #default="{ row }">
               <span class="tabular">{{ row.price > 0 ? row.price.toFixed(2) : '—' }}</span>
             </template>
           </el-table-column>
           <el-table-column label="涨跌幅" width="94" align="right">
-            <template #default="{ row }: { row: StockRow }">
+            <template #default="{ row }">
               <span class="tabular font-semibold" :class="toneClass(row.changePct)">
                 {{ formatSignedPct(row.changePct) }}
               </span>
             </template>
           </el-table-column>
           <el-table-column label="市盈率" width="84" align="right">
-            <template #default="{ row }: { row: StockRow }">
+            <template #default="{ row }">
               <span class="tabular">{{ row.pe > 0 ? row.pe.toFixed(1) : '—' }}</span>
             </template>
           </el-table-column>
           <el-table-column label="总市值" width="104" align="right">
-            <template #default="{ row }: { row: StockRow }">
+            <template #default="{ row }">
               <span class="tabular">{{ formatAmount(row.marketCap) }}</span>
             </template>
           </el-table-column>
           <el-table-column label="成交额" width="104" align="right">
-            <template #default="{ row }: { row: StockRow }">
+            <template #default="{ row }">
               <span class="tabular">{{ formatAmount(row.amount) }}</span>
             </template>
           </el-table-column>
           <el-table-column label="换手" width="84" align="right">
-            <template #default="{ row }: { row: StockRow }">
+            <template #default="{ row }">
               <span class="tabular">{{ row.turnover > 0 ? `${row.turnover.toFixed(2)}%` : '—' }}</span>
             </template>
           </el-table-column>
           <el-table-column label="操作" width="92" align="right">
-            <template #default="{ row }: { row: StockRow }">
+            <template #default="{ row }">
               <el-button
                 link
                 type="primary"

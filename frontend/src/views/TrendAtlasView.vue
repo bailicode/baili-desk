@@ -12,24 +12,22 @@
  *   - 切主题时只重排该主题的节点，右侧列表与星图始终指向同一份筛选结果；
  *   - 点节点开详情抽屉，复用已有的跨榜详情接口。
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import type { EChartsCoreOption } from 'echarts/core'
 import { ElMessage } from 'element-plus'
 import { Refresh, Search, Link as LinkIcon, Star } from '@element-plus/icons-vue'
 
 import EChart from '@/components/baili-work/EChart.vue'
 import {
-  addFavorite,
   aiInterpretRepo,
   fetchTrendAtlas,
   fetchTrendRepoDetail,
   fetchZreadBrief,
   isWailsRuntime,
-  listFavorites,
   logger,
   openExternal,
-  removeFavorite,
 } from '@/api/backend'
+import { useFavoritesStore } from '@/stores/favorites'
 import { useI18n } from '@/i18n'
 import type { TrendAtlas, TrendAtlasRepo, TrendRepoDetail, ZreadBrief } from '@/types/trendshift'
 import type { FavoriteInput } from '@/types/favorites'
@@ -112,7 +110,7 @@ interface GraphLink {
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5))
 const LIST_LIMIT = 40
 
-const atlas = ref<TrendAtlas | null>(null)
+const atlas = shallowRef<TrendAtlas | null>(null)
 const loading = ref(false)
 const error = ref('')
 const activeTopic = ref('all')
@@ -123,12 +121,13 @@ const detail = ref<TrendRepoDetail | null>(null)
 const detailLoading = ref(false)
 const interpreting = ref(false)
 
-const zreadBrief = ref<ZreadBrief | null>(null)
+const zreadBrief = shallowRef<ZreadBrief | null>(null)
 const zreadLoading = ref(false)
-/** 同一仓库只抓一次 zread，切来切去不重复请求 */
+/** 同一仓库缓存最多 20 条 zread 速览，卸载时清空 */
+const BRIEF_CACHE_MAX = 20
 const briefCache = new Map<string, ZreadBrief>()
 
-const favSet = ref<Set<string>>(new Set())
+const favStore = useFavoritesStore()
 const favBusy = ref('')
 let zreadSeq = 0
 
@@ -151,25 +150,22 @@ async function load(): Promise<void> {
   }
 }
 
-/** 收藏集合：抽屉里的收藏按钮与收藏页共用同一份持久化数据 */
-async function loadFavSet(): Promise<void> {
-  try {
-    const list = previewMode && import.meta.env.DEV
-      ? (await import('@/api/preview-trend')).previewFavorites()
-      : await listFavorites()
-    favSet.value = new Set(list.map((f) => f.repo))
-  } catch (err) {
-    logger.warn('读取收藏集合失败', String(err))
-  }
-}
-
+/** 收藏集合：通过共享引用计数 store 复用，避免多榜单重复拉取 */
 function isFav(repo: string): boolean {
-  return favSet.value.has(repo)
+  return favStore.has(repo)
 }
 
 onMounted(() => {
   void load()
-  void loadFavSet()
+  if (!previewMode) favStore.acquire()
+})
+
+onBeforeUnmount(() => {
+  briefCache.clear()
+  atlas.value = null
+  detail.value = null
+  zreadBrief.value = null
+  if (!previewMode) favStore.release()
 })
 
 const tabs = computed<TopicTab[]>(() => {
@@ -489,7 +485,12 @@ async function loadZread(repo: string): Promise<void> {
   try {
     const brief = await fetchZreadBrief(repo)
     if (seq !== zreadSeq) return
+    if (briefCache.has(repo)) briefCache.delete(repo)
     briefCache.set(repo, brief)
+    if (briefCache.size > BRIEF_CACHE_MAX) {
+      const oldest = briefCache.keys().next().value
+      if (oldest !== undefined) briefCache.delete(oldest)
+    }
     zreadBrief.value = brief
   } catch (err) {
     logger.warn('读取 zread 速览失败', String(err))
@@ -501,18 +502,12 @@ async function loadZread(repo: string): Promise<void> {
 /** 收藏按钮：乐观切换，失败回滚，字段口径与榜单页收藏一致。 */
 async function toggleFav(): Promise<void> {
   const repo = selectedRepo.value
-  if (!repo || favBusy.value) return
+  if (!repo || favBusy.value || previewMode) return
   const wasFav = isFav(repo.repo)
-  const next = new Set(favSet.value)
-  if (wasFav) next.delete(repo.repo)
-  else next.add(repo.repo)
-  favSet.value = next
-
-  if (previewMode) return
   favBusy.value = repo.repo
   try {
     if (wasFav) {
-      await removeFavorite(repo.repo)
+      await favStore.remove(repo.repo)
     } else {
       const input: FavoriteInput = {
         repo: repo.repo,
@@ -527,13 +522,9 @@ async function toggleFav(): Promise<void> {
         forks: 0,
         score: 0,
       }
-      await addFavorite(input)
+      await favStore.add(input)
     }
   } catch (err) {
-    const rollback = new Set(favSet.value)
-    if (wasFav) rollback.add(repo.repo)
-    else rollback.delete(repo.repo)
-    favSet.value = rollback
     ElMessage.error(t('trend.atlas.favError', { error: String(err) }))
   } finally {
     favBusy.value = ''
@@ -670,7 +661,7 @@ function openRepoLink(): void {
     </div>
 
     <!-- 仓库详情抽屉 -->
-    <el-drawer v-model="drawerOpen" size="440px" :with-header="false" append-to-body>
+    <el-drawer v-model="drawerOpen" size="440px" :with-header="false" append-to-body destroy-on-close>
       <div v-if="selectedRepo" class="flex h-full flex-col">
         <div class="shrink-0 border-b border-c-border-soft px-5 py-4">
           <div class="flex items-start justify-between gap-3">

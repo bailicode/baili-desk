@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bailicode/baili-desk/internal/httpx"
+
 	"golang.org/x/text/encoding/simplifiedchinese"
 )
 
@@ -37,7 +39,7 @@ type SinaMarketProvider struct {
 // NewSinaMarketProvider 创建新浪降级数据源。
 func NewSinaMarketProvider(client *http.Client) *SinaMarketProvider {
 	if client == nil {
-		client = &http.Client{Timeout: 12 * time.Second}
+		client = httpx.NewClient(12 * time.Second)
 	}
 	return &SinaMarketProvider{
 		marketURL:   defaultSinaMarketURL,

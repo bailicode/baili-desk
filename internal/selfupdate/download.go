@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/bailicode/baili-desk/internal/httpx"
 )
 
 const downloadBufferSize = 64 * 1024
@@ -22,7 +24,7 @@ func Download(ctx context.Context, client *http.Client, asset UpdateAsset, destD
 		return "", fmt.Errorf("创建更新目录失败: %w", err)
 	}
 	if client == nil {
-		client = &http.Client{Timeout: 5 * time.Minute}
+		client = httpx.NewClient(5 * time.Minute)
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, asset.URL, nil)
@@ -115,7 +117,7 @@ func FetchChecksums(ctx context.Context, client *http.Client, asset UpdateAsset)
 		return nil, fmt.Errorf("校验清单缺少下载地址")
 	}
 	if client == nil {
-		client = &http.Client{Timeout: 30 * time.Second}
+		client = httpx.NewClient(30 * time.Second)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, asset.URL, nil)
 	if err != nil {

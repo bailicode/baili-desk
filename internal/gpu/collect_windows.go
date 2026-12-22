@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -100,22 +99,15 @@ type pdhItem struct {
 	Value pdhValue
 }
 
-// 实例名解析。
-//
-//	GPU Engine        pid_16604_luid_0x00000000_0x00013485_phys_0_eng_5_engtype_3d
-//	GPU Process Mem   pid_16604_luid_0x00000000_0x00013485_phys_0
-//	GPU Adapter Mem   luid_0x00000000_0x00013485_phys_0
-var (
-	reEngineInstance  = regexp.MustCompile(`^pid_(\d+)_(luid_[0-9a-fA-Fx]+_[0-9a-fA-Fx]+_phys_\d+)_eng_\d+_engtype_(\w+)$`)
-	reProcMemInstance = regexp.MustCompile(`^pid_(\d+)_(luid_[0-9a-fA-Fx]+_[0-9a-fA-Fx]+_phys_\d+)$`)
-)
-
 // windowsCollector Windows 下的 GPU 采集器。
 type windowsCollector struct {
 	nv *nvidiaSampler
 
-	query    uintptr
-	counters map[string]uintptr
+	query           uintptr
+	summaryQuery    uintptr
+	counters        map[string]uintptr
+	summaryCounters map[string]uintptr
+	pdhBuf          []byte
 
 	device  Device
 	caps    Capabilities
@@ -125,8 +117,9 @@ type windowsCollector struct {
 // newCollector 建立 PDH 查询并预热一次。
 func newCollector() (collector, error) {
 	c := &windowsCollector{
-		nv:       &nvidiaSampler{},
-		counters: make(map[string]uintptr, 6),
+		nv:              &nvidiaSampler{},
+		counters:        make(map[string]uintptr, 6),
+		summaryCounters: make(map[string]uintptr, 2),
 	}
 
 	var handle uintptr
@@ -155,6 +148,26 @@ func newCollector() (collector, error) {
 	}
 	if len(missing) > 0 {
 		c.message = "以下计数器不可用：" + strings.Join(missing, "、")
+	}
+
+	// Lightweight summary query: adapter VRAM only (no engine/process wildcard expansion).
+	var sumHandle uintptr
+	if ret, _, _ := procPdhOpenQuery.Call(0, 0, uintptr(unsafe.Pointer(&sumHandle))); ret == 0 {
+		c.summaryQuery = sumHandle
+		for _, p := range []string{ctrAdapterDedicated, ctrAdapterShared} {
+			if ptr, err := windows.UTF16PtrFromString(p); err == nil {
+				var h uintptr
+				if r, _, _ := procPdhAddEnglishCounter.Call(sumHandle, uintptr(unsafe.Pointer(ptr)), 0, uintptr(unsafe.Pointer(&h))); r == 0 {
+					c.summaryCounters[p] = h
+				}
+			}
+		}
+		if len(c.summaryCounters) == 0 {
+			procPdhCloseQuery.Call(c.summaryQuery)
+			c.summaryQuery = 0
+		} else {
+			procPdhCollectQueryData.Call(c.summaryQuery)
+		}
 	}
 
 	// 预热：Utilization Percentage 是速率型计数器，需要两次采样才有差值。
@@ -232,8 +245,45 @@ func (c *windowsCollector) Devices() ([]Device, error) {
 	return []Device{dev}, nil
 }
 
-// Sample 采集一个时刻的指标与进程占用。
+// Sample 采集一个时刻的全部指标与进程占用。
 func (c *windowsCollector) Sample() (Point, []ProcessUsage, error) {
+	return c.SampleWithOptions(SampleOptions{
+		NeedProcesses: true,
+		NeedSensors:   true,
+		NeedNames:     true,
+	})
+}
+
+// SampleSummary collects only adapter-level dedicated/shared VRAM counters.
+func (c *windowsCollector) SampleSummary() (uint64, uint64, error) {
+	q := c.summaryQuery
+	cmap := c.summaryCounters
+	if q == 0 || len(cmap) == 0 {
+		q = c.query
+		cmap = c.counters
+	}
+	if q == 0 {
+		return 0, 0, errors.New("GPU 计数器未初始化")
+	}
+	if ret, _, _ := procPdhCollectQueryData.Call(q); ret != 0 {
+		return 0, 0, fmt.Errorf("读取 GPU 显存计数器失败（0x%X）", uint32(ret))
+	}
+	var ded, sh uint64
+	if h, ok := cmap[ctrAdapterDedicated]; ok {
+		if vals, err := pdhReadArray(h, &c.pdhBuf); err == nil {
+			ded = sumValues(vals)
+		}
+	}
+	if h, ok := cmap[ctrAdapterShared]; ok {
+		if vals, err := pdhReadArray(h, &c.pdhBuf); err == nil {
+			sh = sumValues(vals)
+		}
+	}
+	return ded, sh, nil
+}
+
+// SampleWithOptions selectively reads PDH counters, process names, and GPU sensors.
+func (c *windowsCollector) SampleWithOptions(opts SampleOptions) (Point, []ProcessUsage, error) {
 	var p Point
 	if c.query == 0 {
 		return p, nil, errors.New("GPU 计数器未初始化")
@@ -245,8 +295,6 @@ func (c *windowsCollector) Sample() (Point, []ProcessUsage, error) {
 	engines, engineErr := c.read(ctrGPUEngine)
 	adapterDedicated, _ := c.read(ctrAdapterDedicated)
 	adapterShared, _ := c.read(ctrAdapterShared)
-	processLocal, _ := c.read(ctrProcessLocal)
-	processShared, _ := c.read(ctrProcessShared)
 
 	if engineErr != nil && len(adapterDedicated) == 0 {
 		return p, nil, engineErr
@@ -256,18 +304,33 @@ func (c *windowsCollector) Sample() (Point, []ProcessUsage, error) {
 	p.DedicatedUsedBytes = sumValues(adapterDedicated)
 	p.SharedUsedBytes = sumValues(adapterShared)
 
-	procs := aggregateProcesses(engines, processLocal, processShared)
+	var procs []ProcessUsage
+	if opts.NeedProcesses {
+		processLocal, _ := c.read(ctrProcessLocal)
+		processShared, _ := c.read(ctrProcessShared)
+		var names map[uint32]string
+		if opts.NeedNames {
+			if opts.ProcessNames != nil {
+				names = opts.ProcessNames
+			} else {
+				names = processNameMap()
+			}
+		}
+		procs = aggregateProcessesWithNames(engines, processLocal, processShared, names)
+	}
 
-	// 温度 / 功耗 / 风扇只有厂商工具能给，PDH 里没有。
-	if st := c.nv.refresh(); st.name != "" {
-		p.TempC = st.tempC
-		p.PowerW = st.powerW
-		p.PowerLimitW = st.powerLimitW
-		p.FanPercent = st.fanPercent
-		c.caps = Capabilities{
-			Temperature: st.hasTemp,
-			Power:       st.hasPower,
-			Fan:         st.hasFan,
+	// Only query vendor sensors (NVML or throttled nvidia-smi fallback) when requested.
+	if opts.NeedSensors {
+		if st := c.nv.refresh(); st.name != "" {
+			p.TempC = st.tempC
+			p.PowerW = st.powerW
+			p.PowerLimitW = st.powerLimitW
+			p.FanPercent = st.fanPercent
+			c.caps = Capabilities{
+				Temperature: st.hasTemp,
+				Power:       st.hasPower,
+				Fan:         st.hasFan,
+			}
 		}
 	}
 
@@ -284,11 +347,19 @@ func (c *windowsCollector) Message() string {
 	return msg
 }
 
-// Close 关闭 PDH 查询句柄。
+// Close 关闭 PDH 查询句柄与 NVML 会话。
 func (c *windowsCollector) Close() error {
+	if c.summaryQuery != 0 {
+		procPdhCloseQuery.Call(c.summaryQuery)
+		c.summaryQuery = 0
+	}
 	if c.query != 0 {
 		procPdhCloseQuery.Call(c.query)
 		c.query = 0
+	}
+	c.pdhBuf = nil
+	if c.nv != nil {
+		c.nv.close()
 	}
 	return nil
 }
@@ -299,14 +370,11 @@ func (c *windowsCollector) read(path string) (map[string]float64, error) {
 	if !ok {
 		return nil, fmt.Errorf("计数器未注册: %s", path)
 	}
-	return pdhReadArray(h)
+	return pdhReadArray(h, &c.pdhBuf)
 }
 
-// pdhReadArray 取多实例计数器的所有实例。
-//
-// 标准两步法：先传空缓冲探出所需字节数（返回 PDH_MORE_DATA），
-// 再按该长度正式取一次。
-func pdhReadArray(counter uintptr) (map[string]float64, error) {
+// pdhReadArray 取多实例计数器的所有实例，复用 caller 提供的 scratch buffer。
+func pdhReadArray(counter uintptr, scratch *[]byte) (map[string]float64, error) {
 	format := uintptr(pdhFmtDouble | pdhFmtNoCap100)
 
 	var size, count uint32
@@ -318,10 +386,8 @@ func pdhReadArray(counter uintptr) (map[string]float64, error) {
 	)
 	switch uint32(ret) {
 	case 0:
-		// 没有实例也没有需要复制的数据
 		return map[string]float64{}, nil
 	case uint32(pdhMoreData):
-		// 正常路径：按 size 申请缓冲
 	default:
 		return nil, fmt.Errorf("读取计数器数组失败（0x%X）", uint32(ret))
 	}
@@ -329,7 +395,17 @@ func pdhReadArray(counter uintptr) (map[string]float64, error) {
 		return map[string]float64{}, nil
 	}
 
-	buf := make([]byte, size)
+	var buf []byte
+	if scratch != nil {
+		if cap(*scratch) < int(size) || (cap(*scratch) > 256<<10 && int(size) < 64<<10) {
+			*scratch = make([]byte, size)
+		} else {
+			*scratch = (*scratch)[:size]
+		}
+		buf = *scratch
+	} else {
+		buf = make([]byte, size)
+	}
 	ret, _, _ = procPdhGetFormattedCounterArray.Call(
 		counter, format,
 		uintptr(unsafe.Pointer(&size)),
@@ -348,7 +424,6 @@ func pdhReadArray(counter uintptr) (map[string]float64, error) {
 			break
 		}
 		it := (*pdhItem)(unsafe.Pointer(&buf[off]))
-		// 计数器实例在两次采样之间可能失效，无效项直接跳过
 		if it.Value.Status != pdhStatusValid && it.Value.Status != pdhStatusNew {
 			continue
 		}
@@ -399,6 +474,10 @@ func overallUtilization(engines map[string]float64) float64 {
 
 // aggregateProcesses 按 PID 合并引擎占用与物理驻留显存（Local Usage），输出排序后的进程列表。
 func aggregateProcesses(engines, procLocal, procShared map[string]float64) []ProcessUsage {
+	return aggregateProcessesWithNames(engines, procLocal, procShared, processNameMap())
+}
+
+func aggregateProcessesWithNames(engines, procLocal, procShared map[string]float64, names map[uint32]string) []ProcessUsage {
 	type acc struct {
 		gpu    float64
 		ded    uint64
@@ -436,7 +515,6 @@ func aggregateProcesses(engines, procLocal, procShared map[string]float64) []Pro
 		ensure(pid).shared += toBytes(v)
 	}
 
-	names := processNameMap()
 	out := make([]ProcessUsage, 0, len(agg))
 	for pid, a := range agg {
 		gpu := a.gpu
@@ -447,7 +525,10 @@ func aggregateProcesses(engines, procLocal, procShared map[string]float64) []Pro
 		if gpu < 0.05 && a.ded == 0 && a.shared == 0 {
 			continue
 		}
-		name := names[uint32(pid)]
+		var name string
+		if names != nil {
+			name = names[uint32(pid)]
+		}
 		if name == "" {
 			name = "进程 " + strconv.Itoa(pid)
 		}
@@ -470,32 +551,6 @@ func aggregateProcesses(engines, procLocal, procShared map[string]float64) []Pro
 		return out[i].PID < out[j].PID
 	})
 	return out
-}
-
-// parseEngineInstance 解析 GPU Engine 的实例名。
-func parseEngineInstance(inst string) (pid int, luid string, engType string, ok bool) {
-	m := reEngineInstance.FindStringSubmatch(inst)
-	if m == nil {
-		return 0, "", "", false
-	}
-	pid, err := strconv.Atoi(m[1])
-	if err != nil {
-		return 0, "", "", false
-	}
-	return pid, m[2], strings.ToLower(m[3]), true
-}
-
-// parseProcMemInstance 解析 GPU Process Memory 的实例名。
-func parseProcMemInstance(inst string) (pid int, luid string, ok bool) {
-	m := reProcMemInstance.FindStringSubmatch(inst)
-	if m == nil {
-		return 0, "", false
-	}
-	pid, err := strconv.Atoi(m[1])
-	if err != nil {
-		return 0, "", false
-	}
-	return pid, m[2], true
 }
 
 // toBytes 把计数器返回的 double 字节数转成 uint64，负值归零。
@@ -643,32 +698,54 @@ type nvStats struct {
 	hasFan        bool
 }
 
-// nvidiaSampler 负责调用 nvidia-smi。
-//
-// 每次调用都会起一个子进程（约 50-100 ms），因此必须隐藏窗口：
-// 应用是 GUI 子系统，不加 CREATE_NO_WINDOW / HideWindow 会闪黑框。
+const minNVSMIInterval = 3 * time.Second
+
+// nvidiaSampler prefers pure-Go NVML (zero subprocesses, <0.2ms) and only falls
+// back to throttled nvidia-smi.exe (at most once per 3s) when NVML is unavailable.
 type nvidiaSampler struct {
 	mu       sync.Mutex
+	nvml     nvmlReader
 	path     string
 	resolved bool
 	stats    nvStats
+	lastAt   time.Time
 }
 
-// available 表示是否找到 nvidia-smi。
+// available 表示 NVML 或 nvidia-smi 是否可用。
 func (n *nvidiaSampler) available() bool {
+	if n.nvml.available() {
+		return true
+	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	return n.resolveLocked() != ""
 }
 
-// refresh 查询一次 nvidia-smi，失败时返回零值（前端据此隐藏对应图表）。
+func (n *nvidiaSampler) close() {
+	n.nvml.close()
+}
+
+// refresh 查询显卡温度/功耗/风扇，优先走 NVML，回退到节流后的 nvidia-smi。
 func (n *nvidiaSampler) refresh() nvStats {
+	if st, ok := n.nvml.sample(); ok {
+		n.mu.Lock()
+		if st.name != "" {
+			n.stats = st
+		}
+		n.lastAt = time.Now()
+		n.mu.Unlock()
+		return st
+	}
+
 	n.mu.Lock()
 	defer n.mu.Unlock()
 
 	bin := n.resolveLocked()
 	if bin == "" {
 		return nvStats{}
+	}
+	if !n.lastAt.IsZero() && time.Since(n.lastAt) < minNVSMIInterval {
+		return n.stats
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2500*time.Millisecond)
@@ -678,8 +755,9 @@ func (n *nvidiaSampler) refresh() nvStats {
 		"--query-gpu=name,temperature.gpu,power.draw,power.limit,fan.speed,memory.total",
 		"--format=csv,noheader,nounits",
 	)
+	n.lastAt = time.Now()
 	if err != nil {
-		return nvStats{}
+		return n.stats
 	}
 
 	st := parseNVOutput(out)

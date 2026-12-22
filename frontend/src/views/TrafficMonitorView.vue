@@ -10,7 +10,9 @@
  *     后台状态栏 2 秒采样循环持续向同一份历史环形缓冲供数，切回页面曲线不断档。
  */
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElTable, ElTableColumn } from 'element-plus'
+import 'element-plus/es/components/table/style/css'
+import 'element-plus/es/components/table-column/style/css'
 
 import { getDateLocale, useI18n } from '@/i18n'
 import { useTabActive } from '@/composables/useTabActive'
@@ -370,6 +372,9 @@ onBeforeUnmount(() => {
   observer?.disconnect()
   observer = null
   window.removeEventListener('resize', scheduleSyncHeight)
+  snapshot.value = null
+  lastConns = []
+  lastProcConns = []
 })
 </script>
 

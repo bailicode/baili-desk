@@ -6,7 +6,8 @@
  * - 点击任意记录直达该股研究台并定位到对应历史 analysisId
  */
 import { computed, onMounted, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElPopconfirm } from 'element-plus'
+import 'element-plus/es/components/popconfirm/style/css'
 import {
   ArrowRight,
   Delete,

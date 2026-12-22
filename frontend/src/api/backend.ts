@@ -37,6 +37,7 @@ import {
   GetAIModelStatus,
   ClearAICooldowns,
   SaveSettings,
+  CompleteOnboarding,
   ResetProcessMonitor,
   SetProcessMonitor,
   StopProcessMonitor,
@@ -104,8 +105,6 @@ import {
 
 import { ClipboardSetText, EventsOn } from '../../wailsjs/runtime/runtime'
 
-import { PREVIEW_APP_INFO } from '@/api/preview'
-import { previewNotesService } from '@/api/preview-notes'
 import { t } from '@/i18n'
 
 import type {
@@ -163,7 +162,8 @@ import type {
   TerminateResult,
 } from '@/types/processes'
 
-import type { AIHealthEvent, AIModelStatus, AITestResult, AppSettings, FillInterpretResult, ResourceOverview, UpdateResult } from '@/types/settings'
+import type { AIHealthEvent, AIModelStatus, AITestResult, AppSettings, FillInterpretResult, ModuleSettings, ResourceOverview, UpdateResult } from '@/types/settings'
+import { defaultModules } from '@/types/settings'
 
 import { emptyUpdateStatus, type UpdateInstallResult, type UpdateStatus } from '@/types/update'
 
@@ -341,6 +341,46 @@ export async function testAllAICandidates(s: AppSettings): Promise<AITestResult[
 }
 
 const PREVIEW_CONFIRM_ON_QUIT_KEY = 'wb-preview-confirm-on-quit'
+const PREVIEW_MODULES_KEY = 'wb-preview-modules'
+const PREVIEW_ONBOARDING_DONE_KEY = 'wb-preview-onboarding-done'
+
+/** 浏览器预览模式下读取已保存的可插拔模块开关（桌面端走 Go SQLite） */
+export function readPreviewModules(): ModuleSettings {
+  const def = defaultModules()
+  try {
+    const raw = localStorage.getItem(PREVIEW_MODULES_KEY)
+    if (!raw) return def
+    const parsed = JSON.parse(raw) as Partial<ModuleSettings> | null
+    if (!parsed || typeof parsed !== 'object') return def
+    return { ...def, ...parsed }
+  } catch {
+    return def
+  }
+}
+
+export function writePreviewModules(mods: ModuleSettings): void {
+  try {
+    localStorage.setItem(PREVIEW_MODULES_KEY, JSON.stringify({ ...defaultModules(), ...mods }))
+  } catch {
+    /* 隐私模式忽略 */
+  }
+}
+
+export function readPreviewOnboardingDone(): boolean {
+  try {
+    return localStorage.getItem(PREVIEW_ONBOARDING_DONE_KEY) === '1'
+  } catch {
+    return true
+  }
+}
+
+export function writePreviewOnboardingDone(done: boolean): void {
+  try {
+    localStorage.setItem(PREVIEW_ONBOARDING_DONE_KEY, done ? '1' : '0')
+  } catch {
+    /* 隐私模式忽略 */
+  }
+}
 
 /** 浏览器预览模式下读取「退出前弹窗确认」偏好（桌面端走 Go SQLite） */
 export function readPreviewConfirmOnQuit(): boolean {
@@ -360,7 +400,7 @@ function writePreviewConfirmOnQuit(confirm: boolean): void {
 }
 
 function previewUpdateStatus(): UpdateStatus {
-  const status = emptyUpdateStatus(PREVIEW_APP_INFO.version)
+  const status = emptyUpdateStatus('')
   status.state = 'error'
   status.message = t('update.previewUnsupported')
   return status
@@ -386,7 +426,7 @@ export async function getSettings(): Promise<AppSettings> {
         taskbarMetric: '',
         trafficBandwidthMbps: 0,
       },
-      modules: { todo: true, invest: true, music: true, notes: true, trendshift: true, ainews: true, health: true, tools: true },
+      modules: readPreviewModules(),
       aiNewsNotify: { enabled: false, intervalMinutes: 10, providers: ['codex', 'antigravity', 'claude'] },
     }
   }
@@ -398,9 +438,20 @@ export async function getSettings(): Promise<AppSettings> {
 export async function saveSettings(s: AppSettings): Promise<void> {
   if (!isWailsRuntime()) {
     writePreviewConfirmOnQuit(s.resourceBar.confirmOnQuit)
+    writePreviewModules(s.modules)
     return
   }
   await SaveSettings(s as never)
+}
+
+/** 完成新用户首次引导向导（或设置页重开引导）：保存模块开关并标记引导已完成 */
+export async function completeOnboarding(mods: ModuleSettings): Promise<void> {
+  if (!isWailsRuntime()) {
+    writePreviewModules(mods)
+    writePreviewOnboardingDone(true)
+    return
+  }
+  await CompleteOnboarding(mods as never)
 }
 
 /** 读取各候选模型的限速冷却状态（设置页「可用 / 冷却至…」标注） */
@@ -919,27 +970,27 @@ export async function setFavoriteNote(repo: string, note: string): Promise<void>
 
 /** 拉取笔记列表；includeDeleted=true 时返回回收站内容。 */
 export async function noteList(opt: NoteListOptions = {}): Promise<NoteSummary[]> {
-  if (!isWailsRuntime()) return previewNotesService.list(opt)
+  if (!isWailsRuntime()) return (await import('@/api/preview-notes')).previewNotesService.list(opt)
   const raw = await NoteList(opt.query ?? '', opt.tag ?? '', opt.includeDeleted ?? false)
   return (raw ?? []) as unknown as NoteSummary[]
 }
 
 /** 读取一篇笔记完整正文。 */
 export async function noteGet(id: number): Promise<Note> {
-  if (!isWailsRuntime()) return previewNotesService.get(id)
+  if (!isWailsRuntime()) return (await import('@/api/preview-notes')).previewNotesService.get(id)
   return (await NoteGet(id)) as unknown as Note
 }
 
 /** 新建笔记；标题留空时后端回退为「无标题笔记」。 */
 export async function noteCreate(title = ''): Promise<Note> {
-  if (!isWailsRuntime()) return previewNotesService.create(title)
+  if (!isWailsRuntime()) return (await import('@/api/preview-notes')).previewNotesService.create(title)
   return (await NoteCreate(title)) as unknown as Note
 }
 
 /** 保存笔记标题、正文与标签。 */
 export async function noteUpdate(id: number, title: string, body: string, tags: string[]): Promise<void> {
   if (!isWailsRuntime()) {
-    previewNotesService.update(id, title, body, tags)
+    ;(await import('@/api/preview-notes')).previewNotesService.update(id, title, body, tags)
     return
   }
   await NoteUpdate(id, title, body, JSON.stringify(tags))
@@ -948,7 +999,7 @@ export async function noteUpdate(id: number, title: string, body: string, tags: 
 /** 软删除到回收站。 */
 export async function noteDelete(id: number): Promise<void> {
   if (!isWailsRuntime()) {
-    previewNotesService.remove(id)
+    ;(await import('@/api/preview-notes')).previewNotesService.remove(id)
     return
   }
   await NoteDelete(id)
@@ -957,7 +1008,7 @@ export async function noteDelete(id: number): Promise<void> {
 /** 从回收站恢复。 */
 export async function noteRestore(id: number): Promise<void> {
   if (!isWailsRuntime()) {
-    previewNotesService.restore(id)
+    ;(await import('@/api/preview-notes')).previewNotesService.restore(id)
     return
   }
   await NoteRestore(id)
@@ -966,7 +1017,7 @@ export async function noteRestore(id: number): Promise<void> {
 /** 彻底删除（图片资源保留）。 */
 export async function notePurge(id: number): Promise<void> {
   if (!isWailsRuntime()) {
-    previewNotesService.purge(id)
+    ;(await import('@/api/preview-notes')).previewNotesService.purge(id)
     return
   }
   await NotePurge(id)
@@ -977,7 +1028,7 @@ export async function notePurge(id: number): Promise<void> {
  * dataBase64 为不含 data URL 前缀的纯 base64。
  */
 export async function noteSaveAsset(dataBase64: string, ext: string): Promise<string> {
-  if (!isWailsRuntime()) return previewNotesService.saveAsset(dataBase64, ext)
+  if (!isWailsRuntime()) return (await import('@/api/preview-notes')).previewNotesService.saveAsset(dataBase64, ext)
   return (await NoteSaveAsset(dataBase64, ext)) as string
 }
 
@@ -1047,7 +1098,7 @@ export async function SetLocale(locale: string): Promise<void> {
  * 让关于页脱离 Wails 也能完整渲染（用于界面调试与截图）。
  */
 export async function fetchAppInfo(): Promise<AppInfo> {
-  if (!isWailsRuntime()) return PREVIEW_APP_INFO
+  if (!isWailsRuntime()) return (await import('@/api/preview')).PREVIEW_APP_INFO
   const raw = await GetAppInfo()
   return raw as unknown as AppInfo
 }

@@ -16,6 +16,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/bailicode/baili-desk/internal/httpx"
 )
 
 const (
@@ -69,7 +71,7 @@ type Client struct {
 func New() *Client {
 	return &Client{
 		endpoint: defaultEndpoint,
-		http:     &http.Client{Timeout: defaultTimeout},
+		http:     httpx.NewClient(defaultTimeout),
 	}
 }
 

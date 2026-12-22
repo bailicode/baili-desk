@@ -12,11 +12,10 @@
  * 离开页面即停，避免上一次请求没回来时叠加。任务/打卡卡自带一次性加载与事件刷新，
  * 不进入 10 秒轮询。
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 
 import { useTabActive } from '@/composables/useTabActive'
 
-import EChart from '@/components/baili-work/EChart.vue'
 import PoemCard from '@/components/baili-work/PoemCard.vue'
 import DashboardTodoCard from '@/components/baili-work/DashboardTodoCard.vue'
 import DashboardCheckinCard from '@/components/baili-work/DashboardCheckinCard.vue'
@@ -29,7 +28,7 @@ import { fetchDashboard, isWailsRuntime, logger } from '@/api/backend'
 import { getDateLocale, useI18n } from '@/i18n'
 import { useNavigationStore } from '@/stores/navigation'
 import type { EChartsCoreOption } from 'echarts/core'
-import type { Dashboard, DashboardCount } from '@/types/dashboard'
+import type { Dashboard, DashboardCount, DashboardTrend } from '@/types/dashboard'
 import type { TabItem } from '@/types/tab'
 import { useChartColors } from '@/utils/chartColors'
 import {
@@ -38,7 +37,8 @@ import {
   parseServerTime,
   snapshotFreshness,
 } from '@/utils/dashboard-clock'
-import { describeLunarDay } from '@/utils/lunar-calendar'
+
+const EChart = defineAsyncComponent(() => import('@/components/baili-work/EChart.vue'))
 
 defineProps<{ tab?: TabItem }>()
 
@@ -306,7 +306,9 @@ function calendarOption(items: DashboardCount[]): EChartsCoreOption {
 // ---------------------------------------------------------------------------
 
 const rootRef = ref<HTMLElement | null>(null)
-const data = ref<Dashboard | null>(null)
+const data = shallowRef<Dashboard | null>(null)
+const trendData = shallowRef<DashboardTrend | null>(null)
+let lastTrendFingerprint = ''
 const loading = ref(false)
 const error = ref('')
 const autoRefresh = ref(true)
@@ -381,6 +383,12 @@ async function tick(): Promise<void> {
     }
     const snapshot = data.value
     if (snapshot) {
+      const tr = snapshot.trend
+      const fp = `${tr.latestDate}|${tr.totalRepos}|${tr.newCount}|${tr.daily?.length ?? 0}|${tr.languages?.length ?? 0}|${tr.loadError}`
+      if (fp !== lastTrendFingerprint) {
+        lastTrendFingerprint = fp
+        trendData.value = tr
+      }
       const at = Date.now()
       clockBase.value = { ms: parseServerTime(snapshot.generatedAt) ?? at, at }
       uptimeBase.value = { sec: Math.max(0, snapshot.system.uptimeSec ?? 0), at }
@@ -411,6 +419,9 @@ onMounted(() => {
 onBeforeUnmount(() => {
   disposed = true
   stopTimers()
+  data.value = null
+  trendData.value = null
+  lastTrendFingerprint = ''
 })
 
 // 页脚只需要自身 PID；CPU / 内存 / 显存读数由底部状态栏独立采集展示。
@@ -451,17 +462,38 @@ const currentClock = computed(() => {
 })
 
 const todayKey = computed(() => currentClock.value.slice(0, 10))
+const lunarCached = ref('')
+let lunarCacheKey = ''
 
-const lunarText = computed(() => {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(todayKey.value)) return ''
-  const dateObj = new Date(`${todayKey.value}T00:00:00`)
-  if (locale.value === 'zh-CN') return describeLunarDay(dateObj)
-  return dateObj.toLocaleDateString(getDateLocale(), {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-  })
-})
+watch(
+  [todayKey, locale],
+  ([key, loc]) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) {
+      lunarCached.value = ''
+      lunarCacheKey = ''
+      return
+    }
+    const cacheId = `${loc}:${key}`
+    if (cacheId === lunarCacheKey) return
+    lunarCacheKey = cacheId
+    if (loc === 'zh-CN') {
+      const dateObj = new Date(`${key}T00:00:00`)
+      void import('@/utils/lunar-calendar').then((mod) => {
+        if (lunarCacheKey === cacheId) {
+          lunarCached.value = mod.describeLunarDay(dateObj)
+        }
+      })
+    } else {
+      const dateObj = new Date(`${key}T00:00:00`)
+      lunarCached.value = dateObj.toLocaleDateString(getDateLocale(), {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+      })
+    }
+  },
+  { immediate: true },
+)
 
 const currentUptime = computed(() => {
   if (!uptimeBase.value) return '—'
@@ -469,15 +501,12 @@ const currentUptime = computed(() => {
   return fmtUptime(uptimeBase.value.sec + elapsed, locale.value)
 })
 
-const pulse = computed(() => {
-  const d = data.value
-  if (!d) return null
-  const freshness = snapshotFreshness(d.trend.latestDate, todayKey.value, locale.value)
+const pulseMeta = computed(() => {
+  const tr = trendData.value ?? data.value?.trend
+  if (!tr) return null
+  const freshness = snapshotFreshness(tr.latestDate, todayKey.value, locale.value)
   return {
-    clock: currentClock.value,
-    lunar: lunarText.value,
-    uptime: currentUptime.value,
-    latestDate: d.trend.latestDate ? d.trend.latestDate.slice(5) : '—',
+    latestDate: tr.latestDate ? tr.latestDate.slice(5) : '—',
     freshness: freshness.label,
     stale: freshness.stale,
   }
@@ -581,9 +610,8 @@ function card(
 }
 
 const chartGroups = computed<ChartGroup[]>(() => {
-  const d = data.value
-  if (!d) return []
-  const tData = d.trend
+  const tData = trendData.value
+  if (!tData) return []
   const trendEmpty = tData.loadError || t('home.chart.trendEmpty')
   return [
     {
@@ -685,7 +713,7 @@ const chartGroups = computed<ChartGroup[]>(() => {
 
       <template v-else>
         <!-- 一、状态带：异常优先 -->
-        <section v-if="pulse" class="status-strip rise" :style="'--i: 0'">
+        <section v-if="pulseMeta" class="status-strip rise" :style="'--i: 0'">
           <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
             <span class="flex items-center gap-1.5">
               <span class="live-dot" :data-state="liveState" />
@@ -694,16 +722,16 @@ const chartGroups = computed<ChartGroup[]>(() => {
               </span>
             </span>
             <span class="h-3 w-px bg-c-divider" />
-            <span class="font-mono text-[11px] tabular-nums text-c-secondary">{{ pulse.clock }}</span>
+            <span class="font-mono text-[11px] tabular-nums text-c-secondary">{{ currentClock }}</span>
             <span class="h-3 w-px bg-c-divider" />
-            <span class="text-[11px] text-c-secondary">{{ pulse.lunar }}</span>
+            <span class="text-[11px] text-c-secondary">{{ lunarCached }}</span>
           </div>
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-c-muted">
-            <span>{{ t('home.uptime') }} <span class="font-mono tabular-nums text-c-secondary">{{ pulse.uptime }}</span></span>
+            <span>{{ t('home.uptime') }} <span class="font-mono tabular-nums text-c-secondary">{{ currentUptime }}</span></span>
             <span class="h-3 w-px bg-c-divider" />
-            <span>{{ t('home.latestSnapshot') }} <span class="font-mono tabular-nums text-c-secondary">{{ pulse.latestDate }}</span></span>
+            <span>{{ t('home.latestSnapshot') }} <span class="font-mono tabular-nums text-c-secondary">{{ pulseMeta.latestDate }}</span></span>
             <span class="h-3 w-px bg-c-divider" />
-            <span :class="pulse.stale ? 'text-c-warning' : ''">{{ pulse.freshness }}</span>
+            <span :class="pulseMeta.stale ? 'text-c-warning' : ''">{{ pulseMeta.freshness }}</span>
           </div>
         </section>
 
@@ -785,7 +813,7 @@ const chartGroups = computed<ChartGroup[]>(() => {
                 <span v-if="c.hint" class="truncate text-[10.5px] text-c-placeholder">{{ c.hint }}</span>
               </div>
               <div class="mt-1" :style="{ height: `${c.height}px` }">
-                <EChart v-if="c.option" :option="c.option" />
+                <EChart v-if="c.option" :option="c.option" lazy />
                 <div v-else class="flex h-full items-center justify-center text-xs text-c-placeholder">
                   {{ c.empty }}
                 </div>

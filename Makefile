@@ -1,4 +1,4 @@
-# 百里觅码工作台 —— 常用构建任务
+# 百里工作台 —— 常用构建任务
 #
 # 依赖：Go 1.26+（与 go.mod 一致）、Node.js 18+、Wails CLI v2.16（需与 go.mod 版本一致）
 #   go install github.com/wailsapp/wails/v2/cmd/wails@v2.16.0

@@ -21,6 +21,7 @@ import {
 
 import { musicLoginState } from '@/api/backend'
 import { useI18n } from '@/i18n'
+import { musicCoverThumb } from '@/utils/music-cover'
 import { useMusicPlayerStore } from '@/stores/musicPlayer'
 import { useNavigationStore } from '@/stores/navigation'
 import { useTabsStore } from '@/stores/tabs'
@@ -157,7 +158,8 @@ onBeforeUnmount(() => {
     <div v-if="viewState === 'track'" class="np-body">
       <div class="np-cover">
         <img
-          :src="player.coverURL"
+          :src="musicCoverThumb(player.coverURL, 320)"
+          decoding="async"
           :alt="t('music.common.albumCoverAlt', { title: player.currentTrack?.title || t('music.common.currentTrack') })"
         />
       </div>

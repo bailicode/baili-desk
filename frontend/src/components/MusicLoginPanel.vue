@@ -184,7 +184,7 @@ onUnmounted(stopTimers)
       >{{ t('music.common.rescan') }}</el-button>
     </div>
 
-    <el-dialog v-model="dialogVisible" :title="t('music.login.dialogTitle')" width="380px" align-center>
+    <el-dialog v-model="dialogVisible" :title="t('music.login.dialogTitle')" width="380px" align-center destroy-on-close>
       <div class="flex flex-col items-center gap-3">
         <div class="qr-frame">
           <img

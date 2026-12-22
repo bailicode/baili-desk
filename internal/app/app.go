@@ -46,6 +46,7 @@ import (
 	"github.com/bailicode/baili-desk/internal/selfupdate"
 	"github.com/bailicode/baili-desk/internal/stockmarket"
 	"github.com/bailicode/baili-desk/internal/store"
+	"github.com/bailicode/baili-desk/internal/telemetry"
 	"github.com/bailicode/baili-desk/internal/themeauto"
 	"github.com/bailicode/baili-desk/internal/todo"
 	"github.com/bailicode/baili-desk/internal/traffic"
@@ -103,15 +104,19 @@ type App struct {
 	healthSvc *health.Service
 	// ledgerStop 控制投资管理后台刷新 goroutine，退出时先停再关库。
 	ledgerStop chan struct{}
-	// musicCatalog 曲库服务的可注入边界。由装配层传入适配器，测试传入替身；
-	// 为 nil 时音乐模块返回明确提示，不影响其他模块。
-	musicCatalog music.Catalog
+	// musicCatalog 曲库服务的可注入边界。由装配层传入懒工厂或测试传入替身；
+	// 为 nil 且无工厂时音乐模块返回明确提示，不影响其他模块。
+	musicInitMu         sync.Mutex
+	musicCatalog        music.Catalog
+	musicCatalogFactory func() (music.Catalog, error)
+	musicCatalogTried   bool
+	musicProxyTried     bool
 	// musicLiked 曲目红心的本地存储（工作台库共享连接），为 nil 时红心功能不可用。
 	musicLiked *liked.Service
 	// musicStreamProxy 进程内音频转发端点：前端 <audio> 指向它，由 Go 带
-	// Referer 转发上游音频流；随应用退出关闭。为 nil 时播放不可用但其余模块照常。
+	// Referer 转发上游音频流；随应用退出关闭。按需懒初始化，为 nil 时播放不可用但其余模块照常。
 	musicStreamProxy *streamproxy.Proxy
-	// musicDLNA 投屏控制器：发现局域网 DLNA 渲染设备（小爱音箱等），
+	// musicDLNA 投屏控制器：按需懒初始化，发现局域网 DLNA 渲染设备（小爱音箱等），
 	// 把音频地址（直连探测或 musicStreamProxy 局域网地址）推给设备并遥控播放。
 	musicDLNA *dlna.Renderer
 	// dlnaDirectProbe 可选探测钩子（测试注入）；为 nil 时使用直连 HTTP Range 探测。
@@ -175,15 +180,30 @@ type App struct {
 	aiHealthDone    chan struct{}
 	aiHealthRunning atomic.Bool
 
-	// 状态栏 / 任务栏 / 托盘：一份 2 秒采样缓存供全局共用，避免多页面重复枚举进程。
+	// 状态栏 / 任务栏 / 托盘：统一由单 goroutine 的 telemetryHub 调度。
 	resourceBarMu   sync.RWMutex
 	resourceBar     ResourceBarSettings
 	resourceCacheMu sync.RWMutex
 	resourceCache   DashboardResources
-	resourceStop    chan struct{}
-	resourceDone    chan struct{}
+	telemetryHub    *telemetry.Hub
 	taskbarMu       sync.Mutex
 	taskbar         *winui.Taskbar
+
+	// Dashboard trend aggregate cache keyed by trendshift.Service.Version().
+	dashTrendMu    sync.Mutex
+	dashTrendVer   uint64
+	dashTrendValid bool
+	dashTrendCache DashboardTrend
+
+	// Debounce state for TriggerMemoryTrim and active view tracking.
+	memTrimMu        sync.Mutex
+	lastTrimAt       time.Time
+	lastDeepTrimAt   time.Time
+	lastTreeTrimAt   time.Time
+	treeTrimTimer    *time.Timer
+	startupTrimTimer *time.Timer
+	activeViewMu     sync.RWMutex
+	activeView       string
 	// windowTitle 记录最近一次写进窗口标题的字符串：任务栏按钮在不合并模式下
 	// 直接显示窗口标题，2 秒刷新一次时只有内容真的变了才调 SetWindowText，
 	// 否则会让任务栏按钮无谓重绘。
@@ -243,6 +263,13 @@ func WithHealth(svc *health.Service) Option {
 	}
 }
 
+// WithMusicCatalogFactory 注入曲库服务懒加载工厂，避免启动阶段无谓初始化 netease/cookie/转发端口。
+func WithMusicCatalogFactory(fn func() (music.Catalog, error)) Option {
+	return func(a *App) {
+		a.musicCatalogFactory = fn
+	}
+}
+
 // New 创建应用实例。
 func New(
 	cfg *config.Config,
@@ -287,7 +314,6 @@ func New(
 		noteSvc:      noteService,
 		musicCatalog: catalog,
 		musicLiked:   likedSvc,
-		musicDLNA:    dlna.NewRenderer(log),
 		poetryClient: poetry.New(),
 		modules:      mods,
 		autoStartMgr: autostart.Default(),
@@ -303,9 +329,10 @@ func New(
 	if mods.Enabled(modules.Tools) {
 		a.names = newProcessNameResolver(a.log, DefaultProcessNamesCachePath(), a.aiClient, a.aiTimeout)
 	}
-	// 音频转发端点同样需要回调 App 读取解密后的音乐凭证，故在 a 构造完后启动。
-	// 启动失败只影响音乐播放，不阻断工作台其余模块；音乐模块禁用时不启动。
+	// 当装配层直接注入了 catalog（如单测）时保持立即就绪音频转发端点与 DLNA；
+	// 生产启动传 nil + musicCatalogFactory，两者全部延迟到首次音乐调用时再初始化。
 	if mods.Enabled(modules.Music) && catalog != nil {
+		a.musicDLNA = dlna.NewRenderer(log)
 		proxy, err := streamproxy.New(catalog, a.loadMusicCredential, log)
 		if err != nil {
 			log.Warn().Err(err).Msg("启动音频转发端点失败，音乐播放将不可用")
@@ -314,6 +341,85 @@ func New(
 		}
 	}
 	return a
+}
+
+func (a *App) ensureMusicCatalog() music.Catalog {
+	if a == nil {
+		return nil
+	}
+	a.musicInitMu.Lock()
+	defer a.musicInitMu.Unlock()
+	if a.musicCatalog != nil {
+		return a.musicCatalog
+	}
+	if a.musicCatalogTried || a.musicCatalogFactory == nil {
+		return nil
+	}
+	a.musicCatalogTried = true
+	cat, err := a.musicCatalogFactory()
+	if err != nil || cat == nil {
+		return nil
+	}
+	a.musicCatalog = cat
+	return cat
+}
+
+func (a *App) ensureMusicStreamProxy() *streamproxy.Proxy {
+	if a == nil {
+		return nil
+	}
+	a.musicInitMu.Lock()
+	if a.musicStreamProxy != nil {
+		p := a.musicStreamProxy
+		a.musicInitMu.Unlock()
+		return p
+	}
+	if a.musicProxyTried {
+		a.musicInitMu.Unlock()
+		return nil
+	}
+	a.musicInitMu.Unlock()
+
+	if !a.currentModules().Enabled(modules.Music) {
+		return nil
+	}
+	cat := a.ensureMusicCatalog()
+	if cat == nil {
+		return nil
+	}
+
+	a.musicInitMu.Lock()
+	defer a.musicInitMu.Unlock()
+	if a.musicStreamProxy != nil {
+		return a.musicStreamProxy
+	}
+	if a.musicProxyTried {
+		return nil
+	}
+	a.musicProxyTried = true
+	proxy, err := streamproxy.New(cat, a.loadMusicCredential, a.log)
+	if err != nil {
+		a.log.Warn().Err(err).Msg("启动音频转发端点失败，音乐播放将不可用")
+		return nil
+	}
+	a.musicStreamProxy = proxy
+	return proxy
+}
+
+func (a *App) ensureMusicDLNA() *dlna.Renderer {
+	if a == nil {
+		return nil
+	}
+	a.musicInitMu.Lock()
+	defer a.musicInitMu.Unlock()
+	if a.musicDLNA != nil {
+		return a.musicDLNA
+	}
+	if !a.currentModules().Enabled(modules.Music) {
+		return nil
+	}
+	a.musicDLNA = dlna.NewRenderer(a.log)
+	return a.musicDLNA
 }
 
 // currentModules 返回当前模块开关的快照（读锁保护，供导航过滤与页面守卫使用）。
@@ -420,10 +526,14 @@ func (a *App) Startup(ctx context.Context) {
 	// 窗口创建后由 Wails 调用本回调，此时 FindMainWindow 可定位到主窗口。前端 init 会再次调用以兜底窗口就绪时序。
 	a.applyLocale(a.GetLocale())
 	a.SetTheme(a.GetTheme())
+
+	// 启动后 20 秒回收一次冷启动页、空闲连接与非活跃 TrendShift 快照，压住常驻工作集。
+	a.scheduleStartupMemoryTrim()
 }
 
 // Shutdown Wails 退出回调。
 func (a *App) Shutdown(ctx context.Context) {
+	a.stopMemoryTimers()
 	if a.autoRefreshTimer != nil {
 		a.autoRefreshTimer.Stop()
 		a.autoRefreshTimer = nil
@@ -561,9 +671,10 @@ type UIPreferences struct {
 
 // Bootstrap 启动引导数据，一次性返回前端初始化所需的全部内容。
 type Bootstrap struct {
-	Runtime     RuntimeInfo        `json:"runtime"`
-	Preferences UIPreferences      `json:"preferences"`
-	Menu        []*navigation.Node `json:"menu"`
+	Runtime         RuntimeInfo        `json:"runtime"`
+	Preferences     UIPreferences      `json:"preferences"`
+	Menu            []*navigation.Node `json:"menu"`
+	NeedsOnboarding bool               `json:"needsOnboarding"`
 }
 
 // GetBootstrap 返回应用启动所需的引导数据。
@@ -587,7 +698,8 @@ func (a *App) GetBootstrap() Bootstrap {
 			Locale:           a.GetLocale(),
 			SystemLocale:     a.GetSystemLocale(),
 		},
-		Menu: a.visibleTree(),
+		Menu:            a.visibleTree(),
+		NeedsOnboarding: a.needsOnboarding(),
 	}
 }
 
@@ -1931,7 +2043,14 @@ func (a *App) SetGpuMonitor(pid int, intervalMS int, windowSec int) gpu.MonitorS
 	if a.gpu == nil {
 		return gpu.MonitorState{Message: "GPU 服务未初始化"}
 	}
-	return a.gpu.StartGPUMonitor(pid, intervalMS, windowSec, a.gpuMonitorDeps())
+	st := a.gpu.StartGPUMonitor(pid, intervalMS, windowSec, a.gpuMonitorDeps())
+	if a.telemetryHub != nil {
+		a.telemetryHub.SetCap(telemetry.CapGPUMonitor, st.Active)
+		if st.Active {
+			a.telemetryHub.Trigger()
+		}
+	}
+	return st
 }
 
 // GetGpuMonitor 增量拉取 GPU 监控数据：只返回 since（Unix 毫秒）之后的采样点。
@@ -1950,7 +2069,11 @@ func (a *App) StopGpuMonitor() gpu.MonitorState {
 	if a.gpu == nil {
 		return gpu.MonitorState{Message: "GPU 服务未初始化"}
 	}
-	return a.gpu.StopGPUMonitor()
+	st := a.gpu.StopGPUMonitor()
+	if a.telemetryHub != nil {
+		a.telemetryHub.SetCap(telemetry.CapGPUMonitor, false)
+	}
+	return st
 }
 
 // ResetGpuMonitor 清空指定进程已采到的历史（前端「重新采样」）。
@@ -1971,7 +2094,7 @@ func (a *App) gpuMonitorDeps() gpu.MonitorDeps {
 	if a.procs == nil {
 		return deps
 	}
-	snap := a.procs.Snapshot(a.processGPUContext())
+	snap := a.processSnapshot()
 	deps.TotalMemoryBytes = snap.Host.TotalMemoryBytes
 	deps.LogicalCPUs = snap.Host.LogicalCPUs
 	deps.Proc = func(pid int) gpu.MonitorProc {

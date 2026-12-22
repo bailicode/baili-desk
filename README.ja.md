@@ -22,7 +22,7 @@
 
 🌐 **言語 / Language / 语言**：[简体中文](./README.md) · [English](./README.en.md) · [日本語](./README.ja.md)
 
-> 著者：**百里（yezihack）** · 個人サイト：[7778880.xyz](https://7778880.xyz) · 連絡先メール：[findhtop@163.com](mailto:findhtop@163.com) · オープンソースライセンス：[Apache-2.0](./LICENSE)（[NOTICE](./NOTICE) を含む） · [免責事項](./DISCLAIMER.md)
+> 著者：**百里（bailicode）** · 個人サイト：[desk.bailicode.com](https://desk.bailicode.com) · 連絡先メール：[hi@bailicode.com](mailto:hi@bailicode.com) · オープンソースライセンス：[Apache-2.0](./LICENSE)（[NOTICE](./NOTICE) を含む） · [免責事項](./DISCLAIMER.md)
 
 **Go + Wails v2 + Vue 3** ベースのローカルファースト・デスクトップワークベンチです。**AIニュース、GitHubランキング、TODO／修練／チェックイン／カウントダウン、健康管理、ノート、投資管理と株式投研、音楽とDLNAキャスト、ローカルシステム監視（プロセス／GPU／ポート／通信量）** を一か所に集約し、`Ctrl+K` グローバルコマンドパレットとワンクリックのホットバックアップ／起動時復元を備えています。すべての個人データはこの端末にのみ保存されます。
 
@@ -79,10 +79,10 @@
 ### 開発とビルド
 
 ```bash
-# 開発モード（ホットリロード；Windows では scripts/dev.cmd をダブルクリックでも可）
+# 開発モード（ホットリロード；Windows では scripts/dev.cmd、macOS / Linux では ./scripts/dev.sh）
 wails dev
 
-# 本番プログラムをビルド（Windows では scripts/build.cmd をダブルクリック可能）
+# 本番プログラムをビルド（Windows では scripts/build.cmd、macOS / Linux では ./scripts/build.sh）
 # Windows / macOS:
 wails build
 # macOS で Apple Silicon / Intel アーキテクチャを指定：
@@ -217,7 +217,7 @@ bailiwork version                # バージョン情報を出力
 
 ## 9. 参考・データソースとオープンソースライセンス
 
-本プロジェクトの自社開発ソースコードは **[Apache License 2.0](./LICENSE)** でオープンソース化されています（`Copyright 2026 百里 (yezihack)`）。再配布または派生成果物は、同ライセンス第4(d)条に従って **[NOTICE](./NOTICE)** の帰属声明を保持する必要があります。第三者著作権、上流の `NOTICE` 抜粋、およびインターフェース条項の境界については **[THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)** を参照してください。
+本プロジェクトの自社開発ソースコードは **[Apache License 2.0](./LICENSE)** でオープンソース化されています（`Copyright 2026 百里 (bailicode)`）。再配布または派生成果物は、同ライセンス第4(d)条に従って **[NOTICE](./NOTICE)** の帰属声明を保持する必要があります。第三者著作権、上流の `NOTICE` 抜粋、およびインターフェース条項の境界については **[THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)** を参照してください。
 
 ### 1. 参考にしたプロジェクト
 
@@ -244,7 +244,7 @@ bailiwork version                # バージョン情報を出力
 ### 3. オープンソースライセンスとブランドに関する声明
 
 - **ライセンスの範囲**：[Apache License 2.0](./LICENSE) は本プロジェクトのオリジナルソースコードのみをカバーし、上記の第三者オンラインデータ、ウェブサイトコンテンツ、音声ストリーミング、外部サービスには**適用されません**。本プロジェクトのバイナリに組み込まれる Go／フロントエンドのオープンソース依存関係はすべて MIT / Apache-2.0 / BSD の寛容ライセンスです（詳細は [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) を参照）。
-- **商標と個人IPの保護**：Apache-2.0 第6条に基づき、「百里觅码」「百里觅码工作台」「Bailiwork」の名称およびオリジナルアイコンは作者 **百里（yezihack）** に帰属します。改変版を再配布する場合は [NOTICE](./NOTICE) を保持し、公式名義を冒用して公開・宣伝してはなりません。
+- **商標と個人IPの保護**：Apache-2.0 第6条に基づき、「百里觅码」「百里工作台」「Bailiwork」の名称およびオリジナルアイコンは作者 **百里（bailicode）** に帰属します。改変版を再配布する場合は [NOTICE](./NOTICE) を保持し、公式名義を冒用して公開・宣伝してはなりません。
 
 ---
 
@@ -257,5 +257,5 @@ bailiwork version                # バージョン情報を出力
 3. **投資助言・医療助言ではない**：株式／投資信託の相場、テクニカル指標、AI投資調査分析には遅延や誤差があり得るため、**絶対にいかなる投資助言も構成しません**。健康管理の定時リマインダーは日々の補助にすぎず、**いかなる医学的診断または治療の助言も構成しません**。
 4. **システム高権限操作のリスク**：健康管理の厳格ロック（グローバルキーボードフック `WH_KEYBOARD_LL`）とシステム監視のプロセス強制終了機能はシステムレベルの操作を伴います。重要な作業を行っていない環境で慎重に使用し、利用者自身で確認してください。
 5. **ローカルデータとプライバシー**：すべての個人データ、API Key、ログイン認証情報はこの端末の `~/.bailiwork/` にのみ保存され、本プロジェクトはユーザーデータを収集もアップロードもしません。端末の安全を適切に保護し、定期的にホットバックアップを取得してください。
-6. **権利侵害の報告と連絡先**：本プロジェクトの引用やインターフェース呼び出しに不適切な点があると権利者が判断した場合は、**[findhtop@163.com](mailto:findhtop@163.com)** まで連絡するか [GitHub Issue](https://github.com/bailicode/baili-desk/issues) を提出してください。確認後、速やかに修正または取り下げます。
+6. **権利侵害の報告と連絡先**：本プロジェクトの引用やインターフェース呼び出しに不適切な点があると権利者が判断した場合は、**[hi@bailicode.com](mailto:hi@bailicode.com)** まで連絡するか [GitHub Issue](https://github.com/bailicode/baili-desk/issues) を提出してください。確認後、速やかに修正または取り下げます。
 

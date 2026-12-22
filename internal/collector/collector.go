@@ -21,6 +21,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/bailicode/baili-desk/internal/httpx"
 )
 
 // userAgent 抓取用的 User-Agent。站点对浏览器 UA 与常规浏览器请求头更友好，
@@ -107,7 +109,7 @@ func NewClient(timeout time.Duration, retries int) *Client {
 		retries = 1
 	}
 	return &Client{
-		client:     &http.Client{Timeout: timeout},
+		client:     httpx.NewClient(timeout),
 		retries:    retries,
 		retryDelay: 2 * time.Second,
 		ua:         userAgent,

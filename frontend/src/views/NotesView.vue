@@ -8,8 +8,8 @@
  *         支持交互勾选待办、Callout 提示框与一键复制代码块的 Notion 阅读渲染；
  *   - 右：NoteOutlineRail（可折叠文档大纲轨，宽屏充分利用右侧留白，窄屏通过容器查询自动让位）。
  */
-import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
-import MarkdownIt from 'markdown-it'
+import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef, watch } from 'vue'
+import { getNotesMarkdown } from '@/utils/notes-markdown'
 import {
   Delete,
   Document,
@@ -39,7 +39,6 @@ import {
   noteUpdate,
   openExternal,
 } from '@/api/backend'
-import { previewNotesService } from '@/api/preview-notes'
 import { useI18n } from '@/i18n'
 import { useDraftsStore } from '@/stores/drafts'
 import { useNavigationStore } from '@/stores/navigation'
@@ -102,7 +101,7 @@ const handoff = useWorkbenchHandoffStore()
 const navStore = useNavigationStore()
 const tabsStore = useTabsStore()
 
-const list = ref<NoteSummary[]>([])
+const list = shallowRef<NoteSummary[]>([])
 const selectedId = ref<number>(drafts.noteDraft?.selectedId ?? 0)
 const note = ref<Note | null>(null)
 const title = ref(drafts.noteDraft?.title ?? '')
@@ -128,49 +127,22 @@ const fileInput = ref<HTMLInputElement | null>(null)
 let saveTimer: ReturnType<typeof setTimeout> | null = null
 let loadingNote = false
 
-// ---------------------------------------------------------------------------
-// Markdown 渲染引擎（html: false 防注入 + 标题锚点 + 列表源行号 + 可复制代码块）
-// ---------------------------------------------------------------------------
-const md = new MarkdownIt({ html: false, linkify: true, breaks: true })
-
-md.renderer.rules.heading_open = (tokens, idx, options, _env, self) => {
-  const token = tokens[idx]
-  const line = token.map?.[0] ?? 0
-  token.attrSet('id', `note-h-${line}`)
-  return self.renderToken(tokens, idx, options)
-}
-
-md.renderer.rules.list_item_open = (tokens, idx, options, _env, self) => {
-  const token = tokens[idx]
-  if (token.map && token.map.length > 0) {
-    token.attrSet('data-source-line', String(token.map[0]))
-  }
-  return self.renderToken(tokens, idx, options)
-}
-
-md.renderer.rules.fence = (tokens, idx) => {
-  const token = tokens[idx]
-  const lang = (token.info || '').trim().split(/\s+/)[0] || ''
-  const escapedCode = md.utils.escapeHtml(token.content)
-  const escapedLang = md.utils.escapeHtml(lang || 'text')
-  const copyLabel = md.utils.escapeHtml(t('notes.code.copy'))
-  return (
-    `<div class="notion-code">` +
-    `<div class="notion-code__head">` +
-    `<span class="notion-code__lang">${escapedLang}</span>` +
-    `<button type="button" class="notion-code__copy" data-code-copy="1">${copyLabel}</button>` +
-    `</div>` +
-    `<pre><code>${escapedCode}</code></pre>` +
-    `</div>`
-  )
+const previewAssetResolver = ref<((html: string) => string) | null>(null)
+if (!isWailsRuntime()) {
+  void import('@/api/preview-notes').then((mod) => {
+    previewAssetResolver.value = mod.previewNotesService.resolvePreviewAssets
+  })
 }
 
 const previewHtml = computed(() => {
   if (!note.value) return ''
-  const raw = md.render(body.value)
+  const raw = getNotesMarkdown(t('notes.code.copy')).render(body.value)
+  const rewritten = rewriteAssetUrls(raw, assetPrefix.value)
   const withAssets = isWailsRuntime()
-    ? rewriteAssetUrls(raw, assetPrefix.value)
-    : previewNotesService.resolvePreviewAssets(rewriteAssetUrls(raw, assetPrefix.value))
+    ? rewritten
+    : previewAssetResolver.value
+      ? previewAssetResolver.value(rewritten)
+      : rewritten
   return enhanceRenderedMarkdown(withAssets, {
     note: t('notes.callout.note'),
     tip: t('notes.callout.tip'),
@@ -1092,10 +1064,19 @@ onDeactivated(() => {
   flushSave()
 })
 
+watch(
+  saveState,
+  (st) => {
+    tabsStore.markTabDirty('notes', st === 'saving' || st === 'error')
+  },
+  { immediate: true },
+)
+
 onBeforeUnmount(() => {
   closeFloatingMenus()
   syncDraftStore()
   flushSave()
+  tabsStore.markTabDirty('notes', false)
 })
 </script>
 

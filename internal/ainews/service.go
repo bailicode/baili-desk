@@ -24,6 +24,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/bailicode/baili-desk/internal/httpx"
 	"unicode/utf8"
 )
 
@@ -127,9 +129,7 @@ func New(db *sql.DB, opts ...Option) (*Service, error) {
 	s := &Service{
 		baseURL:   DefaultBaseURL,
 		userAgent: DefaultUserAgent,
-		httpClient: &http.Client{
-			Timeout: defaultTimeout,
-		},
+		httpClient: httpx.NewClient(defaultTimeout),
 		cache:    cache,
 		now:      time.Now,
 		inflight: make(map[string]*inflightCall),
@@ -146,6 +146,13 @@ func New(db *sql.DB, opts ...Option) (*Service, error) {
 // 底层 SQLite 连接归 store.Store 统一管理，此处不关闭共享连接。
 func (s *Service) Close() error {
 	return nil
+}
+
+// ClearMemCache releases in-memory L1 response cache entries (SQLite L2 remains intact).
+func (s *Service) ClearMemCache() {
+	if s != nil && s.cache != nil {
+		s.cache.ClearMemCache()
+	}
 }
 
 // ---------------------------------------------------------------------------

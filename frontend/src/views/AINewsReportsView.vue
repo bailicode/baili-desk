@@ -4,7 +4,7 @@
  *
  * 左侧为期次归档清单，右侧为报刊式阅读区；支持日报 / 周报 / 月报与中英切换。
  */
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { Link, Refresh, TopRight } from '@element-plus/icons-vue'
 
 import AINewsCacheBar from '@/components/ainews/AINewsCacheBar.vue'
@@ -56,8 +56,8 @@ const reportLoading = ref(false)
 const listError = ref('')
 const reportError = ref('')
 
-const dailyEntries = ref<AINewsDailyEntry[]>([])
-const periodEntries = ref<AINewsPeriodEntry[]>([])
+const dailyEntries = shallowRef<AINewsDailyEntry[]>([])
+const periodEntries = shallowRef<AINewsPeriodEntry[]>([])
 const selectedId = ref('')
 
 const dailyReport = ref<AINewsDailyReport | null>(null)

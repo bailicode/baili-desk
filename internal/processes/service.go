@@ -54,8 +54,9 @@ type Service struct {
 	mon   *monitor
 
 	// history 应用级监听历史（按软件 key 分桶），生命周期与 Service 一致：
-	// 关闭监听只暂停不清零，Close() 时统一释放。同样由 monMu 保护。
-	history map[string]*monitorHistory
+	// 关闭监听只暂停不清零，Close() 或 ClearMonitorHistory() 时统一释放。同样由 monMu 保护。
+	history        map[string]*monitorHistory
+	externalDriver bool
 }
 
 // New 创建进程采集服务。初始化失败不 panic，Snapshot 时原样返回原因。
@@ -90,6 +91,22 @@ func (s *Service) Close() error {
 	err := s.c.Close()
 	s.c = nil
 	return err
+}
+
+// ClearMonitorHistory stops any active monitor and immediately releases all
+// archived per-app histories (invoked when the Process monitor tab is closed).
+func (s *Service) ClearMonitorHistory() {
+	s.clearMonitorHistory()
+}
+
+// LastSnapshot returns the most recent cached process snapshot without sampling.
+func (s *Service) LastSnapshot() (Snapshot, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.hasLast {
+		return Snapshot{}, false
+	}
+	return s.last, true
 }
 
 // clearMonitorHistory 应用退出时清空全部监听历史（含当前会话与分桶归档）。

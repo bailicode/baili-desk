@@ -15,10 +15,11 @@
  *   - 「快照步进器」：顶部读数行里「快照」日期两侧的箭头，在有快照的历史日之间前后跳，
  *     并支持键盘 ←/→（焦点不在输入框、且本页可见时才响应）。
  */
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 
 import { useTabActive } from '@/composables/useTabActive'
+import { useFavoritesStore } from '@/stores/favorites'
 
 import {
   fetchTrendCalendar,
@@ -33,9 +34,6 @@ import {
   getSettings,
   onTrendUpdated,
   onTrendUpdateLog,
-  listFavorites,
-  addFavorite,
-  removeFavorite,
 } from '@/api/backend'
 import {
   VIEW_TO_SOURCE,
@@ -114,8 +112,8 @@ const loading = ref(false)
 const refreshing = ref(false)
 const updating = ref(false)
 const error = ref('')
-const meta = ref<TrendMeta | null>(null)
-const result = ref<TrendListResult | null>(null)
+const meta = shallowRef<TrendMeta | null>(null)
+const result = shallowRef<TrendListResult | null>(null)
 
 /** 本页根节点：键盘守卫用它判断「本页当前是否真的可见」（未激活的标签页用 v-show 隐藏） */
 const rootEl = ref<HTMLElement | null>(null)
@@ -133,16 +131,18 @@ const selectedDate = ref('')
 // AI 是否启用（仅决定「批量补全解读」入口；单仓库「AI 解读」是外链，始终展示）
 const aiEnabled = ref(false)
 
-// 收藏集合：进入页面时拉取全部已收藏 repo，用于列表星标状态与乐观切换
-const favSet = ref<Set<string>>(new Set())
+// 收藏集合：共享引用计数 store，六大榜单 + 星图 + 收藏页共用一份 favSet
+const favStore = useFavoritesStore()
+const previewFavSet = shallowRef<Set<string>>(new Set())
 // 正在切换收藏的仓库（防止连点重复请求）
 const favBusy = ref('')
 
-/** 拉取已收藏集合 */
-async function loadFavSet(): Promise<void> {
+/** 仅预览模式拉取样例收藏集合 */
+async function loadPreviewFavSet(): Promise<void> {
+  if (!previewMode) return
   try {
-    const list = previewMode ? (await previewTrend()).previewFavorites() : await listFavorites()
-    favSet.value = new Set(list.map((f) => f.repo))
+    const list = (await previewTrend()).previewFavorites()
+    previewFavSet.value = new Set(list.map((f) => f.repo))
   } catch (err) {
     logger.warn('读取收藏集合失败', String(err))
   }
@@ -150,7 +150,7 @@ async function loadFavSet(): Promise<void> {
 
 /** 某仓库是否已收藏 */
 function isFav(repo: string): boolean {
-  return favSet.value.has(repo)
+  return previewMode ? previewFavSet.value.has(repo) : favStore.has(repo)
 }
 
 /** 切换收藏状态（乐观更新 + 失败回滚；新增成功时散花） */
@@ -161,13 +161,12 @@ async function toggleFav(item: TrendItem, ev: MouseEvent): Promise<void> {
   const repo = item.repo
   favBusy.value = repo
   const wasFav = isFav(repo)
-  // 乐观更新集合
-  const next = new Set(favSet.value)
-  if (wasFav) next.delete(repo)
-  else next.add(repo)
-  favSet.value = next
   // 预览模式没有后端：只做本地切换，保证交互与动效可完整走查
   if (previewMode) {
+    const next = new Set(previewFavSet.value)
+    if (wasFav) next.delete(repo)
+    else next.add(repo)
+    previewFavSet.value = next
     favBusy.value = ''
     if (!wasFav) {
       burstPetals(origin.x, origin.y)
@@ -177,9 +176,9 @@ async function toggleFav(item: TrendItem, ev: MouseEvent): Promise<void> {
   }
   try {
     if (wasFav) {
-      await removeFavorite(repo)
+      await favStore.remove(repo)
     } else {
-      await addFavorite({
+      await favStore.add({
         repo,
         source: source.value,
         repo_url: item.repo_url || `https://github.com/${repo}`,
@@ -198,11 +197,6 @@ async function toggleFav(item: TrendItem, ev: MouseEvent): Promise<void> {
       ElMessage.success(t('trend.msg.favAdded', { repo }))
     }
   } catch (err) {
-    // 回滚
-    const rollback = new Set(favSet.value)
-    if (wasFav) rollback.add(repo)
-    else rollback.delete(repo)
-    favSet.value = rollback
     ElMessage.error(err instanceof Error ? err.message : t('trend.msg.favFailed'))
   } finally {
     favBusy.value = ''
@@ -610,9 +604,15 @@ async function onBatchInterpret(): Promise<void> {
   }
 }
 
-/** 后台自动采集完成时触发：刷新元信息、日历与列表（新的一天会多出可选日期） */
+let trendReloadStale = false
+
+/** 后台自动采集完成时触发：失活时延迟到切回标签再刷新 */
 function handleTrendUpdated(m: TrendMeta): void {
   meta.value = m
+  if (!tabActive.value) {
+    trendReloadStale = true
+    return
+  }
   void loadCalendar()
   void loadList()
   const ai = m.autoInterpret
@@ -626,6 +626,14 @@ function handleTrendUpdated(m: TrendMeta): void {
     ElMessage.info(t('trend.msg.autoUpdated'))
   }
 }
+
+watch(tabActive, (active) => {
+  if (active && trendReloadStale) {
+    trendReloadStale = false
+    void loadCalendar()
+    void loadList()
+  }
+})
 
 let offTrendUpdated: (() => void) | null = null
 let offTrendUpdateLog: (() => void) | null = null
@@ -722,8 +730,8 @@ onMounted(() => {
   void loadMeta()
   void loadCalendar()
   void loadList()
-  // 拉取已收藏集合（决定列表星标状态），失败不影响榜单本身
-  void loadFavSet()
+  if (previewMode) void loadPreviewFavSet()
+  else favStore.acquire()
   // 读取 AI 启用状态（仅决定「批量补全解读」入口是否展示），失败不影响榜单本身
   if (previewMode) {
     aiEnabled.value = true
@@ -751,6 +759,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  if (!previewMode) favStore.release()
   document.removeEventListener('keydown', onHotkey)
   offTrendUpdated?.()
   offTrendUpdateLog?.()
@@ -759,6 +768,9 @@ onUnmounted(() => {
     updateTimer = null
   }
   resetAutoClose()
+  result.value = null
+  meta.value = null
+  calendarDays.value = []
 })
 </script>
 
@@ -1086,6 +1098,7 @@ onUnmounted(() => {
       :title="t('trend.calDialog.title')"
       width="560px"
       align-center
+      destroy-on-close
       class="wb-dialog"
     >
       <p class="mb-3 text-[11.5px] leading-relaxed text-c-muted">
@@ -1122,6 +1135,7 @@ onUnmounted(() => {
       :title="t('trend.updateDialog.title')"
       width="640px"
       align-center
+      destroy-on-close
       class="wb-dialog"
       @closed="resetAutoClose"
     >

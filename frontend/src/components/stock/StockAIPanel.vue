@@ -8,7 +8,8 @@
  * - 公告与新闻：全部 / 公司公告 / 个股资讯筛选与安全外链打开。
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElPopconfirm } from 'element-plus'
+import 'element-plus/es/components/popconfirm/style/css'
 import {
   ArrowDown,
   ArrowUp,

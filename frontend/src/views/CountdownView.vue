@@ -8,7 +8,8 @@
  *   - 卡片网格展示剩余/正数天数、公农历日期、满 N 岁 / 第 N 周年、重复与提醒摘要；
  *   - 写操作走后端并监听 countdown:updated 事件自动刷新，不轮询。
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { useTabActive } from '@/composables/useTabActive'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   AlarmClock,
@@ -50,7 +51,14 @@ import { useNowTick } from '@/utils/now-tick'
 const { t } = useI18n()
 const now = useNowTick()
 
-const items = ref<CountdownDetail[]>([])
+const items = shallowRef<CountdownDetail[]>([])
+let stale = false
+const tabActive = useTabActive((active) => {
+  if (active && stale) {
+    stale = false
+    void refresh()
+  }
+})
 const loading = ref(false)
 const error = ref('')
 const includeArchived = ref(false)
@@ -79,7 +87,12 @@ async function refresh(): Promise<void> {
 
 onMounted(() => {
   void refresh()
-  offEvents = subscribeCountdownEvents({ onUpdated: () => void refresh() })
+  offEvents = subscribeCountdownEvents({
+  onUpdated: () => {
+    if (tabActive.value) void refresh()
+    else stale = true
+  },
+})
 })
 
 onBeforeUnmount(() => {

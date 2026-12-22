@@ -2,12 +2,12 @@
 layout: home
 
 hero:
-  name: 百里觅码工作台
+  name: 百里工作台
   text: 本地优先的全栈桌面工作台
   tagline: 将 AI 新闻、GitHub 榜单、TODO 与修行、Markdown 笔记、投资管理与股票投研、健康管理与强制休息、音乐投屏及流量与硬件监控集于一处，全部个人数据仅存本机。
   image:
     src: /images/home-dashboard.webp
-    alt: 百里觅码工作台首页仪表盘预览
+    alt: 百里工作台首页仪表盘预览
   actions:
     - theme: brand
       text: 快速上手

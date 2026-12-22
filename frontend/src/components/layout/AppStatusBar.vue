@@ -439,14 +439,34 @@ async function onConfirmQuit(): Promise<void> {
   await executeQuit(rememberDirectQuit.value)
 }
 
-onMounted(() => {
+function startPoll(): void {
+  if (timer) return
+  if (document.visibilityState === 'hidden') return
   void tick()
   timer = window.setInterval(() => void tick(), POLL_MS)
+}
+
+function stopPoll(): void {
+  if (timer) {
+    window.clearInterval(timer)
+    timer = undefined
+  }
+}
+
+function onVisibilityChange(): void {
+  if (document.visibilityState === 'hidden') stopPoll()
+  else startPoll()
+}
+
+onMounted(() => {
+  startPoll()
+  document.addEventListener('visibilitychange', onVisibilityChange)
   // 幂等：侧栏卡片通常已经加载过，这里只是保证状态栏不会先空一格
   void focusStore.ensureLoaded()
 })
 onBeforeUnmount(() => {
-  if (timer) window.clearInterval(timer)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+  stopPoll()
 })
 </script>
 
@@ -833,6 +853,7 @@ onBeforeUnmount(() => {
       width="420px"
       align-center
       append-to-body
+      destroy-on-close
       :close-on-click-modal="!quitting"
       :close-on-press-escape="!quitting"
       :show-close="!quitting"

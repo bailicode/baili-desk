@@ -1,6 +1,6 @@
 <h1 align="center">
-  <img src="./manual/public/logo.svg" alt="百里觅码工作台 Bailiwork" width="120"><br>
-  百里觅码工作台 · Bailiwork
+  <img src="./manual/public/logo.svg" alt="百里工作台 Bailiwork" width="120"><br>
+  百里工作台 · Bailiwork
 </h1>
 
 <p align="center">
@@ -17,12 +17,12 @@
 <p align="center"><b>本地优先，数据仅在本机 —— 一个工作台，装下你的全部数字生活。</b></p>
 
 <p align="center">
-  <img src="./manual/public/images/home-dashboard.webp" alt="百里觅码工作台首页仪表盘" width="1100">
+  <img src="./manual/public/images/home-dashboard.webp" alt="百里工作台首页仪表盘" width="1100">
 </p>
 
 🌐 **语言 / Language / 言語**：[简体中文](./README.md) · [English](./README.en.md) · [日本語](./README.ja.md)
 
-> 作者：**百里觅码（yezihack）** · 个人主页：[7778880.xyz](https://7778880.xyz) · 联系邮箱：[findhtop@163.com](mailto:findhtop@163.com) · 开源协议：[Apache-2.0](./LICENSE)（含 [NOTICE](./NOTICE)） · [免责声明](./DISCLAIMER.md)
+> 作者：**百里觅码（bailicode）** · 个人主页：[desk.bailicode.com](https://desk.bailicode.com) · 联系邮箱：[hi@bailicode.com](mailto:hi@bailicode.com) · 开源协议：[Apache-2.0](./LICENSE)（含 [NOTICE](./NOTICE)） · [免责声明](./DISCLAIMER.md)
 
 基于 **Go + Wails v2 + Vue 3** 的本地优先桌面工作台：将 **AI 新闻、GitHub 榜单、TODO / 修行 / 打卡 / 倒计时、健康管理、笔记、投资管理与股票投研、音乐与 DLNA 投屏、本机系统监控（进程 / GPU / 端口 / 流量）** 集于一处，配以 `Ctrl+K` 全局命令面板与一键热备份 / 启动期恢复，全部个人数据仅存本机。
 
@@ -79,10 +79,10 @@
 ### 开发与构建
 
 ```bash
-# 开发模式（热重载；Windows 也可直接双击 scripts/dev.cmd）
+# 开发模式（热重载；Windows 双击 scripts/dev.cmd，macOS / Linux 运行 ./scripts/dev.sh）
 wails dev
 
-# 构建生产程序（Windows 可双击 scripts/build.cmd）
+# 构建生产程序（Windows 双击 scripts/build.cmd，macOS / Linux 运行 ./scripts/build.sh）
 # Windows / macOS:
 wails build
 # macOS 指定 Apple Silicon / Intel 架构：
@@ -217,7 +217,7 @@ bailiwork version                # 打印版本信息
 
 ## 九、参考借鉴、数据来源与开源许可
 
-本项目自研源代码以 **[Apache License 2.0](./LICENSE)** 开源（`Copyright 2026 百里觅码 (yezihack)`），二次分发或衍生作品须按协议第 4(d) 条保留 **[NOTICE](./NOTICE)** 归属声明。完整的第三方版权、上游 `NOTICE` 摘录及接口条款边界请见 **[THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)**。
+本项目自研源代码以 **[Apache License 2.0](./LICENSE)** 开源（`Copyright 2026 百里觅码 (bailicode)`），二次分发或衍生作品须按协议第 4(d) 条保留 **[NOTICE](./NOTICE)** 归属声明。完整的第三方版权、上游 `NOTICE` 摘录及接口条款边界请见 **[THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)**。
 
 ### 1. 借鉴与参考项目
 
@@ -244,7 +244,7 @@ bailiwork version                # 打印版本信息
 ### 3. 开源许可与品牌声明
 
 - **许可边界**：[Apache License 2.0](./LICENSE) 仅覆盖本项目原创源码，**不适用于**上述第三方在线数据、网站内容、音频流媒体及外部服务；本项目所有编译进二进制的 Go/前端开源依赖均为 MIT / Apache-2.0 / BSD 宽松许可（详见 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)）。
-- **商标与个人 IP 保护**：根据 Apache-2.0 第 6 条，「百里觅码」「百里觅码工作台」「Bailiwork」名称及原创图标归作者 **百里觅码（yezihack）** 所有；二次分发修改版须保留 [NOTICE](./NOTICE)，且不得冒用官方名义发布或宣传。
+- **商标与个人 IP 保护**：根据 Apache-2.0 第 6 条，「百里觅码」「百里工作台」「Bailiwork」名称及原创图标归作者 **百里觅码（bailicode）** 所有；二次分发修改版须保留 [NOTICE](./NOTICE)，且不得冒用官方名义发布或宣传。
 
 ---
 
@@ -257,5 +257,5 @@ bailiwork version                # 打印版本信息
 3. **非投资与非医疗建议**：股票/基金行情、技术指标及 AI 投研分析可能存在延迟或偏差，**绝对不构成任何投资建议**；健康管理定时提醒仅作日常辅助，**不构成任何医学诊断或治疗建议**。
 4. **系统高权限操作风险**：健康管理的严格锁屏（全局键盘钩子 `WH_KEYBOARD_LL`）与系统监控的结束进程功能涉及系统级操作，请在非关键作业场景下谨慎使用并自行确认。
 5. **本地数据与隐私**：所有个人数据、API Key 与登录凭证仅存本机 `~/.bailiwork/`，本项目不收集不上传用户数据；请妥善保护本机安全并定期热备份。
-6. **侵权反馈与联系**：如任何权利人认为本项目的引用或接口调用存在不妥，请联系 **[findhtop@163.com](mailto:findhtop@163.com)** 或提交 [GitHub Issue](https://github.com/bailicode/baili-desk/issues)，核实后第一时间更正或下线。
+6. **侵权反馈与联系**：如任何权利人认为本项目的引用或接口调用存在不妥，请联系 **[hi@bailicode.com](mailto:hi@bailicode.com)** 或提交 [GitHub Issue](https://github.com/bailicode/baili-desk/issues)，核实后第一时间更正或下线。
 

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/bailicode/baili-desk/internal/ai"
+	"github.com/bailicode/baili-desk/internal/httpx"
 	"github.com/bailicode/baili-desk/internal/investledger"
 )
 
@@ -61,7 +62,7 @@ func NewWithDB(db *sql.DB, opts ...Option) (*Service, error) {
 	}
 	s := &Service{
 		db:        db,
-		client:    &http.Client{Timeout: 12 * time.Second},
+		client:    httpx.NewClient(12 * time.Second),
 		endpoints: DefaultEndpoints(),
 		now:       time.Now,
 	}
@@ -76,6 +77,13 @@ func NewWithDB(db *sql.DB, opts ...Option) (*Service, error) {
 	}
 	s.store = st
 	return s, nil
+}
+
+// ClearMemCache releases L1 in-memory KV cache entries while keeping SQLite L2 intact.
+func (s *Service) ClearMemCache() {
+	if s != nil && s.store != nil {
+		s.store.ClearMemCache()
+	}
 }
 
 // ---------------------------------------------------------------------------

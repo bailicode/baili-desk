@@ -60,7 +60,7 @@ func TestWindowsCommandFormatAndParse(t *testing.T) {
 
 func TestRenderLaunchAgentPlist(t *testing.T) {
 	plist := RenderLaunchAgentPlist(MacLabel, `/Applications/Baili & Work.app/Contents/MacOS/bailiwork`)
-	if !strings.Contains(plist, "<string>com.yezihack.bailiwork</string>") {
+	if !strings.Contains(plist, "<string>com.bailicode.desk</string>") {
 		t.Fatalf("plist 缺少 Label: %s", plist)
 	}
 	if !strings.Contains(plist, "Baili &amp; Work.app") {
@@ -73,7 +73,7 @@ func TestRenderLaunchAgentPlist(t *testing.T) {
 
 func TestRenderLinuxDesktopEntry(t *testing.T) {
 	desktop := RenderLinuxDesktopEntry(DisplayName, `/opt/baili work/bailiwork`)
-	if !strings.Contains(desktop, "Name=百里觅码工作台") {
+	if !strings.Contains(desktop, "Name=百里工作台") {
 		t.Fatalf("desktop 缺少 Name: %s", desktop)
 	}
 	if !strings.Contains(desktop, `Exec="`) || !strings.Contains(desktop, "X-GNOME-Autostart-enabled=true") {

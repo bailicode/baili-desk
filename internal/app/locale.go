@@ -15,9 +15,10 @@ const (
 	LocaleEn   = "en"
 	LocaleJa   = "ja"
 
-	defaultAppTitleZh = "百里觅码工作台"
-	defaultAppTitleEn = "Baili Workbench"
-	defaultAppTitleJa = "百里ワークベンチ"
+	defaultAppTitleZh       = "百里工作台"
+	legacyDefaultAppTitleZh = "百里觅码工作台"
+	defaultAppTitleEn       = "Baili Workbench"
+	defaultAppTitleJa       = "百里ワークベンチ"
 )
 
 // systemLocaleTagsFn 抽成包级变量以便单元测试注入模拟系统语言。
@@ -100,7 +101,11 @@ func resolveEffectiveLocale(mode string, systemTags []string) string {
 // 若用户在配置中自定义了非默认标题，保持自定义值不变。
 func localizedAppTitle(locale, configuredTitle string) string {
 	custom := strings.TrimSpace(configuredTitle)
-	if custom != "" && custom != defaultAppTitleZh && custom != defaultAppTitleEn && custom != defaultAppTitleJa {
+	if custom != "" &&
+		custom != defaultAppTitleZh &&
+		custom != legacyDefaultAppTitleZh &&
+		custom != defaultAppTitleEn &&
+		custom != defaultAppTitleJa {
 		return custom
 	}
 	switch locale {

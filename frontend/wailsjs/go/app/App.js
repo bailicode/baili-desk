@@ -106,6 +106,10 @@ export function ClearAICooldowns() {
   return window['go']['app']['App']['ClearAICooldowns']();
 }
 
+export function CompleteOnboarding(arg1) {
+  return window['go']['app']['App']['CompleteOnboarding'](arg1);
+}
+
 export function CountdownAdd(arg1) {
   return window['go']['app']['App']['CountdownAdd'](arg1);
 }
@@ -570,6 +574,10 @@ export function NoteUpdate(arg1, arg2, arg3, arg4) {
   return window['go']['app']['App']['NoteUpdate'](arg1, arg2, arg3, arg4);
 }
 
+export function NotifyWindowVisible(arg1) {
+  return window['go']['app']['App']['NotifyWindowVisible'](arg1);
+}
+
 export function OpenAppPath(arg1) {
   return window['go']['app']['App']['OpenAppPath'](arg1);
 }
@@ -590,6 +598,10 @@ export function RefreshTrendData() {
   return window['go']['app']['App']['RefreshTrendData']();
 }
 
+export function ReleaseModuleMemory(arg1, arg2) {
+  return window['go']['app']['App']['ReleaseModuleMemory'](arg1, arg2);
+}
+
 export function RemoveFavorite(arg1) {
   return window['go']['app']['App']['RemoveFavorite'](arg1);
 }
@@ -608,6 +620,10 @@ export function ResetTrafficSession() {
 
 export function SaveSettings(arg1) {
   return window['go']['app']['App']['SaveSettings'](arg1);
+}
+
+export function SetActiveView(arg1, arg2) {
+  return window['go']['app']['App']['SetActiveView'](arg1, arg2);
 }
 
 export function SetAutoStart(arg1) {
@@ -820,6 +836,10 @@ export function TodoStopFocus(arg1) {
 
 export function TodoToggleDone(arg1) {
   return window['go']['app']['App']['TodoToggleDone'](arg1);
+}
+
+export function TriggerMemoryTrim(arg1) {
+  return window['go']['app']['App']['TriggerMemoryTrim'](arg1);
 }
 
 export function UpdateTrendData() {

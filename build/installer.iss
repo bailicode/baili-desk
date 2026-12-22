@@ -8,8 +8,8 @@
 
 #define MyAppName "百里觅码"
 #define MyAppExeName "bailiwork.exe"
-#define MyAppPublisher "百里觅码 (yezihack)"
-#define MyAppURL "https://7778880.xyz"
+#define MyAppPublisher "百里觅码 (bailicode)"
+#define MyAppURL "https://desk.bailicode.com"
 #define MyAppRepoURL "https://github.com/bailicode/baili-desk"
 
 [Setup]

@@ -6,15 +6,14 @@
  * 只读展示全部 status=todo 的任务（含子任务），点击跳到任务页操作；
  * 排序为「重要优先 → 临期优先 → 最新在前」，无截止排在同档末尾。
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { ArrowRight } from '@element-plus/icons-vue'
 
 import { logger } from '@/api/backend'
-import { loadTasks, subscribeTodoEvents } from '@/api/todo'
 import { useI18n } from '@/i18n'
 import { useNavigationStore } from '@/stores/navigation'
 import { useTabsStore } from '@/stores/tabs'
-import type { TodoTask } from '@/types/todo'
+import { useTodoFocusStore } from '@/stores/todo-focus'
 import { pendingTodos } from '@/utils/dashboard-pending'
 import { useNowTick } from '@/utils/now-tick'
 import { dueCountdown, formatDueAt } from '@/utils/time'
@@ -22,16 +21,13 @@ import { priorityMeta } from '@/utils/todo-priority'
 
 const navStore = useNavigationStore()
 const tabsStore = useTabsStore()
+const focusStore = useTodoFocusStore()
 const { t } = useI18n()
 
-const tasks = ref<TodoTask[]>([])
-const loading = ref(false)
+const tasks = computed(() => focusStore.tasks)
+const loading = computed(() => focusStore.loading)
 const error = ref('')
 const now = useNowTick()
-
-let disposed = false
-let inFlight = false
-let offEvents: (() => void) | null = null
 
 /** 筛选与排序口径放在纯函数里，组件只负责展示映射 */
 const rows = computed(() =>
@@ -47,19 +43,13 @@ const rows = computed(() =>
 )
 
 async function load(): Promise<void> {
-  if (inFlight || disposed) return
-  inFlight = true
-  loading.value = true
   try {
-    tasks.value = await loadTasks()
+    await focusStore.ensureLoaded()
     error.value = ''
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
     error.value = message
     logger.warn('加载仪表盘未完成任务失败', message)
-  } finally {
-    loading.value = false
-    inFlight = false
   }
 }
 
@@ -70,14 +60,7 @@ function openPage(): void {
 }
 
 onMounted(() => {
-  offEvents = subscribeTodoEvents({ onUpdated: () => void load() })
   void load()
-})
-
-onBeforeUnmount(() => {
-  disposed = true
-  offEvents?.()
-  offEvents = null
 })
 </script>
 

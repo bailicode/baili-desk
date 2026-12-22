@@ -221,6 +221,7 @@ function onDragOver(key: string): void {
         :key="tab.key"
         :tab="tab"
         :active="tab.key === tabsStore.activeKey"
+        :hibernated="tabsStore.isHibernated(tab.key)"
         :dragging="tab.key === draggingKey"
         :drag-over="tab.key === dragOverKey && tab.key !== draggingKey"
         @activate="tabsStore.activate"

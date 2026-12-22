@@ -12,7 +12,8 @@
  * api/preview.ts 的演示数据，保证脱离 Wails 也能完整渲染。
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElProgress } from 'element-plus'
+import 'element-plus/es/components/progress/style/css'
 import { CopyDocument, Document, FolderOpened, Reading } from '@element-plus/icons-vue'
 
 import logoUrl from '@/assets/images/bl-work-mark.svg'
@@ -66,9 +67,10 @@ const publishedText = computed(() => {
 
 /** 作者与个人 IP 信息（与根目录 NOTICE / DISCLAIMER.md 保持一致）。 */
 const AUTHOR_NAME = '百里觅码'
-const AUTHOR_HANDLE = 'yezihack'
-const AUTHOR_HOMEPAGE = 'https://7778880.xyz'
-const AUTHOR_EMAIL = 'findhtop@163.com'
+const AUTHOR_HANDLE = 'bailicode'
+const AUTHOR_HOMEPAGE = 'https://desk.bailicode.com'
+const AUTHOR_HOMEPAGE_LABEL = new URL(AUTHOR_HOMEPAGE).host
+const AUTHOR_EMAIL = 'hi@bailicode.com'
 const REPO_URL = WORKBENCH_REPO_URL
 
 /**
@@ -398,7 +400,7 @@ function openLink(url: string): void {
                   class="text-brand-400 underline decoration-brand-500/40 underline-offset-2 transition-colors hover:text-brand-300"
                   @click="openLink(AUTHOR_HOMEPAGE)"
                 >
-                  7778880.xyz
+                  {{ AUTHOR_HOMEPAGE_LABEL }}
                 </button>
                 <span class="text-c-border-strong" aria-hidden="true">·</span>
                 <button
@@ -726,7 +728,7 @@ function openLink(url: string): void {
               :href="AUTHOR_HOMEPAGE"
               class="underline decoration-c-border hover:text-c-text"
               @click.prevent="openLink(AUTHOR_HOMEPAGE)"
-            >7778880.xyz</a>
+            >{{ AUTHOR_HOMEPAGE_LABEL }}</a>
             · {{ t('about.footer.licensePre') }}
             <a
               href="https://www.apache.org/licenses/LICENSE-2.0"
@@ -746,6 +748,7 @@ function openLink(url: string): void {
       width="680px"
       align-center
       append-to-body
+      destroy-on-close
     >
       <div class="max-h-[64vh] space-y-4 overflow-y-auto pr-1 text-xs leading-relaxed text-c-secondary">
         <p class="rounded-lg border border-c-border-soft bg-c-bg px-3.5 py-2.5 text-[11.5px] text-c-muted">
@@ -770,7 +773,7 @@ function openLink(url: string): void {
               class="text-brand-400 underline underline-offset-2"
               @click="openLink(AUTHOR_HOMEPAGE)"
             >
-              7778880.xyz
+              {{ AUTHOR_HOMEPAGE_LABEL }}
             </button>
             · {{ t('about.disclaimer.dialogEmail') }}
             <button

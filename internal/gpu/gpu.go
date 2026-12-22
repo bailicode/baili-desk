@@ -120,6 +120,15 @@ type Snapshot struct {
 	Message string `json:"message"`
 }
 
+// SampleOptions controls which collectors run during a GPU sample so callers
+// like the status bar never trigger process enumeration or sensor subprocesses.
+type SampleOptions struct {
+	NeedProcesses bool
+	NeedSensors   bool
+	NeedNames     bool
+	ProcessNames  map[uint32]string
+}
+
 // collector 平台采集器。Windows 为真实实现，其他平台返回不支持。
 type collector interface {
 	// Devices 返回显卡信息，只在初始化时调用一次。
@@ -134,25 +143,35 @@ type collector interface {
 	Close() error
 }
 
+// advancedCollector is an optional extension implemented by the Windows collector
+// to support lightweight summary sampling and selective process/sensor collection.
+type advancedCollector interface {
+	SampleSummary() (dedicatedUsed, sharedUsed uint64, err error)
+	SampleWithOptions(opts SampleOptions) (Point, []ProcessUsage, error)
+}
+
 // Service 提供 GPU 指标查询能力。
 type Service struct {
 	mu        sync.Mutex
 	collector collector
 	initErr   error
 
-	device       Device
-	capabilities Capabilities
-	history      []Point
-	processes    []ProcessUsage
-	lastPoint    Point
-	lastAt       time.Time
-	lastMessage  string
+	device        Device
+	capabilities  Capabilities
+	history       []Point
+	processes     []ProcessUsage
+	lastPoint     Point
+	lastAt        time.Time
+	lastHasProcs  bool
+	lastHasSensor bool
+	lastMessage   string
 
 	// 进程级监控会话（见 monitor.go）。独立互斥锁：StartGPUMonitor 要等旧
 	// goroutine 退出，而它每帧都会调 Snapshot 拿 s.mu，共用一把锁会互相等待。
-	monMu      sync.Mutex
-	mon        *gpuMonitor
-	monArchive map[int]*gpuMonitorHistory
+	monMu          sync.Mutex
+	mon            *gpuMonitor
+	monArchive     map[int]*gpuMonitorHistory
+	externalDriver bool
 }
 
 // New 创建 GPU 服务。
@@ -210,6 +229,17 @@ func (s *Service) Close() error {
 // 距上次真实采集不足 minSampleInterval 时直接返回缓存结果，
 // 不重复读计数器 —— 所以前端即便 1 秒轮询多次也不会放大开销。
 func (s *Service) Snapshot() (Snapshot, error) {
+	return s.SampleWithOptions(SampleOptions{
+		NeedProcesses: true,
+		NeedSensors:   true,
+		NeedNames:     true,
+	})
+}
+
+// SampleWithOptions collects GPU metrics with caller-specified detail level.
+// It honors minSampleInterval throttling unless the caller asks for processes
+// or sensors missing from the cached frame.
+func (s *Service) SampleWithOptions(opts SampleOptions) (Snapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -218,17 +248,33 @@ func (s *Service) Snapshot() (Snapshot, error) {
 	}
 
 	now := time.Now()
-	fresh := s.lastAt.IsZero() || now.Sub(s.lastAt) >= minSampleInterval
+	needUpgrade := (opts.NeedProcesses && !s.lastHasProcs) || (opts.NeedSensors && !s.lastHasSensor)
+	fresh := s.lastAt.IsZero() || now.Sub(s.lastAt) >= minSampleInterval || needUpgrade
 	if fresh {
 		start := now
-		p, procs, err := s.collector.Sample()
+		var (
+			p     Point
+			procs []ProcessUsage
+			err   error
+		)
+		if adv, ok := s.collector.(advancedCollector); ok {
+			p, procs, err = adv.SampleWithOptions(opts)
+		} else {
+			p, procs, err = s.collector.Sample()
+		}
 		if err != nil {
 			// 采集失败不清空历史：偶发失败（如 nvidia-smi 超时）应当保留已有曲线
 			s.lastMessage = err.Error()
 		} else {
 			p.Time = now.UnixMilli()
 			s.lastPoint = p
-			s.processes = procs
+			if opts.NeedProcesses {
+				s.processes = procs
+				s.lastHasProcs = true
+			} else if !needUpgrade {
+				s.lastHasProcs = false
+			}
+			s.lastHasSensor = opts.NeedSensors
 			s.appendHistory(p)
 			s.lastMessage = s.collector.Message()
 			s.capabilities = s.collector.Capabilities()
@@ -237,6 +283,60 @@ func (s *Service) Snapshot() (Snapshot, error) {
 		return s.assemble(time.Since(start).Milliseconds()), nil
 	}
 	return s.assemble(0), nil
+}
+
+// SampleSummary reads only adapter-level VRAM usage (zero process enumeration,
+// zero GPU engine counters, zero nvidia-smi subprocesses) for status bar/tray.
+func (s *Service) SampleSummary() (dedicatedUsed, sharedUsed, dedicatedTotal, sharedTotal uint64, deviceName string, available bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.collector == nil {
+		return 0, 0, s.device.DedicatedTotalBytes, s.device.SharedTotalBytes, s.device.Name, false
+	}
+
+	now := time.Now()
+	if s.lastAt.IsZero() || now.Sub(s.lastAt) >= minSampleInterval {
+		if adv, ok := s.collector.(advancedCollector); ok {
+			ded, sh, err := adv.SampleSummary()
+			if err == nil {
+				s.lastPoint.Time = now.UnixMilli()
+				s.lastPoint.DedicatedUsedBytes = ded
+				s.lastPoint.SharedUsedBytes = sh
+				s.lastHasProcs = false
+				s.lastHasSensor = false
+				s.lastAt = now
+			} else {
+				s.lastMessage = err.Error()
+			}
+		} else {
+			p, procs, err := s.collector.Sample()
+			if err == nil {
+				p.Time = now.UnixMilli()
+				s.lastPoint = p
+				s.processes = procs
+				s.lastHasProcs = true
+				s.lastHasSensor = true
+				s.appendHistory(p)
+				s.lastMessage = s.collector.Message()
+				s.capabilities = s.collector.Capabilities()
+				s.lastAt = now
+			}
+		}
+	}
+	return s.lastPoint.DedicatedUsedBytes, s.lastPoint.SharedUsedBytes,
+		s.device.DedicatedTotalBytes, s.device.SharedTotalBytes,
+		s.device.Name, s.device.Name != ""
+}
+
+// LastSnapshot returns the most recent cached GPU snapshot without triggering sampling.
+func (s *Service) LastSnapshot() (Snapshot, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.lastAt.IsZero() {
+		return Snapshot{Device: s.device, Capabilities: s.capabilities, WindowSec: HistoryWindow, Message: s.lastMessage}, false
+	}
+	return s.assemble(0), true
 }
 
 // appendHistory 追加一个采样点，超过容量时丢弃最旧的。

@@ -398,6 +398,25 @@ function collectDescendants(list: TodoTask[], id: number, acc: Set<number>): voi
   }
 }
 
+/** 添加子任务时沿祖先链上浮排序权重（兼容手动拖拽后的高基准 orderNo），子任务自身顺序不变 */
+function bumpAncestorOrderNo(parentId: number, now: number): void {
+  const seen = new Set<number>()
+  let cur = parentId
+  while (cur > 0 && !seen.has(cur)) {
+    seen.add(cur)
+    const anc = tasks.find((x) => x.id === cur)
+    if (!anc) break
+    let maxSibling = 0
+    for (const sib of tasks) {
+      if (sib.parentId === anc.parentId && sib.id !== anc.id && sib.orderNo > maxSibling) {
+        maxSibling = sib.orderNo
+      }
+    }
+    anc.orderNo = maxSibling >= now ? maxSibling + 1 : now
+    cur = anc.parentId
+  }
+}
+
 export const previewTodoService = {
   list(): TodoTask[] {
     return tasks.map((t) => ({ ...t }))
@@ -413,12 +432,14 @@ export const previewTodoService = {
     const id = ++seq
     const t = mk(id, parentId, title, false, 0, 0, dueAt)
     tasks.push(t)
+    if (parentId > 0) bumpAncestorOrderNo(parentId, t.createdAt)
     return { ...t }
   },
   addWithPriority(title: string, priority: TodoPriority, parentId = 0, dueAt = 0): TodoTask {
     const id = ++seq
     const t = mk(id, parentId, title, false, 0, 0, dueAt, priority)
     tasks.push(t)
+    if (parentId > 0) bumpAncestorOrderNo(parentId, t.createdAt)
     return { ...t }
   },
   setPriority(id: number, priority: TodoPriority): void {

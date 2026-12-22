@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
+import { releaseModuleMemory } from '@/api/memory'
 import { useNavigationStore } from '@/stores/navigation'
 import type { TabItem } from '@/types/tab'
 import type { MenuNode } from '@/types/baili-work'
@@ -20,6 +21,11 @@ export const useTabsStore = defineStore('tabs', () => {
   /** 固定不可关闭的视图键（来源于后端配置的 homeViewKey） */
   const pinnedViewKeys = ref<string[]>(['home'])
 
+  /** 内存引擎元数据：当前 KeepAlive 缓存键、未保存草稿脏页键、各标签最近激活时间 */
+  const cachedKeys = ref<string[]>([])
+  const dirtyKeys = ref<string[]>([])
+  const lastActiveAt = ref<Record<string, number>>({})
+
   const activeTab = computed<TabItem | null>(
     () => tabs.value.find((t) => t.key === activeKey.value) ?? null,
   )
@@ -27,6 +33,55 @@ export const useTabsStore = defineStore('tabs', () => {
   const isEmpty = computed(() => tabs.value.length === 0)
 
   const closableCount = computed(() => tabs.value.filter((t) => t.closable).length)
+
+  function setCachedKeys(keys: string[]): void {
+    cachedKeys.value = keys
+  }
+
+  function touchActiveTimestamp(key: string, ts = Date.now()): void {
+    if (!key) return
+    lastActiveAt.value = { ...lastActiveAt.value, [key]: ts }
+  }
+
+  function markTabDirty(key: string, dirty: boolean): void {
+    if (!key) return
+    const has = dirtyKeys.value.includes(key)
+    if (dirty && !has) {
+      dirtyKeys.value = [...dirtyKeys.value, key]
+    } else if (!dirty && has) {
+      dirtyKeys.value = dirtyKeys.value.filter((k) => k !== key)
+    }
+  }
+
+  function isHibernated(key: string): boolean {
+    if (!key || key === activeKey.value) return false
+    return tabs.value.some((t) => t.key === key) && !cachedKeys.value.includes(key)
+  }
+
+  function notifyClosedTabs(removed: TabItem[]): void {
+    if (removed.length === 0) return
+    const remainingKeys = new Set(tabs.value.map((t) => t.key))
+    const remainingViews = new Set(tabs.value.map((t) => t.viewKey))
+
+    const nextActiveMap = { ...lastActiveAt.value }
+    for (const t of removed) {
+      if (!remainingKeys.has(t.key)) {
+        delete nextActiveMap[t.key]
+      }
+    }
+    lastActiveAt.value = nextActiveMap
+    dirtyKeys.value = dirtyKeys.value.filter((k) => remainingKeys.has(k))
+
+    const releasedViews = [...new Set(removed.map((t) => t.viewKey).filter((vk) => !remainingViews.has(vk)))]
+    const hadTrend = removed.some((t) => t.viewKey.startsWith('trend-'))
+    const stillHasTrend = [...remainingViews].some((vk) => vk.startsWith('trend-'))
+    if (hadTrend && !stillHasTrend) {
+      releasedViews.push('trend-all-inactive')
+    }
+    if (releasedViews.length > 0) {
+      releaseModuleMemory(releasedViews, 'close')
+    }
+  }
 
   function isPinnedView(viewKey: string): boolean {
     return pinnedViewKeys.value.includes(viewKey)
@@ -105,6 +160,7 @@ export const useTabsStore = defineStore('tabs', () => {
       const next = tabs.value[index] ?? tabs.value[index - 1] ?? null
       activeKey.value = next?.key ?? ''
     }
+    notifyClosedTabs([tab])
   }
 
   function closeActive(): void {
@@ -120,42 +176,49 @@ export const useTabsStore = defineStore('tabs', () => {
     if (removedKeys.has(activeKey.value)) {
       activeKey.value = tabs.value[0]?.key ?? ''
     }
+    notifyClosedTabs(removed)
   }
 
   /** 关闭其他：保留固定选项卡与目标选项卡 */
   function closeOthers(key: string): void {
+    const removed = tabs.value.filter((t) => !t.pinned && t.key !== key)
     tabs.value = tabs.value.filter((t) => t.pinned || t.key === key)
     if (tabs.value.some((t) => t.key === key)) {
       activeKey.value = key
     }
+    notifyClosedTabs(removed)
   }
 
   /** 关闭所有：仅保留固定选项卡 */
   function closeAll(): void {
+    const removed = tabs.value.filter((t) => !t.pinned)
     tabs.value = tabs.value.filter((t) => t.pinned)
     activeKey.value = tabs.value[0]?.key ?? ''
+    notifyClosedTabs(removed)
   }
 
   /** 关闭左侧 */
   function closeLeft(key: string): void {
     const index = tabs.value.findIndex((t) => t.key === key)
     if (index <= 0) return
-    const removed = tabs.value.slice(0, index)
+    const removed = tabs.value.slice(0, index).filter((t) => !t.pinned)
     tabs.value = tabs.value.filter((t, i) => i >= index || t.pinned)
     if (removed.some((t) => t.key === activeKey.value && t.closable)) {
       activeKey.value = key
     }
+    notifyClosedTabs(removed)
   }
 
   /** 关闭右侧 */
   function closeRight(key: string): void {
     const index = tabs.value.findIndex((t) => t.key === key)
     if (index < 0) return
-    const removed = tabs.value.slice(index + 1)
+    const removed = tabs.value.slice(index + 1).filter((t) => !t.pinned)
     tabs.value = tabs.value.filter((t, i) => i <= index || t.pinned)
     if (removed.some((t) => t.key === activeKey.value && t.closable)) {
       activeKey.value = key
     }
+    notifyClosedTabs(removed)
   }
 
   /** 拖拽排序 */
@@ -204,6 +267,13 @@ export const useTabsStore = defineStore('tabs', () => {
     isEmpty,
     closableCount,
     pinnedViewKeys,
+    cachedKeys,
+    dirtyKeys,
+    lastActiveAt,
+    setCachedKeys,
+    touchActiveTimestamp,
+    markTabDirty,
+    isHibernated,
     setPinnedViewKeys,
     isPinnedView,
     open,

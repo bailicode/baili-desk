@@ -9,6 +9,7 @@ const { t, translateViewTitle, translateViewDescription } = useI18n()
 const props = defineProps<{
   tab: TabItem
   active: boolean
+  hibernated?: boolean
   dragging: boolean
   dragOver: boolean
 }>()
@@ -47,6 +48,7 @@ function onClose(event: MouseEvent): void {
     class="wb-tab"
     :class="{
       'is-active': active,
+      'is-hibernated': hibernated && !active,
       'is-pinned': tab.pinned,
       'is-dragging': dragging,
       'is-drag-over': dragOver,
@@ -141,6 +143,14 @@ function onClose(event: MouseEvent): void {
 
 .wb-tab.is-active .wb-tab__icon {
   color: rgb(var(--ac-brand-400));
+}
+
+.wb-tab.is-hibernated .wb-tab__icon {
+  opacity: 0.45;
+}
+
+.wb-tab.is-hibernated .wb-tab__title {
+  opacity: 0.72;
 }
 
 .wb-tab__title {

@@ -1,11 +1,16 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
-import { fetchBootstrap, isWailsRuntime, logger } from '@/api/backend'
-import { PREVIEW_BOOTSTRAP } from '@/api/preview'
+import {
+  fetchBootstrap,
+  isWailsRuntime,
+  logger,
+  readPreviewModules,
+} from '@/api/backend'
 import { localizedAppTitle } from '@/i18n'
 import { useNavigationStore } from '@/stores/navigation'
 import type { Bootstrap, RuntimeInfo, UIPreferences } from '@/types/baili-work'
+import { filterMenuByModules } from '@/utils/module-presets'
 import { clampSidebarWidth } from '@/utils/tab-cache'
 
 const SIDEBAR_WIDTH_KEY = 'wb-sidebar-width'
@@ -39,7 +44,7 @@ function readSavedCollapsed(): boolean | null {
 export const useAppStore = defineStore('app', () => {
   const runtime = ref<RuntimeInfo>({
     appName: 'baili-work',
-    appTitle: '百里觅码工作台',
+    appTitle: '百里工作台',
     version: '-',
     commit: '-',
     go: '-',
@@ -59,6 +64,9 @@ export const useAppStore = defineStore('app', () => {
   const ready = ref(false)
   const error = ref<string | null>(null)
   const commandPaletteOpen = ref(false)
+  const onboardingOpen = ref(false)
+  const onboardingReopen = ref(false)
+  const modulesRevision = ref(0)
 
   const appTitle = computed(() => localizedAppTitle(runtime.value.appTitle))
   const versionText = computed(() => `${runtime.value.version} (${runtime.value.commit})`)
@@ -77,22 +85,34 @@ export const useAppStore = defineStore('app', () => {
     try {
       if (!isWailsRuntime()) {
         previewMode.value = true
+        const { PREVIEW_BOOTSTRAP } = await import('@/api/preview')
         data = PREVIEW_BOOTSTRAP
         if (import.meta.env.DEV) {
-          const view = new URLSearchParams(window.location.search).get('view')
+          const params = new URLSearchParams(window.location.search)
+          const view = params.get('view')
           if (view) {
             data = { ...data, preferences: { ...data.preferences, homeViewKey: view } }
           }
+          if (params.get('onboarding') === '1') {
+            onboardingReopen.value = false
+            onboardingOpen.value = true
+          }
         }
+        data = { ...data, menu: filterMenuByModules(data.menu ?? [], readPreviewModules()) }
         logger.warn('未检测到 Wails 运行时，已启用浏览器预览数据')
       } else {
         data = await fetchBootstrap()
+        if (data.needsOnboarding) {
+          onboardingReopen.value = false
+          onboardingOpen.value = true
+        }
         logger.info('已加载后端引导数据')
       }
     } catch (e) {
       error.value = e instanceof Error ? e.message : String(e)
       logger.error('加载引导数据失败', error.value)
       previewMode.value = true
+      const { PREVIEW_BOOTSTRAP } = await import('@/api/preview')
       data = PREVIEW_BOOTSTRAP
     }
 
@@ -111,7 +131,11 @@ export const useAppStore = defineStore('app', () => {
 
   async function refreshBootstrap(): Promise<void> {
     if (!isWailsRuntime()) {
-      useNavigationStore().setTree(PREVIEW_BOOTSTRAP.menu ?? [])
+      const { PREVIEW_BOOTSTRAP } = await import('@/api/preview')
+      useNavigationStore().setTree(
+        filterMenuByModules(PREVIEW_BOOTSTRAP.menu ?? [], readPreviewModules()),
+      )
+      modulesRevision.value += 1
       return
     }
     const data = await fetchBootstrap()
@@ -125,6 +149,7 @@ export const useAppStore = defineStore('app', () => {
     }
     sidebarCollapsed.value = preferences.value.sidebarCollapsed
     useNavigationStore().setTree(data.menu ?? [])
+    modulesRevision.value += 1
   }
 
   function toggleSidebar(): void {
@@ -159,6 +184,15 @@ export const useAppStore = defineStore('app', () => {
     commandPaletteOpen.value = false
   }
 
+  function openOnboarding(reopen = true): void {
+    onboardingReopen.value = reopen
+    onboardingOpen.value = true
+  }
+
+  function closeOnboarding(): void {
+    onboardingOpen.value = false
+  }
+
   return {
     runtime,
     preferences,
@@ -167,6 +201,9 @@ export const useAppStore = defineStore('app', () => {
     ready,
     error,
     commandPaletteOpen,
+    onboardingOpen,
+    onboardingReopen,
+    modulesRevision,
     appTitle,
     versionText,
     bootstrap,
@@ -176,5 +213,7 @@ export const useAppStore = defineStore('app', () => {
     setSidebarWidth,
     openCommandPalette,
     closeCommandPalette,
+    openOnboarding,
+    closeOnboarding,
   }
 })

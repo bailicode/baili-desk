@@ -1,4 +1,4 @@
-import { computed, readonly, ref, type App } from 'vue'
+import { computed, readonly, ref, shallowRef, type App } from 'vue'
 
 import type { MenuNode } from '@/types/baili-work'
 import {
@@ -10,19 +10,6 @@ import {
   resolveLocale,
   type SupportedLocale,
 } from '@/utils/locale'
-import { aboutMessages } from './locales/about'
-import { ainewsMessages } from './locales/ainews'
-import { commonMessages } from './locales/common'
-import { dashboardMessages } from './locales/dashboard'
-import { healthMessages } from './locales/health'
-import { investMessages } from './locales/invest'
-import { musicMessages } from './locales/music'
-import { notesMessages } from './locales/notes'
-import { settingsMessages } from './locales/settings'
-import { todoMessages } from './locales/todo'
-import { toolsMessages } from './locales/tools'
-import { trafficMessages } from './locales/traffic'
-import { trendMessages } from './locales/trend'
 import type { MessageDict, MessageParams } from './types'
 
 const LOCALE_STORAGE_KEY = 'wb-locale'
@@ -47,29 +34,52 @@ function detectInitialLocale(): SupportedLocale {
 /** 当前生效语言的响应式真相源；由 useLocaleStore 驱动更新。 */
 const activeLocaleRef = ref<SupportedLocale>(detectInitialLocale())
 
-/** 全站翻译词典（按领域模块合并注册，所有键均强制提供 zh-CN / en / ja 三语）。 */
-const catalog: MessageDict = {
-  ...aboutMessages,
-  ...commonMessages,
-  ...dashboardMessages,
-  ...healthMessages,
-  ...settingsMessages,
-  ...todoMessages,
-  ...notesMessages,
-  ...trendMessages,
-  ...ainewsMessages,
-  ...investMessages,
-  ...musicMessages,
-  ...toolsMessages,
-  ...trafficMessages,
+/** 仅保存当前已激活的单语词典，避免三语 9,600+ 条字符串同时常驻 V8 堆。 */
+const activeDict = shallowRef<Record<string, string>>({})
+/** 运行时动态注册的扩展词条（registerMessages）。 */
+const extraDict = shallowRef<Record<string, string>>({})
+
+let loadedLocale: SupportedLocale | null = null
+let loadSeq = 0
+
+async function importLocaleDict(loc: SupportedLocale): Promise<Record<string, string>> {
+  switch (loc) {
+    case 'zh-CN':
+      return (await import('virtual:i18n/zh-CN')).default
+    case 'en':
+      return (await import('virtual:i18n/en')).default
+    case 'ja':
+      return (await import('virtual:i18n/ja')).default
+  }
+}
+
+/**
+ * 按需加载指定语言包并替换内存中的词典（同时只常驻 1 种语言）。
+ */
+export async function loadLocale(loc: SupportedLocale): Promise<void> {
+  if (loadedLocale === loc && Object.keys(activeDict.value).length > 0) {
+    activeLocaleRef.value = loc
+    return
+  }
+  const seq = ++loadSeq
+  const dict = await importLocaleDict(loc)
+  if (seq !== loadSeq) return
+  loadedLocale = loc
+  activeDict.value = dict
+  activeLocaleRef.value = loc
 }
 
 export function registerMessages(dict: MessageDict): void {
-  Object.assign(catalog, dict)
+  const next: Record<string, string> = { ...extraDict.value }
+  const loc = activeLocaleRef.value
+  for (const [key, entry] of Object.entries(dict)) {
+    next[key] = entry[loc] ?? entry['zh-CN'] ?? key
+  }
+  extraDict.value = next
 }
 
-export function getAllMessages(): Readonly<MessageDict> {
-  return catalog
+export function getAllMessages(): Readonly<Record<string, string>> {
+  return { ...activeDict.value, ...extraDict.value }
 }
 
 export function setActiveLocale(locale: SupportedLocale): void {
@@ -86,14 +96,17 @@ export function getDateLocale(): string {
 
 export const activeLocale = readonly(activeLocaleRef)
 
+function lookup(key: string): string | undefined {
+  return extraDict.value[key] ?? activeDict.value[key]
+}
+
 /**
  * 响应式翻译函数：在模板与 computed 中调用时自动追踪语言切换。
  */
 export function t(key: string, params?: MessageParams): string {
-  const loc = activeLocaleRef.value
-  const entry = catalog[key]
-  if (!entry) return key
-  const raw = entry[loc] ?? entry['zh-CN'] ?? key
+  void activeLocaleRef.value
+  const raw = lookup(key)
+  if (raw === undefined) return key
   return params ? formatMessage(raw, params) : raw
 }
 
@@ -104,6 +117,7 @@ export function localizedAppTitle(rawTitle?: string): string {
   const trimmed = (rawTitle ?? '').trim()
   if (
     !trimmed ||
+    trimmed === '百里工作台' ||
     trimmed === '百里觅码工作台' ||
     trimmed === 'Baili Workbench' ||
     trimmed === '百里ワークベンチ'
@@ -117,12 +131,13 @@ export function localizedAppTitle(rawTitle?: string): string {
  * 按导航节点 viewKey / id 实时翻译导航标题，兼容任意自定义节点回退原 label。
  */
 export function translateNavLabel(node: Pick<MenuNode, 'id' | 'viewKey' | 'label'>): string {
+  void activeLocaleRef.value
   if (node.viewKey) {
     const viewKeyId = `nav.view.${node.viewKey}`
-    if (catalog[viewKeyId]) return t(viewKeyId)
+    if (lookup(viewKeyId) !== undefined) return t(viewKeyId)
   }
   const idKey = `nav.id.${node.id}`
-  if (catalog[idKey]) return t(idKey)
+  if (lookup(idKey) !== undefined) return t(idKey)
   return node.label
 }
 
@@ -130,22 +145,25 @@ export function translateNavLabel(node: Pick<MenuNode, 'id' | 'viewKey' | 'label
  * 按导航节点 viewKey 实时翻译悬停描述，回退原 description。
  */
 export function translateNavDescription(node: Pick<MenuNode, 'id' | 'viewKey' | 'description'>): string {
+  void activeLocaleRef.value
   if (node.viewKey) {
     const descKey = `nav.desc.${node.viewKey}`
-    if (catalog[descKey]) return t(descKey)
+    if (lookup(descKey) !== undefined) return t(descKey)
   }
   return node.description ?? ''
 }
 
 export function translateViewTitle(viewKey: string, fallback = ''): string {
+  void activeLocaleRef.value
   const key = `nav.view.${viewKey}`
-  if (catalog[key]) return t(key)
+  if (lookup(key) !== undefined) return t(key)
   return fallback
 }
 
 export function translateViewDescription(viewKey: string, fallback = ''): string {
+  void activeLocaleRef.value
   const key = `nav.desc.${viewKey}`
-  if (catalog[key]) return t(key)
+  if (lookup(key) !== undefined) return t(key)
   return fallback
 }
 

@@ -9,8 +9,12 @@
  * 所有改动通过后端 SaveSettings 持久化：AI 配置（含每档密钥加密）写入本地
  * SQLite 库，榜单自动更新的延迟分钟数写入本地配置文件（configs/config.yaml）。
  */
-import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, watch } from 'vue'
+import { ElCheckboxGroup, ElForm, ElFormItem, ElInputNumber, ElMessage } from 'element-plus'
+import 'element-plus/es/components/checkbox-group/style/css'
+import 'element-plus/es/components/form/style/css'
+import 'element-plus/es/components/form-item/style/css'
+import 'element-plus/es/components/input-number/style/css'
 import { ArrowDown } from '@element-plus/icons-vue'
 
 import MusicLoginPanel from '@/components/MusicLoginPanel.vue'
@@ -81,6 +85,12 @@ import {
   type SettingsTabKey,
 } from '@/utils/settings-dirty'
 import { formatBytesHuman } from '@/utils/workbench-handoff'
+import {
+  MODULE_PRESETS,
+  detectMatchingPreset,
+  presetModulesById,
+  type ModulePresetId,
+} from '@/utils/module-presets'
 
 function defaultResourceBar(): ResourceBarSettings {
   return {
@@ -237,6 +247,17 @@ const localizedModules = computed(() =>
     description: t(`settings.mod.${item.key}.desc`),
   })),
 )
+const activeModulePreset = computed(() => detectMatchingPreset(form.modules))
+const modulePresetOptions = computed(() =>
+  MODULE_PRESETS.map((preset) => ({
+    id: preset.id,
+    label: t(`onboarding.preset.${preset.id}.name`),
+  })),
+)
+
+function applyModulePreset(id: ModulePresetId): void {
+  form.modules = presetModulesById(id)
+}
 
 const localizedTaskbarMetrics = computed(() =>
   TASKBAR_METRICS.map((m) => ({
@@ -257,6 +278,20 @@ const inspectedBackup = ref<BackupInspectResult | null>(null)
 const appStore = useAppStore()
 const navStore = useNavigationStore()
 const tabsStore = useTabsStore()
+
+watch(
+  () => appStore.modulesRevision,
+  async () => {
+    try {
+      const s = await getSettings()
+      form.modules = { ...defaultModules(), ...(s.modules ?? {}) }
+      savedModules.value = { ...form.modules }
+      savedSnapshot.value = snapshotSettingsSections(form)
+    } catch {
+      /* 忽略后台同步失败 */
+    }
+  },
+)
 
 /** 各候选的限速冷却状态（后端进程内存，重启清空） */
 const aiStatuses = ref<AIModelStatus[]>([])
@@ -1339,10 +1374,43 @@ onBeforeUnmount(() => {
 
           <!-- 模块插拔 -->
         <section v-if="showSection('workspace')" class="wb-card p-5">
-          <h2 class="text-sm font-semibold text-c-text">{{ t('settings.modules.title') }}</h2>
-          <p class="mt-1 text-xs text-c-placeholder">
-            {{ t('settings.modules.desc') }}
-          </p>
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-semibold text-c-text">{{ t('settings.modules.title') }}</h2>
+              <p class="mt-1 text-xs text-c-placeholder">
+                {{ t('settings.modules.desc') }}
+              </p>
+            </div>
+            <el-button size="small" plain @click="appStore.openOnboarding(true)">
+              {{ t('settings.modules.reopenGuide') }}
+            </el-button>
+          </div>
+
+          <div class="mt-3 flex flex-wrap items-center gap-1.5">
+            <span class="mr-1 text-[11px] font-medium text-c-muted">
+              {{ t('settings.modules.presetsLabel') }}
+            </span>
+            <button
+              v-for="preset in modulePresetOptions"
+              :key="preset.id"
+              type="button"
+              class="rounded-md border px-2.5 py-1 text-[11.5px] transition-colors"
+              :class="
+                activeModulePreset === preset.id
+                  ? 'border-brand-400/60 bg-brand-400/15 font-medium text-brand-300'
+                  : 'border-c-border-soft bg-c-surface-2 text-c-secondary hover:border-c-border hover:text-c-strong'
+              "
+              @click="applyModulePreset(preset.id)"
+            >
+              {{ preset.label }}
+            </button>
+            <span
+              v-if="activeModulePreset === null"
+              class="ml-1 rounded-full bg-amber-400/15 px-2 py-0.5 text-[10px] font-medium text-amber-300"
+            >
+              {{ t('settings.modules.customTag') }}
+            </span>
+          </div>
 
           <div class="mt-4 grid gap-x-8 gap-y-3 sm:grid-cols-2">
             <div
@@ -1629,7 +1697,7 @@ onBeforeUnmount(() => {
     </footer>
 
     <!-- 恢复备份确认弹窗 -->
-    <el-dialog v-model="restoreDialogVisible" :title="t('settings.backup.dialogTitle')" width="480px">
+    <el-dialog v-model="restoreDialogVisible" :title="t('settings.backup.dialogTitle')" width="480px" destroy-on-close>
       <div v-if="inspectedBackup" class="space-y-2.5 text-xs leading-relaxed text-c-secondary">
         <p class="text-c-text">
           {{ t('settings.backup.dialogDesc') }}

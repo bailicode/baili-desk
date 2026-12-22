@@ -9,8 +9,29 @@
  *
  * 所有计算口径由 Go 侧 internal/investledger 负责，本页只负责展示与动作编排。
  */
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { ElMessage, ElMessageBox, type ComponentSize, type FormInstance, type FormRules } from 'element-plus'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
+import { useTabActive } from '@/composables/useTabActive'
+import {
+  ElCard,
+  ElDatePicker,
+  ElForm,
+  ElFormItem,
+  ElInputNumber,
+  ElMessage,
+  ElMessageBox,
+  ElTable,
+  ElTableColumn,
+  type ComponentSize,
+  type FormInstance,
+  type FormRules,
+} from 'element-plus'
+import 'element-plus/es/components/card/style/css'
+import 'element-plus/es/components/date-picker/style/css'
+import 'element-plus/es/components/form/style/css'
+import 'element-plus/es/components/form-item/style/css'
+import 'element-plus/es/components/input-number/style/css'
+import 'element-plus/es/components/table/style/css'
+import 'element-plus/es/components/table-column/style/css'
 import {
   Delete,
   Document,
@@ -58,7 +79,15 @@ import {
 const handoff = useInvestHandoffStore()
 const { t, locale } = useI18n()
 
-const overview = ref<Overview | null>(null)
+const overview = shallowRef<Overview | null>(null)
+let stale = false
+const tabActive = useTabActive((active) => {
+  if (active && stale) {
+    stale = false
+    void refresh()
+    if (detailVisible.value) void loadDetail()
+  }
+})
 const loading = ref(false)
 const refreshing = ref(false)
 const error = ref('')
@@ -458,8 +487,8 @@ async function archive(h: Summary): Promise<void> {
 // ---------------------------------------------------------------------------
 const detailVisible = ref(false)
 const detailId = ref(0)
-const detail = ref<HistoryResult | null>(null)
-const reports = ref<Report[]>([])
+const detail = shallowRef<HistoryResult | null>(null)
+const reports = shallowRef<Report[]>([])
 const detailLoading = ref(false)
 // 报告生成（尤其是 AI 调用）会等待后端模型返回，最长可能到配置的超时时间。
 // 没有进行中标记时按钮看起来完全没有反应，且重复点击会叠加请求。
@@ -688,6 +717,10 @@ const balanceOption = computed<EChartsCoreOption | null>(() => {
 let offEvents: (() => void) | null = null
 onMounted(async () => {
   offEvents = subscribeLedgerEvents(() => {
+    if (!tabActive.value) {
+      stale = true
+      return
+    }
     void refresh()
     if (detailVisible.value) void loadDetail()
   })
@@ -697,6 +730,10 @@ onBeforeUnmount(() => {
   if (codeLookupTimer) window.clearTimeout(codeLookupTimer)
   offEvents?.()
   offEvents = null
+  overview.value = null
+  detail.value = null
+  reports.value = []
+  reportViewing.value = null
 })
 
 const size = 'small' as ComponentSize
@@ -777,52 +814,52 @@ const size = 'small' as ComponentSize
           @row-click="onRowClick"
         >
           <el-table-column :label="t('invest.col.platform')" :width="locale === 'en' ? 116 : locale === 'ja' ? 112 : 90">
-            <template #default="{ row }: { row: Summary }">{{ platformLabel(row.platform) }}</template>
+            <template #default="{ row }">{{ platformLabel(row.platform) }}</template>
           </el-table-column>
           <el-table-column :label="t('invest.col.asset')" min-width="220">
-            <template #default="{ row }: { row: Summary }">
+            <template #default="{ row }">
               <div class="asset-name font-medium" :title="row.name">{{ row.name }}</div>
               <div class="text-xs text-[var(--el-text-color-secondary)]">{{ row.code }} · {{ assetTypeLabel(row.assetType, row.assetTypeLabel) }}</div>
             </template>
           </el-table-column>
           <el-table-column prop="buyDate" :label="t('invest.col.buyDate')" width="100" />
           <el-table-column :label="t('invest.col.principal')" width="108" align="right">
-            <template #default="{ row }: { row: Summary }">{{ money(row.principal) }}</template>
+            <template #default="{ row }">{{ money(row.principal) }}</template>
           </el-table-column>
           <el-table-column :label="t('invest.col.currentBalance')" :width="locale === 'en' ? 130 : 116" align="right">
-            <template #default="{ row }: { row: Summary }">{{ money(row.currentBalance) }}</template>
+            <template #default="{ row }">{{ money(row.currentBalance) }}</template>
           </el-table-column>
           <el-table-column :label="t('invest.col.dailyProfit')" :width="locale === 'en' ? 136 : 108" align="right">
-            <template #default="{ row }: { row: Summary }">
+            <template #default="{ row }">
               <span :class="profitClass(row.dailyProfit)">{{ signed(row.dailyProfit) }}</span>
             </template>
           </el-table-column>
           <el-table-column :label="t('invest.col.totalProfit')" width="116" align="right">
-            <template #default="{ row }: { row: Summary }">
+            <template #default="{ row }">
               <span :class="profitClass(row.totalProfit)">{{ signed(row.totalProfit) }}</span>
               <div class="text-xs" :class="profitClass(row.profitRate)">{{ pct(row.profitRate) }}</div>
             </template>
           </el-table-column>
           <el-table-column :label="t('invest.col.annualized')" :width="locale === 'en' ? 104 : 84" align="right">
-            <template #default="{ row }: { row: Summary }">
+            <template #default="{ row }">
               <span :class="profitClass(row.annualizedRate)">{{ row.holdingDays > 0 ? pct(row.annualizedRate) : '—' }}</span>
             </template>
           </el-table-column>
           <el-table-column :label="t('invest.col.actions')" :width="locale === 'en' ? 276 : locale === 'ja' ? 256 : 228" fixed="right">
-            <template #default="{ row }: { row: Summary }">
+            <template #default="{ row }">
               <div class="row-actions" @click.stop>
                 <el-button
                   v-if="row.assetType === 'stock'"
                   link
                   type="warning"
                   :icon="TrendCharts"
-                  @click="openStockResearchDesk(row)"
+                  @click="openStockResearchDesk(row as Summary)"
                 >
                   {{ t('invest.action.researchDesk') }}
                 </el-button>
-                <el-button link type="primary" :icon="View" @click="openDetail(row)">{{ t('invest.action.detail') }}</el-button>
-                <el-button link :icon="EditPen" @click="openEdit(row)">{{ t('common.edit') }}</el-button>
-                <el-button link type="danger" :icon="Delete" @click="archive(row)">{{ t('common.archive') }}</el-button>
+                <el-button link type="primary" :icon="View" @click="openDetail(row as Summary)">{{ t('invest.action.detail') }}</el-button>
+                <el-button link :icon="EditPen" @click="openEdit(row as Summary)">{{ t('common.edit') }}</el-button>
+                <el-button link type="danger" :icon="Delete" @click="archive(row as Summary)">{{ t('common.archive') }}</el-button>
               </div>
             </template>
           </el-table-column>
@@ -834,7 +871,7 @@ const size = 'small' as ComponentSize
     </template>
 
     <!-- 新增 / 编辑 -->
-    <el-dialog v-model="formVisible" :title="editingId ? t('invest.form.editTitle') : t('invest.form.addTitle')" width="600px">
+    <el-dialog v-model="formVisible" :title="editingId ? t('invest.form.editTitle') : t('invest.form.addTitle')" width="600px" destroy-on-close>
       <el-form ref="formRef" :model="form" :rules="formRules" :label-width="locale === 'en' ? '124px' : locale === 'ja' ? '104px' : '88px'" :size="size">
         <el-form-item v-if="!editingId" :label="t('invest.form.entryMode')">
           <el-radio-group v-model="entryMode" size="small">
@@ -1007,16 +1044,16 @@ const size = 'small' as ComponentSize
             <el-table :data="[...detail.snapshots].reverse()" size="small" max-height="260" stripe>
               <el-table-column prop="date" :label="t('invest.snapshot.colDate')" width="112" />
               <el-table-column :label="t('invest.snapshot.colBalance')" align="right">
-                <template #default="{ row }: { row: Snapshot }">{{ money(row.balance) }}</template>
+                <template #default="{ row }">{{ money(row.balance) }}</template>
               </el-table-column>
               <el-table-column :label="t('invest.snapshot.colNav')" align="right" width="92">
-                <template #default="{ row }: { row: Snapshot }">{{ row.nav ? row.nav.toFixed(4) : '—' }}</template>
+                <template #default="{ row }">{{ row.nav ? row.nav.toFixed(4) : '—' }}</template>
               </el-table-column>
               <el-table-column :label="t('invest.snapshot.colDailyProfit')" align="right">
-                <template #default="{ row }: { row: Snapshot }"><span :class="profitClass(row.dailyProfit)">{{ signed(row.dailyProfit) }}</span></template>
+                <template #default="{ row }"><span :class="profitClass(row.dailyProfit)">{{ signed(row.dailyProfit) }}</span></template>
               </el-table-column>
               <el-table-column :label="t('invest.snapshot.colSource')" width="86">
-                <template #default="{ row }: { row: Snapshot }">{{ row.source === 'provider' ? t('invest.snapshot.sourceAuto') : t('invest.snapshot.sourceManual') }}</template>
+                <template #default="{ row }">{{ row.source === 'provider' ? t('invest.snapshot.sourceAuto') : t('invest.snapshot.sourceManual') }}</template>
               </el-table-column>
             </el-table>
           </el-card>
@@ -1025,7 +1062,7 @@ const size = 'small' as ComponentSize
     </el-drawer>
 
     <!-- 补录快照 -->
-    <el-dialog v-model="snapshotVisible" :title="t('invest.snapshot.dialogTitle')" width="420px">
+    <el-dialog v-model="snapshotVisible" :title="t('invest.snapshot.dialogTitle')" width="420px" destroy-on-close>
       <el-form :model="snapshotForm" :label-width="locale === 'en' ? '92px' : '80px'" :size="size">
         <el-form-item :label="t('invest.snapshot.colDate')">
           <el-date-picker v-model="snapshotForm.date" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
@@ -1044,7 +1081,7 @@ const size = 'small' as ComponentSize
     </el-dialog>
 
     <!-- 报告全文 -->
-    <el-dialog v-model="reportViewing" :title="reportViewing?.title || t('invest.report.viewerTitle')" width="70%" top="6vh">
+    <el-dialog v-model="reportViewing" :title="reportViewing?.title || t('invest.report.viewerTitle')" width="70%" top="6vh" destroy-on-close>
       <div class="report-toolbar">
         <el-radio-group v-model="reportMode" size="small">
           <el-radio-button value="preview">{{ t('invest.report.modePreview') }}</el-radio-button>

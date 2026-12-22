@@ -6,7 +6,8 @@
  * 卡片上的进度条按目标时限推进，百分比与剩余天数取自后端同一次聚合，
  * 不另写一套日期口径；热力图汇总所有打卡目标的每日次数。
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { useTabActive } from '@/composables/useTabActive'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Refresh, Timer } from '@element-plus/icons-vue'
 import type { EChartsCoreOption } from 'echarts/core'
@@ -34,7 +35,14 @@ import type { CheckinGoalDetail, CheckinHeatmap, CheckinRecord } from '@/types/c
 
 const { t, locale } = useI18n()
 
-const goals = ref<CheckinGoalDetail[]>([])
+const goals = shallowRef<CheckinGoalDetail[]>([])
+let stale = false
+const tabActive = useTabActive((active) => {
+  if (active && stale) {
+    stale = false
+    void refresh()
+  }
+})
 const heat = ref<CheckinHeatmap | null>(null)
 const loading = ref(false)
 const includeArchived = ref(false)
@@ -91,7 +99,10 @@ async function refresh(): Promise<void> {
 
 onMounted(async () => {
   await refresh()
-  unsubscribe = subscribeCheckinEvents(() => void refresh())
+  unsubscribe = subscribeCheckinEvents(() => {
+  if (tabActive.value) void refresh()
+  else stale = true
+})
 })
 
 onBeforeUnmount(() => {

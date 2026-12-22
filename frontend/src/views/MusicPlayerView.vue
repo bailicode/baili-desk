@@ -16,6 +16,7 @@ import { useI18n } from '@/i18n'
 import { useMusicPlayerStore } from '@/stores/musicPlayer'
 import { useNavigationStore } from '@/stores/navigation'
 import { useTabsStore } from '@/stores/tabs'
+import { musicCoverThumb } from '@/utils/music-cover'
 import { formatTime } from '@/utils/musicFormat'
 import { playModeMeta } from '@/utils/musicPlayMode'
 
@@ -57,7 +58,8 @@ function openSearch(): void {
         <div class="stage-cover">
           <img
             v-if="player.coverURL"
-            :src="player.coverURL"
+            :src="musicCoverThumb(player.coverURL, 400)"
+            decoding="async"
             :alt="t('music.common.albumCoverAlt', { title: track.title })"
           />
           <el-icon v-else :size="56" class="text-c-muted"><Headset /></el-icon>
@@ -155,7 +157,7 @@ function openSearch(): void {
     </aside>
 
     <!-- 播放页的队列入口，与状态栏抽屉共用同一份本地队列状态 -->
-    <el-drawer v-model="queueOpen" :title="t('music.common.playQueue')" size="420px" append-to-body class="music-queue-drawer">
+    <el-drawer v-model="queueOpen" :title="t('music.common.playQueue')" size="420px" append-to-body destroy-on-close class="music-queue-drawer">
       <MusicQueuePanel />
     </el-drawer>
   </div>

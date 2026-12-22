@@ -120,4 +120,25 @@ func TestGPUMonitor(t *testing.T) {
 		}
 		_ = s.StopGPUMonitor()
 	})
+
+	t.Run("归档上限与关页清空", func(t *testing.T) {
+		for i := 0; i < 5; i++ {
+			s.StartGPUMonitor(pid+2000+i, 1000, 60, deps)
+			_ = s.StopGPUMonitor()
+		}
+		s.monMu.Lock()
+		n := len(s.monArchive)
+		s.monMu.Unlock()
+		if n > gpuArchiveMaxEntries {
+			t.Fatalf("GPU 归档数量超过上限 %d，实际 %d", gpuArchiveMaxEntries, n)
+		}
+		s.ClearMonitorArchive()
+		s.monMu.Lock()
+		remaining := len(s.monArchive)
+		active := s.mon
+		s.monMu.Unlock()
+		if remaining != 0 || active != nil {
+			t.Fatalf("ClearMonitorArchive 应清空会话与全部归档，实际 active=%v remaining=%d", active != nil, remaining)
+		}
+	})
 }

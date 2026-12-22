@@ -8,14 +8,16 @@
  *
  * 只在打开本页面时轮询，离开即停 —— GPU 采样不该在后台常驻。
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 
 import { useTabActive } from '@/composables/useTabActive'
 import GpuChart from '@/components/baili-work/GpuChart.vue'
 import GpuMonitorDrawer from '@/components/baili-work/GpuMonitorDrawer.vue'
 import { fetchGpuSnapshot, isWailsRuntime, killGpuProcess, logger } from '@/api/backend'
 import { getDateLocale, useI18n } from '@/i18n'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox, ElTable, ElTableColumn } from 'element-plus'
+import 'element-plus/es/components/table/style/css'
+import 'element-plus/es/components/table-column/style/css'
 import type { GpuChartSpec, GpuPoint, GpuProcess, GpuSnapshot } from '@/types/gpu'
 import { useChartColors } from '@/utils/chartColors'
 
@@ -24,7 +26,7 @@ const POLL_MS = 1000
 const { t } = useI18n()
 const colors = useChartColors()
 
-const snapshot = ref<GpuSnapshot | null>(null)
+const snapshot = shallowRef<GpuSnapshot | null>(null)
 const error = ref('')
 const previewBlocked = ref(false)
 const displayError = computed(() => (previewBlocked.value ? t('tools.gpu.previewError') : error.value))
@@ -359,6 +361,7 @@ onBeforeUnmount(() => {
   observer?.disconnect()
   observer = null
   window.removeEventListener('resize', scheduleSyncHeight)
+  snapshot.value = null
 })
 </script>
 
@@ -508,7 +511,7 @@ onBeforeUnmount(() => {
                   <div class="h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-c-fill">
                     <div
                       class="h-full rounded-full transition-[width] duration-500"
-                      :style="{ width: barWidth(row), background: colors.brand }"
+                      :style="{ width: barWidth(row as GpuProcess), background: colors.brand }"
                     />
                   </div>
                   <span class="w-12 shrink-0 font-mono text-[12px] text-c-secondary">
@@ -537,7 +540,7 @@ onBeforeUnmount(() => {
             <el-table-column :label="t('tools.common.actions')" width="200" fixed="right">
               <template #default="{ row }">
                 <div class="flex items-center gap-1.5">
-                  <el-button size="small" type="success" plain @click.stop="openMonitor(row)">
+                  <el-button size="small" type="success" plain @click.stop="openMonitor(row as GpuProcess)">
                     {{ t('tools.gpu.monitorBtn') }}
                   </el-button>
                   <el-button
@@ -546,7 +549,7 @@ onBeforeUnmount(() => {
                     plain
                     :loading="killingPid === row.pid"
                     :disabled="killingPid !== null"
-                    @click.stop="confirmKill(row)"
+                    @click.stop="confirmKill(row as GpuProcess)"
                   >
                     {{ t('tools.gpu.killBtn') }}
                   </el-button>

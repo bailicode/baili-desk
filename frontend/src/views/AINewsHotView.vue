@@ -5,7 +5,7 @@
  * 展示当前多信源交叉验证的 Top 10 AI 热点事件；
  * 点击任意热点可展开事件脉络抽屉，浏览 AI 综述、一手/多方报道时间线以及前情/相关事件跳转。
  */
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { ArrowLeft, Connection, DocumentAdd, Link, Refresh, Tickets, TopRight } from '@element-plus/icons-vue'
 
@@ -36,7 +36,7 @@ const canAddTodo = computed(() => !!navStore.findByViewKey('todo'))
 
 const loading = ref(false)
 const error = ref('')
-const topics = ref<AINewsHotTopic[]>([])
+const topics = shallowRef<AINewsHotTopic[]>([])
 const cache = ref<AINewsCacheMeta | null>(null)
 const notice = ref<AINewsNotice | null>(null)
 
@@ -44,7 +44,7 @@ const notice = ref<AINewsNotice | null>(null)
 const drawerOpen = ref(false)
 const storyLoading = ref(false)
 const storyError = ref('')
-const story = ref<AINewsStory | null>(null)
+const story = shallowRef<AINewsStory | null>(null)
 const storyCache = ref<AINewsCacheMeta | null>(null)
 const storyHistory = ref<string[]>([])
 let storySeq = 0
@@ -337,7 +337,7 @@ onMounted(() => {
       v-model="drawerOpen"
       direction="rtl"
       size="min(680px, 92vw)"
-      :destroy-on-close="false"
+      destroy-on-close
     >
       <template #header>
         <div class="flex min-w-0 flex-1 items-center gap-2 pr-2">

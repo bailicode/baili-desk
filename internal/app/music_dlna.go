@@ -210,7 +210,8 @@ func probeDirectDLNAURL(ctx context.Context, rawURL string) (bool, string) {
 // MusicDLNADevices 搜索局域网内的 DLNA 渲染设备（SSDP）。
 func (a *App) MusicDLNADevices() MusicDLNADevicesResult {
 	out := MusicDLNADevicesResult{Devices: []MusicDLNADevice{}}
-	if a.musicDLNA == nil {
+	renderer := a.ensureMusicDLNA()
+	if renderer == nil {
 		out.Reason = musicReasonUnavailable
 		out.Message = musicMessageFromReason(musicReasonUnavailable)
 		return out
@@ -224,7 +225,7 @@ func (a *App) MusicDLNADevices() MusicDLNADevicesResult {
 		return out
 	}
 	// 缓存设备：后续 Cast 只用 ID 定位，前端不回传控制地址。
-	a.musicDLNA.SetDevices(devices)
+	renderer.SetDevices(devices)
 	for _, dev := range devices {
 		out.Devices = append(out.Devices, MusicDLNADevice{ID: dev.ID, Name: dev.Name, Host: dev.Host})
 	}
@@ -239,7 +240,8 @@ func (a *App) MusicDLNADevices() MusicDLNADevicesResult {
 // 直链不可用或被拒播时自动回退到本地音频转发端点，并检查音箱是否真正连入与开播。
 // 凭证与真实音频地址绝不越过绑定边界。
 func (a *App) MusicDLNACast(deviceID, trackID string) MusicDLNAResult {
-	if a.musicDLNA == nil {
+	renderer := a.ensureMusicDLNA()
+	if renderer == nil {
 		return musicDLNAFail(musicReasonUnavailable, nil)
 	}
 	if strings.TrimSpace(deviceID) == "" {
@@ -253,23 +255,24 @@ func (a *App) MusicDLNACast(deviceID, trackID string) MusicDLNAResult {
 		return musicDLNAFail(reason, nil)
 	}
 
-	dev, ok := a.musicDLNA.DeviceByID(deviceID)
+	dev, ok := renderer.DeviceByID(deviceID)
 	if !ok {
 		// 设备列表可能已过期（音箱重启换 UDN 或离开网络），重试一次搜索。
 		search := a.MusicDLNADevices()
 		if search.Reason != musicReasonOK {
 			return musicDLNAFail(musicDLNAReasonDeviceMissing, dlna.ErrDeviceNotFound)
 		}
-		dev, ok = a.musicDLNA.DeviceByID(deviceID)
+		dev, ok = renderer.DeviceByID(deviceID)
 		if !ok {
 			return musicDLNAFail(musicDLNAReasonDeviceMissing, dlna.ErrDeviceNotFound)
 		}
 	}
 
 	var playURL *music.PlayURL
-	if a.musicCatalog != nil {
+	proxy := a.ensureMusicStreamProxy()
+	if cat := a.ensureMusicCatalog(); cat != nil {
 		reqCtx, cancel := context.WithTimeout(context.Background(), musicRequestTimeout)
-		resolved, err := a.musicCatalog.GetPlayURL(reqCtx, credential, trackID)
+		resolved, err := cat.GetPlayURL(reqCtx, credential, trackID)
 		cancel()
 		if err != nil {
 			r := musicReasonFromErr(err)
@@ -277,8 +280,8 @@ func (a *App) MusicDLNACast(deviceID, trackID string) MusicDLNAResult {
 			return musicDLNAFail(r, err)
 		}
 		playURL = resolved
-		if a.musicStreamProxy != nil && playURL != nil {
-			a.musicStreamProxy.CachePlayURL(trackID, playURL)
+		if proxy != nil && playURL != nil {
+			proxy.CachePlayURL(trackID, playURL)
 		}
 	}
 
@@ -303,7 +306,7 @@ func (a *App) MusicDLNACast(deviceID, trackID string) MusicDLNAResult {
 				meta.MimeType = mime
 			}
 			castCtx, cancel := context.WithTimeout(context.Background(), dlnaCastTimeout)
-			err := a.musicDLNA.PlayWithMeta(castCtx, dev, trackID, upstreamURL, meta, nil)
+			err := renderer.PlayWithMeta(castCtx, dev, trackID, upstreamURL, meta, nil)
 			cancel()
 			if err == nil {
 				a.log.Info().
@@ -312,17 +315,17 @@ func (a *App) MusicDLNACast(deviceID, trackID string) MusicDLNAResult {
 					Str("track_id", trackID).
 					Str("mode", "direct").
 					Msg("DLNA 投屏已启动")
-				return musicDLNAOK(a.musicDLNA.Status(context.Background()), "已投屏到 "+dev.Name)
+				return musicDLNAOK(renderer.Status(context.Background()), "已投屏到 "+dev.Name)
 			}
 			a.log.Warn().Err(err).Str("device_id", deviceID).Str("track_id", trackID).Msg("DLNA 直链投屏失败，回退本地转发")
 		}
 	}
 
 	// 尝试 2：回退到本地音频转发端点，并检查音箱是否真正拉流与开播。
-	if a.musicStreamProxy == nil {
+	if proxy == nil {
 		return musicDLNAFail(musicReasonUnavailable, nil)
 	}
-	base := a.musicStreamProxy.LANBaseURL(dev.Host)
+	base := proxy.LANBaseURL(dev.Host)
 	if base == "" {
 		return MusicDLNAResult{
 			Reason:  musicReasonUnavailable,
@@ -333,8 +336,8 @@ func (a *App) MusicDLNACast(deviceID, trackID string) MusicDLNAResult {
 	proxyURL := base + "/stream/" + url.PathEscape(trackID) + ext
 	castStart := time.Now()
 	castCtx, cancel := context.WithTimeout(context.Background(), dlnaCastTimeout)
-	err := a.musicDLNA.PlayWithMeta(castCtx, dev, trackID, proxyURL, meta, func() bool {
-		return a.musicStreamProxy.HasLANHit(trackID, castStart)
+	err := renderer.PlayWithMeta(castCtx, dev, trackID, proxyURL, meta, func() bool {
+		return proxy.HasLANHit(trackID, castStart)
 	})
 	cancel()
 	if err != nil {
@@ -364,7 +367,7 @@ func (a *App) MusicDLNACast(deviceID, trackID string) MusicDLNAResult {
 		Str("track_id", trackID).
 		Str("mode", "proxy").
 		Msg("DLNA 投屏已启动")
-	return musicDLNAOK(a.musicDLNA.Status(context.Background()), "已投屏到 "+dev.Name)
+	return musicDLNAOK(renderer.Status(context.Background()), "已投屏到 "+dev.Name)
 }
 
 // MusicDLNAControl 遥控当前设备：action 取 play / pause / stop。

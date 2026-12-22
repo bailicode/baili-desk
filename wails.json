@@ -7,14 +7,14 @@
   "frontend:dev:watcher": "npm run dev",
   "frontend:dev:serverUrl": "auto",
   "author": {
-    "name": "百里觅码 (yezihack)",
-    "email": "findhtop@163.com"
+    "name": "百里觅码 (bailicode)",
+    "email": "hi@bailicode.com"
   },
   "info": {
     "companyName": "百里觅码",
-    "productName": "百里觅码工作台",
+    "productName": "百里工作台",
     "productVersion": "0.1.0",
-    "copyright": "Copyright © 2026 百里觅码 (yezihack) · 7778880.xyz",
+    "copyright": "Copyright © 2026 百里觅码 (bailicode) · desk.bailicode.com",
     "comments": "本地优先桌面工作台（Windows / macOS / Linux）"
   }
 }

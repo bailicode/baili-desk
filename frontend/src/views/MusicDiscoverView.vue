@@ -6,7 +6,7 @@
  * 复用歌单详情入口播放；每日推荐曲目直接填入本地播放队列。失败只展示可理解
  * 文案与恢复动作，不白屏、不上抛原始错误。
  */
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { ArrowLeft, Box, Headset, Refresh, VideoPlay, WarningFilled } from '@element-plus/icons-vue'
 
 import { musicDiscover, musicPlayAll, musicPlaylistDetail } from '@/api/backend'
@@ -21,6 +21,7 @@ import {
   type MusicDiscoveryResult,
   type MusicPlaylistDetailResult,
 } from '@/types/music'
+import { musicCoverThumb } from '@/utils/music-cover'
 import { formatDuration } from '@/utils/musicFormat'
 
 const { t, locale } = useI18n()
@@ -28,7 +29,7 @@ const player = useMusicPlayerStore()
 const tabs = useTabsStore()
 
 const loading = ref(false)
-const result = ref<MusicDiscoveryResult>({
+const result = shallowRef<MusicDiscoveryResult>({
   hot_playlists: [],
   personal_playlists: [],
   daily_tracks: [],
@@ -39,7 +40,7 @@ const result = ref<MusicDiscoveryResult>({
 const errorText = ref('')
 const notice = ref('')
 
-const detail = ref<MusicPlaylistDetailResult | null>(null)
+const detail = shallowRef<MusicPlaylistDetailResult | null>(null)
 const detailLoading = ref(false)
 const detailError = ref('')
 const playAllLoading = ref(false)
@@ -180,7 +181,7 @@ void load()
       <template v-else>
         <div class="detail-hero music-glass">
           <div class="detail-cover music-cover">
-            <img v-if="detail.playlist.cover_url" :src="detail.playlist.cover_url" :alt="t('music.common.coverAlt', { name: detail.playlist.name })" />
+            <img v-if="detail.playlist.cover_url" :src="musicCoverThumb(detail.playlist.cover_url, 240)" decoding="async" :alt="t('music.common.coverAlt', { name: detail.playlist.name })" />
             <el-icon v-else :size="42" class="text-c-muted"><Headset /></el-icon>
           </div>
           <div class="min-w-0 detail-meta">
@@ -222,7 +223,7 @@ void load()
           >
             <span class="music-track-index">{{ String(index + 1).padStart(2, '0') }}</span>
             <div class="track-cover music-cover">
-              <img v-if="track.cover_url" :src="track.cover_url" :alt="t('music.common.albumCoverAlt', { title: track.title })" loading="lazy" />
+              <img v-if="track.cover_url" :src="musicCoverThumb(track.cover_url, 80)" decoding="async" :alt="t('music.common.albumCoverAlt', { title: track.title })" loading="lazy" />
               <el-icon v-else :size="18" class="text-c-muted"><Headset /></el-icon>
             </div>
             <div class="min-w-0 flex-1">
@@ -273,7 +274,7 @@ void load()
               @keydown.space.prevent="openPlaylist(card)"
             >
               <div class="card-cover music-cover">
-                <img v-if="card.cover_url" :src="card.cover_url" :alt="t('music.common.coverAlt', { name: card.name })" loading="lazy" />
+                <img v-if="card.cover_url" :src="musicCoverThumb(card.cover_url, 240)" decoding="async" :alt="t('music.common.coverAlt', { name: card.name })" loading="lazy" />
                 <el-icon v-else :size="32" class="text-c-muted"><Headset /></el-icon>
                 <button
                   class="music-play-fab"
@@ -327,7 +328,7 @@ void load()
                   @keydown.space.prevent="player.play(track)"
                 >
                   <span class="music-track-index">{{ String(index + 1).padStart(2, '0') }}</span>
-                  <img v-if="track.cover_url" :src="track.cover_url" :alt="t('music.common.albumCoverAlt', { title: track.title })" loading="lazy" />
+                  <img v-if="track.cover_url" :src="musicCoverThumb(track.cover_url, 80)" decoding="async" :alt="t('music.common.albumCoverAlt', { title: track.title })" loading="lazy" />
                   <div class="min-w-0 flex-1">
                     <p class="truncate text-xs font-semibold text-c-strong">{{ track.title }}</p>
                     <p class="truncate text-xs text-c-muted">{{ track.artist }}</p>
@@ -355,7 +356,7 @@ void load()
                 @keydown.space.prevent="openPlaylist(card)"
               >
                 <div class="card-cover music-cover">
-                  <img v-if="card.cover_url" :src="card.cover_url" :alt="t('music.common.coverAlt', { name: card.name })" loading="lazy" />
+                  <img v-if="card.cover_url" :src="musicCoverThumb(card.cover_url, 240)" decoding="async" :alt="t('music.common.coverAlt', { name: card.name })" loading="lazy" />
                   <el-icon v-else :size="32" class="text-c-muted"><Headset /></el-icon>
                   <button
                     class="music-play-fab"
@@ -392,7 +393,7 @@ void load()
             >
               <span class="chart-rank">{{ String(index + 1).padStart(2, '0') }}</span>
               <div class="chart-cover music-cover">
-                <img v-if="card.cover_url" :src="card.cover_url" :alt="t('music.common.coverAlt', { name: card.name })" loading="lazy" />
+                <img v-if="card.cover_url" :src="musicCoverThumb(card.cover_url, 240)" decoding="async" :alt="t('music.common.coverAlt', { name: card.name })" loading="lazy" />
                 <el-icon v-else :size="30" class="text-c-muted"><Headset /></el-icon>
               </div>
               <div class="min-w-0">

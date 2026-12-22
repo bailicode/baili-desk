@@ -1,5 +1,5 @@
 /**
- * 独立打卡的数据层：Wails 运行时走后端，浏览器预览走 preview-checkin。
+ * 独立打卡的数据层：Wails 运行时走后端，浏览器预览按需动态加载 preview-checkin。
  * 前端不直接 fetch/axios；写操作由后端广播 checkin:updated 后统一重拉。
  */
 import {
@@ -14,7 +14,6 @@ import {
 } from '../../wailsjs/go/app/App'
 import { EventsOn } from '../../wailsjs/runtime/runtime'
 import { isWailsRuntime } from '@/api/backend'
-import { previewCheckinService } from '@/api/preview-checkin'
 import type {
   CheckinGoal,
   CheckinGoalDetail,
@@ -24,6 +23,10 @@ import type {
 
 type CheckinHandler = () => void
 const previewHandlers = new Set<CheckinHandler>()
+
+async function loadPreview() {
+  return (await import('@/api/preview-checkin')).previewCheckinService
+}
 
 function emitLocalIfPreview(): void {
   if (isWailsRuntime()) return
@@ -42,7 +45,7 @@ export async function addCheckinGoal(title: string, durationDays: number): Promi
   if (isWailsRuntime()) {
     return (await GoCheckinGoalAdd(title, durationDays)) as unknown as CheckinGoal
   }
-  const goal = previewCheckinService.add(title, durationDays)
+  const goal = (await loadPreview()).add(title, durationDays)
   emitLocalIfPreview()
   return goal
 }
@@ -51,7 +54,7 @@ export async function loadCheckinGoals(includeArchived = false): Promise<Checkin
   if (isWailsRuntime()) {
     return (await GoCheckinGoalList(includeArchived)) as unknown as CheckinGoalDetail[]
   }
-  return previewCheckinService.list(includeArchived)
+  return (await loadPreview()).list(includeArchived)
 }
 
 export async function renewCheckinGoal(id: number): Promise<void> {
@@ -59,7 +62,7 @@ export async function renewCheckinGoal(id: number): Promise<void> {
     await GoCheckinGoalRenew(id)
     return
   }
-  previewCheckinService.renew(id)
+  ;(await loadPreview()).renew(id)
   emitLocalIfPreview()
 }
 
@@ -68,7 +71,7 @@ export async function archiveCheckinGoal(id: number): Promise<void> {
     await GoCheckinGoalArchive(id)
     return
   }
-  previewCheckinService.archive(id)
+  ;(await loadPreview()).archive(id)
   emitLocalIfPreview()
 }
 
@@ -77,7 +80,7 @@ export async function unarchiveCheckinGoal(id: number): Promise<void> {
     await GoCheckinGoalUnarchive(id)
     return
   }
-  previewCheckinService.unarchive(id)
+  ;(await loadPreview()).unarchive(id)
   emitLocalIfPreview()
 }
 
@@ -86,7 +89,7 @@ export async function doCheckin(goalId: number, day = ''): Promise<CheckinRecord
   if (isWailsRuntime()) {
     return (await GoCheckinDo(goalId, day)) as unknown as CheckinRecord
   }
-  const record = previewCheckinService.checkin(goalId, day)
+  const record = (await loadPreview()).checkin(goalId, day)
   emitLocalIfPreview()
   return record
 }
@@ -96,7 +99,7 @@ export async function undoCheckinRecord(recordId: number): Promise<void> {
     await GoCheckinUndo(recordId)
     return
   }
-  previewCheckinService.undo(recordId)
+  ;(await loadPreview()).undo(recordId)
   emitLocalIfPreview()
 }
 
@@ -104,5 +107,5 @@ export async function loadCheckinHeatmap(): Promise<CheckinHeatmap> {
   if (isWailsRuntime()) {
     return (await GoCheckinHeatmap()) as unknown as CheckinHeatmap
   }
-  return previewCheckinService.heatmap()
+  return (await loadPreview()).heatmap()
 }

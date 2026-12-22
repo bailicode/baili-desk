@@ -53,12 +53,13 @@ const musicRequestTimeout = 15 * time.Second
 //
 // 二维码过期后前端可在原界面再次调用本方法重新生成，无需重启应用。
 func (a *App) MusicQRStart() (MusicQRSession, error) {
-	if a.musicCatalog == nil {
+	cat := a.ensureMusicCatalog()
+	if cat == nil {
 		return MusicQRSession{}, fmt.Errorf("曲库服务尚未就绪，无法发起扫码登录")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), musicRequestTimeout)
 	defer cancel()
-	qr, err := a.musicCatalog.CreateQRCode(ctx)
+	qr, err := cat.CreateQRCode(ctx)
 	if err != nil {
 		a.log.Warn().Err(err).Msg("获取曲库服务二维码失败")
 		return MusicQRSession{}, fmt.Errorf("获取二维码失败：%w", err)
@@ -78,12 +79,13 @@ func (a *App) MusicQRStart() (MusicQRSession, error) {
 // 803 成功时把音乐凭证加密落入工作台库 secrets，成功后仅回传状态，
 // 凭证原文不参与绑定返回值。800 过期由前端引导重新生成二维码。
 func (a *App) MusicQRCheck(key string) (MusicQRProgress, error) {
-	if a.musicCatalog == nil {
+	cat := a.ensureMusicCatalog()
+	if cat == nil {
 		return MusicQRProgress{}, fmt.Errorf("曲库服务尚未就绪，无法查询扫码状态")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), musicRequestTimeout)
 	defer cancel()
-	p, err := a.musicCatalog.QueryQRCode(ctx, key)
+	p, err := cat.QueryQRCode(ctx, key)
 	if err != nil {
 		a.log.Warn().Err(err).Msg("查询曲库服务扫码状态失败")
 		return MusicQRProgress{}, fmt.Errorf("查询扫码状态失败：%w", err)
@@ -149,10 +151,10 @@ func (a *App) MusicLoginState() MusicCredentialState {
 	}
 	// 凭证存在时向曲库服务校验一次：失效与接口不可用分别给出可理解的恢复提示。
 	// 替身注入使这条分支无需真实网络即可测试。
-	if a.musicCatalog != nil {
+	if cat := a.ensureMusicCatalog(); cat != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), musicRequestTimeout)
 		defer cancel()
-		if err := a.musicCatalog.VerifyCredential(ctx, c); err != nil {
+		if err := cat.VerifyCredential(ctx, c); err != nil {
 			if errors.Is(err, music.ErrCredentialInvalid) {
 				return MusicCredentialState{
 					Reason: "credential_invalid", Message: music.ErrCredentialInvalid.Error(),
@@ -332,7 +334,8 @@ func (a *App) loadMusicCredentialForBinding() (*music.Credential, string) {
 
 // MusicSearch 关键词搜索，返回曲目、歌单与歌手三类可直接渲染的视图。
 func (a *App) MusicSearch(keyword string) MusicSearchResult {
-	if a.musicCatalog == nil {
+	cat := a.ensureMusicCatalog()
+	if cat == nil {
 		return MusicSearchResult{Reason: musicReasonUnavailable, Message: musicMessageFromReason(musicReasonUnavailable)}
 	}
 	credential, reason := a.loadMusicCredentialForBinding()
@@ -341,7 +344,7 @@ func (a *App) MusicSearch(keyword string) MusicSearchResult {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), musicRequestTimeout)
 	defer cancel()
-	result, err := a.musicCatalog.Search(ctx, credential, keyword, musicSearchLimit)
+	result, err := cat.Search(ctx, credential, keyword, musicSearchLimit)
 	if err != nil {
 		r := musicReasonFromErr(err)
 		a.log.Warn().Err(err).Str("keyword", keyword).Msg("搜索失败")
@@ -393,7 +396,8 @@ func (a *App) MusicPlay(trackID string) MusicPlayback {
 	if strings.TrimSpace(trackID) == "" {
 		return MusicPlayback{Reason: musicReasonTrackUnavailable, Message: "未选择曲目，请重试"}
 	}
-	if a.musicCatalog == nil {
+	cat := a.ensureMusicCatalog()
+	if cat == nil {
 		return MusicPlayback{Reason: musicReasonUnavailable, Message: musicMessageFromReason(musicReasonUnavailable)}
 	}
 	credential, reason := a.loadMusicCredentialForBinding()
@@ -402,7 +406,7 @@ func (a *App) MusicPlay(trackID string) MusicPlayback {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), musicRequestTimeout)
 	defer cancel()
-	playURL, err := a.musicCatalog.GetPlayURL(ctx, credential, trackID)
+	playURL, err := cat.GetPlayURL(ctx, credential, trackID)
 	if err != nil {
 		reason := musicReasonFromErr(err)
 		a.log.Warn().Err(err).Str("track_id", trackID).Msg("解析播放地址失败")
@@ -423,10 +427,14 @@ func (a *App) MusicPlay(trackID string) MusicPlayback {
 // MusicAudioProxyBase 返回本地音频转发基址（形如 http://127.0.0.1:PORT）。
 // 未启动时返回空串，前端据此降级提示，不会白屏。
 func (a *App) MusicAudioProxyBase() string {
-	if a == nil || a.musicStreamProxy == nil {
+	if a == nil {
 		return ""
 	}
-	return a.musicStreamProxy.BaseURL()
+	proxy := a.ensureMusicStreamProxy()
+	if proxy == nil {
+		return ""
+	}
+	return proxy.BaseURL()
 }
 
 // ---------------------------------------------------------------------------
@@ -459,7 +467,8 @@ func (a *App) MusicPlaylists(kind string) MusicPlaylistsResult {
 	if kind != music.PlaylistKindCreated && kind != music.PlaylistKindCollected {
 		return MusicPlaylistsResult{Reason: musicReasonUnavailable, Message: "歌单分类无效，请重新选择"}
 	}
-	if a.musicCatalog == nil {
+	cat := a.ensureMusicCatalog()
+	if cat == nil {
 		return MusicPlaylistsResult{Reason: musicReasonUnavailable, Message: musicMessageFromReason(musicReasonUnavailable)}
 	}
 	credential, reason := a.loadMusicCredentialForBinding()
@@ -468,7 +477,7 @@ func (a *App) MusicPlaylists(kind string) MusicPlaylistsResult {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), musicRequestTimeout)
 	defer cancel()
-	list, err := a.musicCatalog.ListPlaylists(ctx, credential, kind)
+	list, err := cat.ListPlaylists(ctx, credential, kind)
 	if err != nil {
 		reason := musicReasonFromErr(err)
 		a.log.Warn().Err(err).Str("kind", kind).Msg("读取歌单列表失败")
@@ -505,7 +514,8 @@ func (a *App) MusicPlaylistDetail(playlistID string) MusicPlaylistDetailResult {
 	if strings.TrimSpace(playlistID) == "" {
 		return MusicPlaylistDetailResult{Reason: musicReasonPlaylistUnavailable, Message: "未选择歌单，请重新选择"}
 	}
-	if a.musicCatalog == nil {
+	cat := a.ensureMusicCatalog()
+	if cat == nil {
 		return MusicPlaylistDetailResult{Reason: musicReasonUnavailable, Message: musicMessageFromReason(musicReasonUnavailable)}
 	}
 	credential, reason := a.loadMusicCredentialForBinding()
@@ -514,7 +524,7 @@ func (a *App) MusicPlaylistDetail(playlistID string) MusicPlaylistDetailResult {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), musicRequestTimeout)
 	defer cancel()
-	detail, err := a.musicCatalog.GetPlaylistDetail(ctx, credential, playlistID)
+	detail, err := cat.GetPlaylistDetail(ctx, credential, playlistID)
 	if err != nil {
 		reason := musicReasonFromErr(err)
 		a.log.Warn().Err(err).Str("playlist_id", playlistID).Msg("读取歌单详情失败")
@@ -571,9 +581,13 @@ func (a *App) MusicPlayAll(playlistID string) MusicPlayAllResult {
 	if reason != "" {
 		return MusicPlayAllResult{PlaylistID: playlistID, Reason: reason, Message: musicMessageFromReason(reason)}
 	}
+	cat := a.ensureMusicCatalog()
+	if cat == nil {
+		return MusicPlayAllResult{PlaylistID: playlistID, Reason: musicReasonUnavailable, Message: musicMessageFromReason(musicReasonUnavailable)}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), musicRequestTimeout)
 	defer cancel()
-	playURL, err := a.musicCatalog.GetPlayURL(ctx, credential, detail.Tracks[0].ID)
+	playURL, err := cat.GetPlayURL(ctx, credential, detail.Tracks[0].ID)
 	if err != nil {
 		playReason := musicReasonFromErr(err)
 		a.log.Warn().Err(err).Str("track_id", detail.Tracks[0].ID).Msg("解析歌单首曲播放地址失败")
@@ -648,7 +662,8 @@ func toMusicDiscoveryPlaylist(p *music.DiscoveryPlaylist) MusicDiscoveryPlaylist
 // MusicDiscover 读取发现音乐数据：热门推荐、个性化推荐、每日推荐与榜单。
 // 失败统一返回 Reason + Message，不把曲库服务的原始错误抛给前端。
 func (a *App) MusicDiscover() MusicDiscoveryResult {
-	if a.musicCatalog == nil {
+	cat := a.ensureMusicCatalog()
+	if cat == nil {
 		return MusicDiscoveryResult{Reason: musicReasonUnavailable, Message: musicMessageFromReason(musicReasonUnavailable)}
 	}
 	credential, reason := a.loadMusicCredentialForBinding()
@@ -657,7 +672,7 @@ func (a *App) MusicDiscover() MusicDiscoveryResult {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), musicRequestTimeout)
 	defer cancel()
-	discovery, err := a.musicCatalog.GetDiscovery(ctx, credential)
+	discovery, err := cat.GetDiscovery(ctx, credential)
 	if err != nil {
 		r := musicReasonFromErr(err)
 		a.log.Warn().Err(err).Msg("读取发现音乐数据失败")
@@ -748,7 +763,8 @@ func (a *App) MusicLyrics(trackID string) MusicLyrics {
 	if strings.TrimSpace(trackID) == "" {
 		return MusicLyrics{Reason: musicReasonTrackUnavailable, Message: "未选择曲目，暂无歌词", Lines: []MusicLyricLine{}}
 	}
-	if a.musicCatalog == nil {
+	cat := a.ensureMusicCatalog()
+	if cat == nil {
 		return MusicLyrics{Reason: musicReasonUnavailable, Message: musicMessageFromReason(musicReasonUnavailable), Lines: []MusicLyricLine{}}
 	}
 	credential, reason := a.loadMusicCredentialForBinding()
@@ -757,7 +773,7 @@ func (a *App) MusicLyrics(trackID string) MusicLyrics {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), musicRequestTimeout)
 	defer cancel()
-	lyrics, err := a.musicCatalog.GetWordLyrics(ctx, credential, trackID)
+	lyrics, err := cat.GetWordLyrics(ctx, credential, trackID)
 	if err != nil {
 		r := musicReasonFromErr(err)
 		a.log.Warn().Err(err).Str("track_id", trackID).Msg("读取逐字歌词失败")

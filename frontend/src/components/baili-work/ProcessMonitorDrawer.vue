@@ -16,7 +16,7 @@
  * 图表交互按参考图实现：鼠标停在折线上显示「数值 + 完整日期时间」，
  * 折线最高点用圆点 + 数值标注；三项指标各一张图，单位不同不混轴。
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 
 import EChart from '@/components/baili-work/EChart.vue'
 import {
@@ -161,8 +161,8 @@ function withAlpha(hex: string, alpha: number): string {
 const intervalMs = ref(1000)
 const windowSec = ref(3600)
 const scope = ref<'app' | 'host'>('app')
-const points = ref<ProcessMonitorPoint[]>([])
-const state = ref<ProcessMonitorState | null>(null)
+const points = shallowRef<ProcessMonitorPoint[]>([])
+const state = shallowRef<ProcessMonitorState | null>(null)
 const error = ref('')
 const pageVisible = ref(true)
 
@@ -558,7 +558,10 @@ async function applySettings(): Promise<void> {
 
 watch(() => props.open, (open) => {
   if (open) void start()
-  else requestStop()
+  else {
+    requestStop()
+    points.value = []
+  }
 })
 watch(() => props.appKey, () => {
   if (props.open) void start()
@@ -593,6 +596,7 @@ onBeforeUnmount(() => {
     size="84%"
     :with-header="false"
     append-to-body
+    destroy-on-close
     class="wb-monitor-drawer"
   >
     <div class="flex h-full min-h-0 flex-col">

@@ -6,5 +6,8 @@
 *.bat text eol=crlf
 *.iss text eol=crlf
 
+# Shell scripts for Linux/macOS require LF
+*.sh text eol=lf
+
 # Wails CLI always writes LF on all platforms; pin to LF to prevent CRLF/LF noise on Windows
 frontend/wailsjs/** text eol=lf

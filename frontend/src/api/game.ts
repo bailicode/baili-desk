@@ -1,9 +1,5 @@
 /**
- * 修行数据层：统一封装「Wails 运行时走后端 / 浏览器预览走本地 mock」两条路径。
- *
- * 写操作完成后由后端广播 game:updated，修行页据此重拉档案、奖励与流水。
- * 任务的完成/专注同样会改变灵石与修为，因此这里同时订阅 todo:updated；
- * 预览模式没有 Wails 事件，用内存监听器模拟同样的行为。
+ * 修行数据层：统一封装「Wails 运行时走后端 / 浏览器预览按需动态加载 preview-game」两条路径。
  */
 import {
   GameBadges,
@@ -21,7 +17,6 @@ import { EventsOn } from '../../wailsjs/runtime/runtime'
 import { isWailsRuntime } from '@/api/backend'
 import { subscribeCheckinEvents } from '@/api/checkin'
 import { subscribeHealthEvents } from '@/api/health'
-import { previewGameService } from '@/api/preview-game'
 import { subscribeTodoEvents } from '@/api/todo'
 import type { BadgeSummary, GameLedgerEntry, GameProfile, GameRedemption, GameReward } from '@/types/game'
 
@@ -32,6 +27,10 @@ export interface GameEventHandlers {
 }
 
 const previewHandlers = new Set<GameEventHandlers>()
+
+async function loadPreview() {
+  return (await import('@/api/preview-game')).previewGameService
+}
 
 /** 预览模式没有 Wails 事件，写操作后手动广播一次 */
 function emitLocalIfPreview(): void {
@@ -44,7 +43,6 @@ function emitLocalIfPreview(): void {
 
 /**
  * 订阅修行相关事件；返回解绑函数（组件卸载时调用）。
- * 同时监听 todo:updated —— 勾选任务会发放灵石与修为，修行页必须跟着刷新。
  */
 export function subscribeGameEvents(handlers: GameEventHandlers): () => void {
   if (isWailsRuntime()) {
@@ -93,7 +91,7 @@ export async function loadGameProfile(): Promise<GameProfile> {
   if (isWailsRuntime()) {
     return (await GoGameProfile()) as unknown as GameProfile
   }
-  return previewGameService.profile()
+  return (await loadPreview()).profile()
 }
 
 /** 读取徽章墙：目录、当前进度、获得状态与获得时刻 */
@@ -101,7 +99,7 @@ export async function loadBadges(): Promise<BadgeSummary> {
   if (isWailsRuntime()) {
     return (await GameBadges()) as unknown as BadgeSummary
   }
-  return previewGameService.badges()
+  return (await loadPreview()).badges()
 }
 
 /** 读取最近流水；limit<=0 时由后端取默认条数 */
@@ -109,7 +107,7 @@ export async function loadGameLedger(limit = 100): Promise<GameLedgerEntry[]> {
   if (isWailsRuntime()) {
     return (await GameLedger(limit)) as unknown as GameLedgerEntry[]
   }
-  return previewGameService.ledgerList(limit)
+  return (await loadPreview()).ledgerList(limit)
 }
 
 /** 读取奖励列表；includeArchived 为 true 时包含已归档项 */
@@ -117,7 +115,7 @@ export async function loadRewards(includeArchived = false): Promise<GameReward[]
   if (isWailsRuntime()) {
     return (await GameRewardList(includeArchived)) as unknown as GameReward[]
   }
-  return previewGameService.rewards(includeArchived)
+  return (await loadPreview()).rewards(includeArchived)
 }
 
 /** 新增自定义奖励 */
@@ -126,7 +124,7 @@ export async function addReward(title: string, cost: number, icon: string): Prom
     await GameRewardAdd(title, cost, icon)
     return
   }
-  previewGameService.addReward(title, cost, icon)
+  ;(await loadPreview()).addReward(title, cost, icon)
   emitLocalIfPreview()
 }
 
@@ -142,7 +140,7 @@ export async function updateReward(
     await GameRewardUpdate(id, title, cost, icon, archived)
     return
   }
-  previewGameService.updateReward(id, title, cost, icon, archived)
+  ;(await loadPreview()).updateReward(id, title, cost, icon, archived)
   emitLocalIfPreview()
 }
 
@@ -151,7 +149,7 @@ export async function redeemReward(rewardId: number): Promise<GameRedemption> {
   if (isWailsRuntime()) {
     return (await GameRedeem(rewardId)) as unknown as GameRedemption
   }
-  const redemption = previewGameService.redeem(rewardId)
+  const redemption = (await loadPreview()).redeem(rewardId)
   emitLocalIfPreview()
   return redemption
 }
@@ -161,7 +159,7 @@ export async function loadRedemptions(): Promise<GameRedemption[]> {
   if (isWailsRuntime()) {
     return (await GameRedemptionList()) as unknown as GameRedemption[]
   }
-  return previewGameService.redemptions()
+  return (await loadPreview()).redemptions()
 }
 
 /** 标记兑换已兑现；重复调用由后端保证幂等 */
@@ -170,7 +168,7 @@ export async function fulfillRedemption(id: number): Promise<void> {
     await GameRedemptionFulfill(id)
     return
   }
-  previewGameService.fulfill(id)
+  ;(await loadPreview()).fulfill(id)
   emitLocalIfPreview()
 }
 
@@ -180,6 +178,6 @@ export async function resetGame(): Promise<void> {
     await GameReset()
     return
   }
-  previewGameService.reset()
+  ;(await loadPreview()).reset()
   emitLocalIfPreview()
 }

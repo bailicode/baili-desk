@@ -242,6 +242,7 @@ const sysRows = computed<Row[]>(() => [
     size="540px"
     :with-header="false"
     append-to-body
+    destroy-on-close
     class="wb-hardware-drawer"
   >
     <div class="flex h-full min-h-0 flex-col">

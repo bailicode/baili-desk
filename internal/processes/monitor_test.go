@@ -288,3 +288,26 @@ func TestMonitorAppExitedMarksGap(t *testing.T) {
 	}
 	s.StopMonitor()
 }
+
+func TestMonitorArchiveCapAndClear(t *testing.T) {
+	s := testService()
+	for i := 0; i < 5; i++ {
+		key := "app" + string(rune('a'+i)) + ".exe"
+		s.StartMonitor(key, 1000, 60, testGPU)
+		s.StopMonitor()
+	}
+	s.monMu.Lock()
+	n := len(s.history)
+	s.monMu.Unlock()
+	if n > procArchiveMaxEntries {
+		t.Fatalf("进程监听归档数量超过上限 %d，实际 %d", procArchiveMaxEntries, n)
+	}
+	s.ClearMonitorHistory()
+	s.monMu.Lock()
+	remaining := len(s.history)
+	active := s.mon
+	s.monMu.Unlock()
+	if remaining != 0 || active != nil {
+		t.Fatalf("ClearMonitorHistory 应清空会话与全部归档，实际 active=%v remaining=%d", active != nil, remaining)
+	}
+}

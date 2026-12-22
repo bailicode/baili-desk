@@ -111,3 +111,35 @@ func TestSecretMissingReturnsNotOK(t *testing.T) {
 		t.Fatal("不存在的密钥应返回 ok=false")
 	}
 }
+
+func TestPoolPragmaAndShrinkMemory(t *testing.T) {
+	st := openTestStore(t)
+	if got := st.DB().Stats().MaxOpenConnections; got != 4 {
+		t.Fatalf("expected MaxOpenConns=4 (never 1 to avoid nested-rows deadlock), got %d", got)
+	}
+	var cacheSize int
+	if err := st.DB().QueryRow("PRAGMA cache_size").Scan(&cacheSize); err != nil {
+		t.Fatalf("failed to read PRAGMA cache_size: %v", err)
+	}
+	if cacheSize != -1000 {
+		t.Fatalf("expected PRAGMA cache_size=-1000, got %d", cacheSize)
+	}
+	// Verify nested query while iterating rows does not deadlock.
+	_ = st.PutSetting("k1", "v1")
+	_ = st.PutSetting("k2", "v2")
+	rows, err := st.DB().Query("SELECT k FROM settings")
+	if err != nil {
+		t.Fatalf("query settings failed: %v", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var k string
+		if err := rows.Scan(&k); err != nil {
+			t.Fatalf("scan failed: %v", err)
+		}
+		if _, _, err := st.GetSetting(k); err != nil {
+			t.Fatalf("nested GetSetting failed: %v", err)
+		}
+	}
+	st.ShrinkMemory()
+}

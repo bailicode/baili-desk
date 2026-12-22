@@ -1,6 +1,6 @@
 name: Deploy User Manual (GitHub Pages)
 
-# 使用 VitePress 构建百里觅码工作台在线使用手册并发布至 GitHub Pages：
+# 使用 VitePress 构建百里工作台在线使用手册并发布至 GitHub Pages：
 #   - 推送 main 分支且 manual/ 或本工作流变动时自动部署
 #   - 支持在 GitHub Actions 页面手动 workflow_dispatch 触发部署
 #   - 首次启用请在仓库 Settings -> Pages -> Source 选择 "GitHub Actions"

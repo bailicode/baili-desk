@@ -4,8 +4,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"sync"
 	"time"
+
+	"github.com/bailicode/baili-desk/internal/memcache"
 )
 
 const cacheSchemaSQL = `
@@ -19,7 +20,11 @@ CREATE TABLE IF NOT EXISTS ainews_cache (
 CREATE INDEX IF NOT EXISTS idx_ainews_cache_fetched ON ainews_cache(fetched_at DESC);
 `
 
-const maxCacheEntries = 240
+const (
+	maxCacheEntries    = 240
+	maxMemCacheEntries = 48
+	maxMemCacheBytes   = 1 << 20 // 1 MiB L1 budget; SQLite L2 retains up to maxCacheEntries.
+)
 
 type cacheEntry struct {
 	Body      []byte
@@ -28,12 +33,11 @@ type cacheEntry struct {
 	ExpiresAt time.Time
 }
 
-// responseCache 提供内存 L1 + 工作台库 SQLite L2 两级缓存。
+// responseCache 提供字节受限的内存 LRU L1 + 工作台库 SQLite L2 两级缓存。
 // db 为 nil 时自动降级为纯内存缓存，不影响模块可用性。
 type responseCache struct {
 	db  *sql.DB
-	mu  sync.RWMutex
-	mem map[string]cacheEntry
+	mem *memcache.Cache[string, cacheEntry]
 }
 
 func newResponseCache(db *sql.DB) (*responseCache, error) {
@@ -43,18 +47,22 @@ func newResponseCache(db *sql.DB) (*responseCache, error) {
 		}
 	}
 	return &responseCache{
-		db:  db,
-		mem: make(map[string]cacheEntry),
+		db: db,
+		mem: memcache.New[string, cacheEntry](memcache.Options{
+			MaxBytes:   maxMemCacheBytes,
+			MaxEntries: maxMemCacheEntries,
+		}),
 	}, nil
 }
 
+func entrySize(key string, e cacheEntry) int64 {
+	return int64(len(key) + len(e.Body) + len(e.ETag) + 64)
+}
+
 func (c *responseCache) get(key string) (cacheEntry, bool) {
-	c.mu.RLock()
-	if e, ok := c.mem[key]; ok {
-		c.mu.RUnlock()
-		return cloneEntry(e), true
+	if e, _, ok := c.mem.GetStale(key); ok {
+		return e, true
 	}
-	c.mu.RUnlock()
 
 	if c.db == nil {
 		return cacheEntry{}, false
@@ -81,19 +89,13 @@ func (c *responseCache) get(key string) (cacheEntry, bool) {
 		ExpiresAt: time.Unix(expiresAt, 0).UTC(),
 	}
 
-	c.mu.Lock()
-	c.mem[key] = cloneEntry(e)
-	c.mu.Unlock()
+	c.mem.Put(key, e, entrySize(key, e), 0)
 	return e, true
 }
 
 func (c *responseCache) put(key string, e cacheEntry) {
-	c.mu.Lock()
-	c.mem[key] = cloneEntry(e)
-	if len(c.mem) > maxCacheEntries {
-		c.pruneMemLocked()
-	}
-	c.mu.Unlock()
+	cp := cloneEntry(e)
+	c.mem.Put(key, cp, entrySize(key, cp), 0)
 
 	if c.db == nil {
 		return
@@ -106,7 +108,7 @@ func (c *responseCache) put(key string, e cacheEntry) {
 		     etag = excluded.etag,
 		     fetched_at = excluded.fetched_at,
 		     expires_at = excluded.expires_at`,
-		key, e.Body, e.ETag, e.FetchedAt.UTC().Unix(), e.ExpiresAt.UTC().Unix(),
+		key, cp.Body, cp.ETag, cp.FetchedAt.UTC().Unix(), cp.ExpiresAt.UTC().Unix(),
 	)
 	c.pruneDB()
 }
@@ -125,24 +127,9 @@ func (c *responseCache) touch(key string, fetchedAt, expiresAt time.Time, etag s
 	return existing, true
 }
 
-func (c *responseCache) pruneMemLocked() {
-	// 简单驱逐最旧的一批条目，避免内存无限增长。
-	for len(c.mem) > maxCacheEntries {
-		var oldestKey string
-		var oldestAt time.Time
-		first := true
-		for k, v := range c.mem {
-			if first || v.FetchedAt.Before(oldestAt) {
-				oldestKey = k
-				oldestAt = v.FetchedAt
-				first = false
-			}
-		}
-		if oldestKey == "" {
-			break
-		}
-		delete(c.mem, oldestKey)
-	}
+// ClearMemCache releases L1 in-memory entries while keeping SQLite L2 intact.
+func (c *responseCache) ClearMemCache() {
+	c.mem.Clear()
 }
 
 func (c *responseCache) pruneDB() {

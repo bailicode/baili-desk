@@ -38,6 +38,11 @@ func (a *App) startHealthService() {
 				wailsruntime.EventsEmit(a.ctx, "health:state", snap)
 			}
 		},
+		OnTick: func(delta health.TickDelta) {
+			if a.ctx != nil {
+				wailsruntime.EventsEmit(a.ctx, "health:tick", delta)
+			}
+		},
 		OnPreNotify: func(ev health.PreNotifyEvent) {
 			if a.ctx == nil {
 				return

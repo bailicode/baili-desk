@@ -1,5 +1,5 @@
 /**
- * 独立倒计时数据层：Wails 运行时走后端 Go 绑定，浏览器预览走 preview-countdown。
+ * 独立倒计时数据层：Wails 运行时走后端 Go 绑定，浏览器预览按需动态加载 preview-countdown。
  * 写操作统一由后端广播 countdown:updated 后按需刷新。
  */
 import {
@@ -17,7 +17,6 @@ import {
 import { countdown as GoModels } from '../../wailsjs/go/models'
 import { EventsOn } from '../../wailsjs/runtime/runtime'
 import { isWailsRuntime } from '@/api/backend'
-import { previewCountdownService } from '@/api/preview-countdown'
 import type {
   CountdownCalendarOccurrence,
   CountdownDetail,
@@ -32,6 +31,10 @@ export interface CountdownEventHandlers {
 }
 
 const previewUpdatedHandlers = new Set<() => void>()
+
+async function loadPreview() {
+  return (await import('@/api/preview-countdown')).previewCountdownService
+}
 
 function emitPreviewUpdated(): void {
   if (isWailsRuntime()) return
@@ -70,14 +73,14 @@ export async function loadCountdowns(includeArchived = false): Promise<Countdown
   if (isWailsRuntime()) {
     return (await GoCountdownList(includeArchived)) as unknown as CountdownDetail[]
   }
-  return previewCountdownService.list(includeArchived)
+  return (await loadPreview()).list(includeArchived)
 }
 
 export async function loadDashboardCountdowns(): Promise<CountdownDetail[]> {
   if (isWailsRuntime()) {
     return (await GoCountdownDashboard()) as unknown as CountdownDetail[]
   }
-  return previewCountdownService.dashboard()
+  return (await loadPreview()).dashboard()
 }
 
 export async function loadCountdownOccurrences(
@@ -87,7 +90,7 @@ export async function loadCountdownOccurrences(
   if (isWailsRuntime()) {
     return (await GoCountdownOccurrences(startDate, endDate)) as unknown as CountdownCalendarOccurrence[]
   }
-  return previewCountdownService.occurrences(startDate, endDate)
+  return (await loadPreview()).occurrences(startDate, endDate)
 }
 
 export async function previewCountdownInput(
@@ -96,14 +99,14 @@ export async function previewCountdownInput(
   if (isWailsRuntime()) {
     return (await GoCountdownPreview(toGoInput(input))) as unknown as CountdownPreviewOccurrence[]
   }
-  return previewCountdownService.preview(input)
+  return (await loadPreview()).preview(input)
 }
 
 export async function addCountdown(input: CountdownInput): Promise<CountdownDetail> {
   if (isWailsRuntime()) {
     return (await GoCountdownAdd(toGoInput(input))) as unknown as CountdownDetail
   }
-  const res = previewCountdownService.add(input)
+  const res = (await loadPreview()).add(input)
   emitPreviewUpdated()
   return res
 }
@@ -112,7 +115,7 @@ export async function updateCountdown(id: number, input: CountdownInput): Promis
   if (isWailsRuntime()) {
     return (await GoCountdownUpdate(id, toGoInput(input))) as unknown as CountdownDetail
   }
-  const res = previewCountdownService.update(id, input)
+  const res = (await loadPreview()).update(id, input)
   emitPreviewUpdated()
   return res
 }
@@ -122,7 +125,7 @@ export async function deleteCountdown(id: number): Promise<void> {
     await GoCountdownDelete(id)
     return
   }
-  previewCountdownService.remove(id)
+  ;(await loadPreview()).remove(id)
   emitPreviewUpdated()
 }
 
@@ -131,7 +134,7 @@ export async function setCountdownPinned(id: number, pinned: boolean): Promise<v
     await GoCountdownSetPinned(id, pinned)
     return
   }
-  previewCountdownService.setPinned(id, pinned)
+  ;(await loadPreview()).setPinned(id, pinned)
   emitPreviewUpdated()
 }
 
@@ -140,7 +143,7 @@ export async function archiveCountdown(id: number): Promise<void> {
     await GoCountdownArchive(id)
     return
   }
-  previewCountdownService.archive(id)
+  ;(await loadPreview()).archive(id)
   emitPreviewUpdated()
 }
 
@@ -149,6 +152,6 @@ export async function unarchiveCountdown(id: number): Promise<void> {
     await GoCountdownUnarchive(id)
     return
   }
-  previewCountdownService.unarchive(id)
+  ;(await loadPreview()).unarchive(id)
   emitPreviewUpdated()
 }

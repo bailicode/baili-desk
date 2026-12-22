@@ -6,7 +6,7 @@
  * - 消费 investHandoff（来自仪表盘或持仓管理页的直达研究台 / 子视图请求）
  * - 点击任意个股平滑切入全宽 StockDetailDesk；5 子视图通过 v-show 保留筛选、分页与滚动位置
  */
-import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Close, Loading, Refresh, RefreshRight } from '@element-plus/icons-vue'
 
@@ -88,24 +88,24 @@ const sectorFocusSeq = ref(0)
 // ---------------------------------------------------------------------------
 // 分层数据状态（晴雨表 / 板块 / 快讯与解读 / 全量底表）
 // ---------------------------------------------------------------------------
-const overview = ref<StockMarketOverview | null>(null)
-const watchedCodes = ref<Set<string>>(new Set())
+const overview = shallowRef<StockMarketOverview | null>(null)
+const watchedCodes = shallowRef<Set<string>>(new Set())
 
-const barometer = ref<MarketBarometer | null>(null)
+const barometer = shallowRef<MarketBarometer | null>(null)
 const barometerLoading = ref(false)
 const barometerError = ref('')
 
-const sectors = ref<SectorOverview | null>(null)
+const sectors = shallowRef<SectorOverview | null>(null)
 const sectorsLoading = ref(false)
 const sectorsError = ref('')
 
-const newsResult = ref<NewsFeedResult | null>(null)
+const newsResult = shallowRef<NewsFeedResult | null>(null)
 const newsLoading = ref(false)
 const newsError = ref('')
 const lastNewsCategory = ref<NewsCategory>('all')
 const lastNewsHighlight = ref(false)
 
-const digests = ref<PolicyDigest[]>([])
+const digests = shallowRef<PolicyDigest[]>([])
 const digestsLoading = ref(false)
 
 const refreshingDynamic = ref(false)
@@ -503,6 +503,12 @@ onBeforeUnmount(() => {
     window.clearInterval(pollTimer)
     pollTimer = null
   }
+  overview.value = null
+  barometer.value = null
+  sectors.value = null
+  newsResult.value = null
+  digests.value = []
+  watchedCodes.value = new Set()
 })
 </script>
 
@@ -589,71 +595,73 @@ onBeforeUnmount(() => {
         </button>
       </div>
 
-      <!-- 5 子视图内容区（首次访问后保持挂载，切回不丢状态） -->
+      <!-- 5 子视图内容区：使用 <KeepAlive :max="2"> 避免同时挂载 5 个重型子页与 8+ 图表 -->
       <div class="tab-stage">
-        <StockBarometerTab
-          v-if="visitedTabs.barometer"
-          v-show="activeTab === 'barometer'"
-          :barometer="barometer"
-          :loading="barometerLoading"
-          :error="barometerError"
-          @open-stock="(code) => openDetailDesk(code)"
-          @jump-screener="handleJumpScreener"
-          @jump-sector="handleJumpSector"
-          @jump-sectors-tab="handleJumpSectorsTab"
-          @refresh="fetchBarometer(true)"
-        />
+        <KeepAlive :max="2">
+          <StockBarometerTab
+            v-if="activeTab === 'barometer'"
+            key="barometer"
+            :barometer="barometer"
+            :loading="barometerLoading"
+            :error="barometerError"
+            @open-stock="(code) => openDetailDesk(code)"
+            @jump-screener="handleJumpScreener"
+            @jump-sector="handleJumpSector"
+            @jump-sectors-tab="handleJumpSectorsTab"
+            @refresh="fetchBarometer(true)"
+          />
 
-        <StockSectorsTab
-          v-if="visitedTabs.sectors"
-          v-show="activeTab === 'sectors'"
-          :overview="sectors"
-          :loading="sectorsLoading"
-          :error="sectorsError"
-          :focus-type="sectorFocusType"
-          :focus-key="sectorFocusKey"
-          :focus-name="sectorFocusName"
-          :focus-seq="sectorFocusSeq"
-          @open-stock="(code, rightTab) => openDetailDesk(code, { rightTab })"
-          @refresh="fetchSectors(true)"
-        />
+          <StockSectorsTab
+            v-else-if="activeTab === 'sectors'"
+            key="sectors"
+            :overview="sectors"
+            :loading="sectorsLoading"
+            :error="sectorsError"
+            :focus-type="sectorFocusType"
+            :focus-key="sectorFocusKey"
+            :focus-name="sectorFocusName"
+            :focus-seq="sectorFocusSeq"
+            @open-stock="(code, rightTab) => openDetailDesk(code, { rightTab })"
+            @refresh="fetchSectors(true)"
+          />
 
-        <StockNewsTab
-          v-if="visitedTabs.news"
-          v-show="activeTab === 'news'"
-          :news-result="newsResult"
-          :news-loading="newsLoading"
-          :news-error="newsError"
-          :digests="digests"
-          :digests-loading="digestsLoading"
-          @open-stock="(code) => openDetailDesk(code)"
-          @jump-sector-name="handleJumpSectorByName"
-          @refresh-news="(cat, hl, force) => fetchNews(cat, hl, force)"
-          @digests-changed="(next) => (digests = next)"
-        />
+          <StockNewsTab
+            v-else-if="activeTab === 'news'"
+            key="news"
+            :news-result="newsResult"
+            :news-loading="newsLoading"
+            :news-error="newsError"
+            :digests="digests"
+            :digests-loading="digestsLoading"
+            @open-stock="(code) => openDetailDesk(code)"
+            @jump-sector-name="handleJumpSectorByName"
+            @refresh-news="(cat, hl, force) => fetchNews(cat, hl, force)"
+            @digests-changed="(next) => (digests = next)"
+          />
 
-        <StockScreenerTab
-          v-if="visitedTabs.screener"
-          v-show="activeTab === 'screener'"
-          :overview="overview"
-          :refreshing-full="refreshingFull"
-          :external-move-tier="screenerMoveTier"
-          :external-move-seq="screenerMoveSeq"
-          :refresh-seq="screenerRefreshSeq"
-          :watch-sync="watchSync"
-          @open-stock="(code, rightTab) => openDetailDesk(code, { rightTab })"
-          @add-to-holding="handleAddToHolding"
-          @watch-changed="handleWatchChanged"
-          @request-full-refresh="runFullRefresh(false)"
-        />
+          <StockScreenerTab
+            v-else-if="activeTab === 'screener'"
+            key="screener"
+            :overview="overview"
+            :refreshing-full="refreshingFull"
+            :external-move-tier="screenerMoveTier"
+            :external-move-seq="screenerMoveSeq"
+            :refresh-seq="screenerRefreshSeq"
+            :watch-sync="watchSync"
+            @open-stock="(code, rightTab) => openDetailDesk(code, { rightTab })"
+            @add-to-holding="handleAddToHolding"
+            @watch-changed="handleWatchChanged"
+            @request-full-refresh="runFullRefresh(false)"
+          />
 
-        <StockAIHistoryTab
-          v-if="visitedTabs['ai-history']"
-          v-show="activeTab === 'ai-history'"
-          :refresh-seq="historyRefreshSeq"
-          @open-analysis="(code, analysisId) => openDetailDesk(code, { analysisId, rightTab: 'ai' })"
-          @jump-screener="activeTab = 'screener'"
-        />
+          <StockAIHistoryTab
+            v-else-if="activeTab === 'ai-history'"
+            key="ai-history"
+            :refresh-seq="historyRefreshSeq"
+            @open-analysis="(code, analysisId) => openDetailDesk(code, { analysisId, rightTab: 'ai' })"
+            @jump-screener="activeTab = 'screener'"
+          />
+        </KeepAlive>
       </div>
     </div>
 

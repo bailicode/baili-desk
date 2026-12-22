@@ -6,7 +6,10 @@
  * （支持间隔与每日定点排程、单任务暂停/重置/立即休息/自定义编辑）→ 近 7 日趋势与最近记录。
  */
 import { computed, h, onMounted, reactive, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElForm, ElFormItem, ElInputNumber, ElMessage, ElMessageBox } from 'element-plus'
+import 'element-plus/es/components/form/style/css'
+import 'element-plus/es/components/form-item/style/css'
+import 'element-plus/es/components/input-number/style/css'
 import {
   AlarmClock,
   Delete,

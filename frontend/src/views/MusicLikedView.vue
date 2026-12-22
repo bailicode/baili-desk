@@ -8,13 +8,14 @@
  *
  * 云端同步是尽力而为：红心时若未登录或接口失效，本地仍保留，播放器条会给出提示。
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, shallowRef } from 'vue'
 import { Box, Headset, Refresh, StarFilled, VideoPlay } from '@element-plus/icons-vue'
 
 import { musicLikedList } from '@/api/backend'
 import { useI18n } from '@/i18n'
 import { useMusicPlayerStore } from '@/stores/musicPlayer'
 import { MUSIC_REASON, type MusicLikedTrack, type MusicTrack } from '@/types/music'
+import { musicCoverThumb } from '@/utils/music-cover'
 import { formatDuration } from '@/utils/musicFormat'
 import MusicLikeButton from '@/components/MusicLikeButton.vue'
 
@@ -23,7 +24,7 @@ const player = useMusicPlayerStore()
 
 const loading = ref(false)
 const errorText = ref('')
-const allTracks = ref<MusicLikedTrack[]>([])
+const allTracks = shallowRef<MusicLikedTrack[]>([])
 
 /** 只展示仍被红心的曲目：取消红心后即时从列表移除，失败回滚后自动恢复。 */
 const tracks = computed(() => allTracks.value.filter((t) => player.likedIDs.has(t.track_id)))
@@ -126,7 +127,7 @@ onMounted(loadLiked)
       >
         <span class="music-track-index">{{ String(index + 1).padStart(2, '0') }}</span>
         <div class="track-cover music-cover">
-          <img v-if="item.cover_url" :src="item.cover_url" :alt="t('music.common.albumCoverAlt', { title: item.title })" loading="lazy" />
+          <img v-if="item.cover_url" :src="musicCoverThumb(item.cover_url, 80)" decoding="async" :alt="t('music.common.albumCoverAlt', { title: item.title })" loading="lazy" />
           <el-icon v-else :size="18" class="text-c-muted"><Headset /></el-icon>
         </div>
         <div class="min-w-0 flex-1">

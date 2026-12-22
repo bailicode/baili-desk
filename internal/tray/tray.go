@@ -12,7 +12,7 @@ import (
 // Options 定义系统托盘菜单的初始展示信息与交互回调。
 // 所有回调均允许为 nil（未绑定时安全跳过），会在独立 goroutine 中被触发。
 type Options struct {
-	// AppTitle 应用标题，留空时默认「百里觅码工作台」。
+	// AppTitle 应用标题，留空时默认「百里工作台」。
 	AppTitle string
 	// Version 应用版本号（如 "v1.0.0" 或 "dev"），展示在菜单顶部信息行。
 	Version string
@@ -80,7 +80,7 @@ func IsForceQuit() bool {
 func FormatHeader(appTitle, version string) string {
 	title := strings.TrimSpace(appTitle)
 	if title == "" {
-		title = "百里觅码工作台"
+		title = "百里工作台"
 	}
 	ver := strings.TrimSpace(version)
 	if ver == "" {
