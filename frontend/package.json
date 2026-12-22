@@ -16,7 +16,7 @@
     "element-plus": "^2.14.10",
     "lunar-javascript": "^1.7.9",
     "markdown-it": "^15.1.1",
-    "pinia": "^4.1.0",
+    "pinia": "^4.1.1",
     "vue": "^3.5.48"
   },
   "devDependencies": {
