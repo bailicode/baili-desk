@@ -218,6 +218,8 @@ export interface UpdateResult {
   output: string
   /** 失败信息 */
   error: string
+  /** 失败分类（network / timeout / http / parse / db / canceled） */
+  error_kind?: string
   /** 更新后元信息 */
   meta: import('./trendshift').TrendMeta
 }

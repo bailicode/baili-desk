@@ -1,6 +1,6 @@
 # Installation and Quick Start
 
-**Baili Workbench (Bailiwork)** is a cross-platform, local-first desktop workbench built with Go + Wails v2 + Vue 3. All your personal data is stored in your local user directory `~/.bailiwork/`, with no account registration and no reliance on cloud storage.
+**Baili Workbench (BailiDesk)** is a cross-platform, local-first desktop workbench built with Go + Wails v2 + Vue 3. All your personal data is stored in your local user directory `~/.bailidesk/`, with no account registration and no reliance on cloud storage.
 
 ## 1. Download and Install
 
@@ -8,19 +8,19 @@ Go to [GitHub Releases](https://github.com/bailicode/baili-desk/releases) and do
 
 | Platform | Architecture | Recommended Installer | Portable / Archive |
 | --- | --- | --- | --- |
-| **Windows** | x64 (`amd64`) | `bailiwork-windows-amd64-Setup.exe` | `bailiwork-windows-amd64.zip` |
-| **Windows** | ARM64 (`arm64`) | `bailiwork-windows-arm64-Setup.exe` | `bailiwork-windows-arm64.zip` |
-| **macOS** | Apple Silicon M1–M4 (`arm64`) | `bailiwork-macos-arm64.dmg` | `bailiwork-macos-arm64.zip` |
-| **macOS** | Intel (`amd64`) | `bailiwork-macos-amd64.dmg` | `bailiwork-macos-amd64.zip` |
-| **Linux** | x86_64 (`amd64`) | — | `bailiwork-linux-amd64.tar.gz` |
-| **Linux** | ARM64 / aarch64 (`arm64`) | — | `bailiwork-linux-arm64.tar.gz` |
+| **Windows** | x64 (`amd64`) | `BailiDesk-windows-amd64-Setup.exe` | `BailiDesk-windows-amd64.zip` |
+| **Windows** | ARM64 (`arm64`) | `BailiDesk-windows-arm64-Setup.exe` | `BailiDesk-windows-arm64.zip` |
+| **macOS** | Apple Silicon M1–M4 (`arm64`) | `BailiDesk-macos-arm64.dmg` | `BailiDesk-macos-arm64.zip` |
+| **macOS** | Intel (`amd64`) | `BailiDesk-macos-amd64.dmg` | `BailiDesk-macos-amd64.zip` |
+| **Linux** | x86_64 (`amd64`) | — | `BailiDesk-linux-amd64.tar.gz` |
+| **Linux** | ARM64 / aarch64 (`arm64`) | — | `BailiDesk-linux-arm64.tar.gz` |
 
 ### First-Launch Notes by Platform
 
-- **Windows**: Requires the WebView2 Runtime to be installed (included by default on Windows 11). The installer and portable version share `%USERPROFILE%\.bailiwork\`, and personal data is preserved on uninstall.
-- **macOS**: Open the `.dmg` and drag `bailiwork.app` into the `Applications` folder. Because the app is not notarized and signed by Apple, the first launch may trigger a Gatekeeper prompt saying the app "cannot be verified" or "is damaged". Run the following command once in Terminal, or right-click and choose "Open":
+- **Windows**: Requires the WebView2 Runtime to be installed (included by default on Windows 11). The installer and portable version share `%USERPROFILE%\.bailidesk\`, and personal data is preserved on uninstall.
+- **macOS**: Open the `.dmg` and drag `BailiDesk.app` into the `Applications` folder. Because the app is not notarized and signed by Apple, the first launch may trigger a Gatekeeper prompt saying the app "cannot be verified" or "is damaged". Run the following command once in Terminal, or right-click and choose "Open":
   ```bash
-  xattr -cr /Applications/bailiwork.app
+  xattr -cr /Applications/BailiDesk.app
   ```
 - **Linux**: Before running, make sure the GTK3 and WebKit2GTK 4.1 runtime libraries are installed:
   ```bash
@@ -34,7 +34,7 @@ Go to [GitHub Releases](https://github.com/bailicode/baili-desk/releases) and do
 
 ## 2. Getting to Know the Workbench Interface
 
-On first launch, the app automatically initializes `~/.bailiwork/config.yaml` and the local **Workbench DB** (`baili-work.db`), then opens the home Dashboard.
+On first launch, the app automatically initializes `~/.bailidesk/config.yaml` and the local **Workbench DB** (`baili-desk.db`), then opens the home Dashboard.
 
 ![Baili Workbench dark theme full view](/images/en/home-dashboard.webp)
 *Baili Workbench dark theme overview: left Sidebar, top multi-tab bar, main content area, bottom Player Bar and global Status Bar*

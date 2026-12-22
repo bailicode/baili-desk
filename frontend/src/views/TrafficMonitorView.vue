@@ -16,7 +16,7 @@ import 'element-plus/es/components/table-column/style/css'
 
 import { getDateLocale, useI18n } from '@/i18n'
 import { useTabActive } from '@/composables/useTabActive'
-import TrafficChart from '@/components/baili-work/TrafficChart.vue'
+import TrafficChart from '@/components/baili-desk/TrafficChart.vue'
 import {
   fetchTrafficSnapshot,
   isWailsRuntime,

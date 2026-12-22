@@ -1,10 +1,10 @@
 @echo off
-REM baili-work one-click build entry (double-click).
+REM BailiDesk one-click build entry (double-click).
 REM Delegates to dev.cmd / dev.ps1 (pure-Go build, no CGO dependency).
 REM
 REM Usage:
 REM   scripts\build.cmd             build only
-REM   scripts\build.cmd run         build, then run bailiwork.exe
+REM   scripts\build.cmd run         build, then run BailiDesk.exe
 REM   scripts\build.cmd installer   build and produce Inno Setup installer (needs iscc)
 
 setlocal
@@ -13,7 +13,7 @@ set "EXTRA_ARG=%~1"
 
 echo.
 echo ========================================
-echo   baili-work build
+echo   BailiDesk build
 echo ========================================
 echo.
 

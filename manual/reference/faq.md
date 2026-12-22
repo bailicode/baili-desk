@@ -3,9 +3,9 @@
 ## 1. 安装与启动相关
 
 ### macOS 双击提示「无法验证开发者」或「已损坏」？
-由于开源发行版未经过 Apple Developer 公证签名，macOS Gatekeeper 会默认拦截首次打开。将 `bailiwork.app` 拖入「应用程序」后，在终端执行一次以下命令即可正常启动：
+由于开源发行版未经过 Apple Developer 公证签名，macOS Gatekeeper 会默认拦截首次打开。将 `BailiDesk.app` 拖入「应用程序」后，在终端执行一次以下命令即可正常启动：
 ```bash
-xattr -cr /Applications/bailiwork.app
+xattr -cr /Applications/BailiDesk.app
 ```
 或者在 Finder 中按住 `Control` 键右键点击应用，选择「打开」。
 
@@ -16,7 +16,7 @@ xattr -cr /Applications/bailiwork.app
 - **Arch Linux**：`sudo pacman -S gtk3 webkit2gtk-4.1`
 
 ### Windows 便携版和安装版的数据会冲突吗？
-不会。两种分发形态统一读写 `%USERPROFILE%\.bailiwork\`，并且程序内置单实例锁，避免同时启动两个进程争抢**工作台库**。
+不会。两种分发形态统一读写 `%USERPROFILE%\.bailidesk\`，并且程序内置单实例锁，避免同时启动两个进程争抢**工作台库**。
 
 ---
 
@@ -42,7 +42,7 @@ xattr -cr /Applications/bailiwork.app
 请依次排查：
 1. 电脑与音箱是否连在同一路由器/子网下（跨网段或访客 Wi-Fi 会拦截 SSDP 组播发现包）；
 2. 在米家 App 或音箱设置中是否已开启 **DLNA 投屏 / 本地局域网发现** 开关；
-3. Windows 防火墙是否放行了 `bailiwork.exe` 的局域网通信（UDP 1900 发现与本机随机音频转发端口）。
+3. Windows 防火墙是否放行了 `BailiDesk.exe` 的局域网通信（UDP 1900 发现与本机随机音频转发端口）。
 
 ---
 
@@ -74,9 +74,9 @@ xattr -cr /Applications/bailiwork.app
 ## 6. 备份恢复与问题反馈
 
 ### 恢复备份后数据异常如何回退？
-工作台在启动期执行暂存恢复之前，都会自动把替换前的现役数据完整备份到 `~/.bailiwork/backups/` 下。你随时可以在「系统管理 → 基础设置 → 备份与音乐」中重新导入该回滚 ZIP 恢复至操作前状态。
+工作台在启动期执行暂存恢复之前，都会自动把替换前的现役数据完整备份到 `~/.bailidesk/backups/` 下。你随时可以在「系统管理 → 基础设置 → 备份与音乐」中重新导入该回滚 ZIP 恢复至操作前状态。
 
 ### 遇到 Bug 如何高效提交反馈？
 1. 打开 **系统管理 → 关于**，点击 **「复制诊断信息」** 获取版本号、构建提交与运行环境摘要；
-2. 点击 **「运行日志」** 旁的文件夹图标，在资源管理器中定位 `baili-work.log`（若涉及启动崩溃请一并查看同目录 `crash.log`）；
+2. 点击 **「运行日志」** 旁的文件夹图标，在资源管理器中定位 `baili-desk.log`（若涉及启动崩溃请一并查看同目录 `crash.log`）；
 3. 前往 [GitHub Issues](https://github.com/bailicode/baili-desk/issues) 粘贴诊断信息与复现步骤。

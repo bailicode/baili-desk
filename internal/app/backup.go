@@ -17,7 +17,7 @@ import (
 	"github.com/bailicode/baili-desk/internal/version"
 )
 
-// BackupLocalRecord 描述本地 ~/.bailiwork/backups 中保留的自动安全快照。
+// BackupLocalRecord 描述本地 ~/.bailidesk/backups 中保留的自动安全快照。
 type BackupLocalRecord struct {
 	Name       string `json:"name"`
 	Path       string `json:"path"`
@@ -90,7 +90,7 @@ func (a *App) BackupExport(includeSecrets bool) (*backup.ExportResult, error) {
 	if a.ctx == nil {
 		return nil, fmt.Errorf("应用上下文尚未就绪")
 	}
-	defaultName := fmt.Sprintf("bailiwork-backup-%s.zip", time.Now().Format("20060102-1504"))
+	defaultName := fmt.Sprintf("BailiDesk-backup-%s.zip", time.Now().Format("20060102-1504"))
 	dest, err := wailsruntime.SaveFileDialog(a.ctx, wailsruntime.SaveDialogOptions{
 		Title:           "导出工作台数据备份",
 		DefaultFilename: defaultName,

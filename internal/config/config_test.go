@@ -21,7 +21,7 @@ func TestSavePreservesDBSection(t *testing.T) {
 	p := filepath.Join(dir, "config.yaml")
 	// 用当前平台的绝对路径：Windows 盘符路径在 Linux 上会被 filepath.IsAbs
 	// 判为相对路径，导致期望值与 ResolveSQLitePath 的跨平台契约相冲突。
-	dbPath := filepath.Join(dir, "baili-work.db")
+	dbPath := filepath.Join(dir, "baili-desk.db")
 
 	c := &Config{
 		ConfigFilePath: p,
@@ -98,12 +98,12 @@ func TestDefaultDBPathUnderUserDir(t *testing.T) {
 
 // TestRelativeDBPathIsIgnored 锁定「相对路径一律忽略」的约定。
 //
-// 回归背景：迁移逻辑把旧 config.yaml 里的 `./data/baili-work.db` 原样搬到用户
+// 回归背景：迁移逻辑把旧 config.yaml 里的 `./data/baili-desk.db` 原样搬到用户
 // 目录，若照单全收，双击 exe 时 cwd 是安装/下载目录，相对路径会解析到那里并
-// 凭空建出 data/ 空库，真正的台账数据却留在 ~/.bailiwork/baili-work.db 未被使用。
+// 凭空建出 data/ 空库，真正的台账数据却留在 ~/.bailidesk/baili-desk.db 未被使用。
 func TestRelativeDBPathIsIgnored(t *testing.T) {
 	want := userdir.DBPath()
-	for _, rel := range []string{"./data/baili-work.db", "data/baili-work.db", `data\baili-work.db`, "baili-work.db"} {
+	for _, rel := range []string{"./data/baili-desk.db", "data/baili-desk.db", `data\baili-desk.db`, "baili-desk.db"} {
 		c := &Config{DB: DB{SQLitePath: rel}}
 		if got := c.ResolveSQLitePath(); got != want {
 			t.Errorf("相对路径 %q 应回退到默认 %q，实际 %q", rel, want, got)
@@ -111,7 +111,7 @@ func TestRelativeDBPathIsIgnored(t *testing.T) {
 	}
 
 	// 绝对路径必须原样保留（用户显式自定义的合法场景）
-	abs := filepath.Join(os.TempDir(), "custom-baili-work.db")
+	abs := filepath.Join(os.TempDir(), "custom-baili-desk.db")
 	c := &Config{DB: DB{SQLitePath: abs}}
 	if got := c.ResolveSQLitePath(); got != abs {
 		t.Errorf("绝对路径应原样保留 %q，实际 %q", abs, got)
@@ -161,7 +161,7 @@ func TestAutoInterpretLegacyLimitMigration(t *testing.T) {
 	}
 }
 
-// withTempHome 把 HOME / USERPROFILE 指向临时目录，隔离真实的 ~/.bailiwork。
+// withTempHome 把 HOME / USERPROFILE 指向临时目录，隔离真实的 ~/.bailidesk。
 func withTempHome(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -200,7 +200,7 @@ func TestLoadCreatesUserConfigFromEmbed(t *testing.T) {
 	if cfg.ConfigInitErr != "" {
 		t.Errorf("正常生成时 ConfigInitErr 应为空，实际 %q", cfg.ConfigInitErr)
 	}
-	if cfg.App.Name != "baili-work" || cfg.App.Width != 1360 {
+	if cfg.App.Name != "BailiDesk" || cfg.App.Width != 1360 {
 		t.Errorf("内嵌模板值未生效：name=%q width=%d", cfg.App.Name, cfg.App.Width)
 	}
 

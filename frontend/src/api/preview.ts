@@ -5,7 +5,7 @@
  * 调试界面样式）。真正运行时一律以 Go 侧 internal/navigation 返回的导航树为准，
  * 本文件不参与正常业务流程。
  */
-import type { AppInfo, Bootstrap, MenuNode } from '@/types/baili-work'
+import type { AppInfo, Bootstrap, MenuNode } from '@/types/baili-desk'
 
 export const PREVIEW_MENU: MenuNode[] = [
   {
@@ -247,7 +247,7 @@ export const PREVIEW_MENU: MenuNode[] = [
 
 export const PREVIEW_BOOTSTRAP: Bootstrap = {
   runtime: {
-    appName: 'baili-work',
+    appName: 'BailiDesk',
     appTitle: '百里工作台',
     version: 'preview',
     commit: 'browser',
@@ -274,7 +274,7 @@ export const PREVIEW_BOOTSTRAP: Bootstrap = {
  * 让页面结构与真实环境一致，走查与截图时不出现空行。
  */
 export const PREVIEW_APP_INFO: AppInfo = {
-  appName: 'baili-work',
+  appName: 'BailiDesk',
   appTitle: '百里工作台',
   version: '0.1.0',
   commit: 'preview',
@@ -283,8 +283,8 @@ export const PREVIEW_APP_INFO: AppInfo = {
   osVersion: 'Windows 11 专业版 24H2 (26100.2314)',
   arch: 'amd64',
   debug: true,
-  executablePath: 'C:\\Program Files\\百里觅码\\bailiwork\\bailiwork.exe',
-  databasePath: 'C:\\Users\\demo\\.bailiwork\\baili-work.db',
-  logPath: 'C:\\Users\\demo\\.bailiwork\\logs\\baili-work.log',
-  configPath: 'C:\\Users\\demo\\.bailiwork\\config.yaml',
+  executablePath: 'C:\\Program Files\\BailiDesk\\BailiDesk.exe',
+  databasePath: 'C:\\Users\\demo\\.bailidesk\\baili-desk.db',
+  logPath: 'C:\\Users\\demo\\.bailidesk\\logs\\baili-desk.log',
+  configPath: 'C:\\Users\\demo\\.bailidesk\\config.yaml',
 }

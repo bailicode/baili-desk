@@ -61,10 +61,12 @@ func (m *linuxManager) Set(enabled bool) error {
 	if err != nil {
 		return err
 	}
+	legacyPath := filepath.Join(filepath.Dir(p), legacyLinuxDesktopName)
 	if !enabled {
 		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("移除 Linux 开机启动项失败: %w", err)
 		}
+		_ = os.Remove(legacyPath)
 		return nil
 	}
 	if IsEphemeralExecutable(exe) {
@@ -76,6 +78,7 @@ func (m *linuxManager) Set(enabled bool) error {
 	if err := os.WriteFile(p, []byte(RenderLinuxDesktopEntry(DisplayName, exe)), 0o644); err != nil {
 		return fmt.Errorf("写入 Linux 开机启动项失败: %w", err)
 	}
+	_ = os.Remove(legacyPath)
 	return nil
 }
 
@@ -94,6 +97,7 @@ func (m *linuxManager) SyncOnStartup(enabled bool) error {
 	if err != nil {
 		return err
 	}
+	_ = os.Remove(filepath.Join(filepath.Dir(p), legacyLinuxDesktopName))
 	want := RenderLinuxDesktopEntry(DisplayName, exe)
 	if existing, err := os.ReadFile(p); err == nil && string(existing) == want {
 		return nil

@@ -75,6 +75,10 @@ function splitI18nLocalesPlugin(): Plugin {
 // https://vitejs.dev/config/
 export default defineConfig({
   base: './',
+  esbuild: {
+    legalComments: 'none',
+    drop: ['debugger'],
+  },
   plugins: [splitI18nLocalesPlugin(), vue()],
   resolve: {
     alias: {

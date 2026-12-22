@@ -14,7 +14,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, type Component } from 'vue'
 import { ElButton, ElIcon } from 'element-plus'
 import { Box, Clock, DataLine, List, Refresh, TrendCharts, Trophy } from '@element-plus/icons-vue'
-import EChart from '@/components/baili-work/EChart.vue'
+import EChart from '@/components/baili-desk/EChart.vue'
 import StatsPanel from '@/components/todo/StatsPanel.vue'
 import { useI18n } from '@/i18n'
 import { useChartColors, withAlpha } from '@/utils/chartColors'

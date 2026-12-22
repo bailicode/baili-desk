@@ -134,6 +134,9 @@ type App struct {
 	autoRefreshTimer *time.Timer
 	// trendUpdateMu 串行化手动「更新数据」与后台自动采集，避免两个采集同时写工作台库。
 	trendUpdateMu sync.Mutex
+	// initialTrendMu 保护首次空库自动采集的一次性触发标记。
+	initialTrendMu      sync.Mutex
+	initialTrendStarted bool
 	// afterShutdown 在工作台库关闭后执行的可选收尾回调（如提前释放单实例互斥锁）。
 	afterShutdown func()
 
@@ -486,6 +489,9 @@ func (a *App) Startup(ctx context.Context) {
 				})
 			}()
 		}
+
+		// 首次安装且引导已完成（或无需引导）且榜单库为空时，后台自动拉取一次榜单数据。
+		a.maybeStartInitialTrendFetch()
 	}
 
 	// 投资管理：启动后补一次昨日收益，此后每 6 小时检查一次。
@@ -778,6 +784,13 @@ func (a *App) LogMessage(level string, message string) {
 
 // GetTrendShiftMeta 返回 TrendShift 数据元信息（数据日期、时效性、榜单清单）。
 func (a *App) GetTrendShiftMeta() trendshift.Meta {
+	if a.ts == nil {
+		return trendshift.Meta{
+			RefreshAt: time.Now().Format("2006-01-02 15:04:05"),
+			LoadError: "榜单服务未初始化，请重启应用后再试",
+			Boards:    []trendshift.BoardBrief{},
+		}
+	}
 	return a.ts.Meta()
 }
 
@@ -786,6 +799,9 @@ func (a *App) GetTrendShiftMeta() trendshift.Meta {
 // 与按榜单查询不同：这里跨六个榜单、跨全部快照按仓库名去重，
 // 每个仓库取最近一次快照的状态，并按标签/描述归入主题。
 func (a *App) GetTrendAtlas() (trendshift.Atlas, error) {
+	if a.ts == nil {
+		return trendshift.Atlas{}, fmt.Errorf("榜单服务未初始化，请重启应用后再试")
+	}
 	atlas, err := a.ts.Atlas()
 	if err != nil {
 		a.log.Warn().Err(err).Msg("查询仓库星图失败")
@@ -801,6 +817,9 @@ func (a *App) GetTrendAtlas() (trendshift.Atlas, error) {
 // sortBy 取值：rank / repo / stars / stars_gained / score / language / times_listed
 // order  取值：asc / desc
 func (a *App) ListTrendRepos(source string, date string, keyword string, sortBy string, order string, onlyNew bool) (*trendshift.ListResult, error) {
+	if a.ts == nil {
+		return nil, fmt.Errorf("榜单服务未初始化，请重启应用后再试")
+	}
 	res, err := a.ts.List(trendshift.ListOptions{
 		Source:  source,
 		Date:    date,
@@ -825,6 +844,9 @@ func (a *App) ListTrendRepos(source string, date string, keyword string, sortBy 
 //
 // 日期与条数全部来自工作台库的 snapshots 表。
 func (a *App) GetTrendCalendar(source string) ([]trendshift.CalendarDay, error) {
+	if a.ts == nil {
+		return nil, fmt.Errorf("榜单服务未初始化，请重启应用后再试")
+	}
 	days, err := a.ts.CalendarDays(source)
 	if err != nil {
 		a.log.Warn().Str("source", source).Err(err).Msg("查询榜单日历失败")
@@ -835,6 +857,9 @@ func (a *App) GetTrendCalendar(source string) ([]trendshift.CalendarDay, error) 
 
 // GetTrendRepoDetail 返回某个仓库的跨榜单详情。
 func (a *App) GetTrendRepoDetail(repo string) (*trendshift.RepoDetail, error) {
+	if a.ts == nil {
+		return nil, fmt.Errorf("榜单服务未初始化，请重启应用后再试")
+	}
 	detail, err := a.ts.Detail(repo)
 	if err != nil {
 		a.log.Warn().Str("repo", repo).Err(err).Msg("查询仓库详情失败")
@@ -847,6 +872,10 @@ func (a *App) GetTrendRepoDetail(repo string) (*trendshift.RepoDetail, error) {
 //
 // 注意：这里只重读本地数据，不触发网络抓取——抓取由 UpdateTrendData 负责。
 func (a *App) RefreshTrendData() (trendshift.Meta, error) {
+	if a.ts == nil {
+		err := fmt.Errorf("榜单服务未初始化，请重启应用后再试")
+		return a.GetTrendShiftMeta(), err
+	}
 	if err := a.ts.Refresh(); err != nil {
 		a.log.Warn().Err(err).Msg("重新加载 TrendShift 榜单失败")
 		return a.ts.Meta(), err
@@ -861,6 +890,16 @@ func (a *App) RefreshTrendData() (trendshift.Meta, error) {
 // 写入工作台库、刷新内存模型。全程不依赖外部 Python 进程，也不再写 JSON 快照。
 // 返回采集摘要与最新元信息供前端展示。
 func (a *App) UpdateTrendData() (trendshift.UpdateResult, error) {
+	if a.ts == nil {
+		errMsg := "榜单服务未初始化，请重启应用后再试"
+		return trendshift.UpdateResult{
+			Success:   false,
+			Error:     errMsg,
+			ErrorKind: "db",
+			Meta:      a.GetTrendShiftMeta(),
+		}, nil
+	}
+
 	// 与后台自动采集串行：两者共用一次成功的「当天记忆」，不允许并发写库
 	a.trendUpdateMu.Lock()
 	defer a.trendUpdateMu.Unlock()
@@ -869,6 +908,9 @@ func (a *App) UpdateTrendData() (trendshift.UpdateResult, error) {
 	defer cancel()
 
 	a.log.Info().Msg("开始更新 TrendShift 榜单数据")
+	if a.ctx != nil {
+		wailsruntime.EventsEmit(a.ctx, "trend:updating", true)
+	}
 
 	// 逐行向前端推送采集日志，供「更新数据」期间展示实时进度
 	onLine := func(line string) {
@@ -878,12 +920,14 @@ func (a *App) UpdateTrendData() (trendshift.UpdateResult, error) {
 	}
 	res := a.ts.UpdateWithProgress(ctx, onLine)
 	if a.ctx != nil {
-		// 结束标记：前端据此收起进度条（空行视为结束信号，失败时附带原因）
+		// 结束标记：前端据此收起进度条（失败时附带友好原因）
 		final := "更新完成"
 		if !res.Success {
 			final = "更新失败：" + res.Error
 		}
 		wailsruntime.EventsEmit(a.ctx, "trend:update:log", final)
+		wailsruntime.EventsEmit(a.ctx, "trend:updating", false)
+		wailsruntime.EventsEmit(a.ctx, "trend:updated", TrendUpdatedEvent{Meta: res.Meta})
 	}
 	if res.Success {
 		// 手动更新也算「今天已运行」：与自动更新共享同一个当天记忆，

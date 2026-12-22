@@ -168,7 +168,7 @@ export function previewTrafficSnapshot(scope = 'physical', windowSec = 60): Traf
         remotePort: 443,
         state: 'ESTABLISHED',
         pid: 9412,
-        process: 'bailiwork.exe',
+        process: 'BailiDesk.exe',
       },
       {
         protocol: 'TCP',
@@ -194,8 +194,8 @@ export function previewTrafficSnapshot(scope = 'physical', windowSec = 60): Traf
         sampleRemotes: ['140.82.121.4:443', '13.107.42.14:443'],
       },
       {
-        key: 'bailiwork.exe',
-        process: 'bailiwork.exe',
+        key: 'BailiDesk.exe',
+        process: 'BailiDesk.exe',
         pids: [9412],
         total: 1,
         established: 1,

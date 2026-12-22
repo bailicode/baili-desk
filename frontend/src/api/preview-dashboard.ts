@@ -136,8 +136,8 @@ export function previewDashboard(): Dashboard {
       groups: 5,
       pages: 13,
       files: [
-        { name: '工作台库（业务数据 + 榜单数据）', path: 'C:\\Users\\demo\\data\\baili-work.db', bytes: 4 * 1024 * 1024, modifiedAt: '2026-11-05 15:41:02', exists: true },
-        { name: '运行日志', path: 'C:\\Users\\demo\\AppData\\Local\\baili-work\\logs\\baili-work.log', bytes: 734 * 1024, modifiedAt: '2026-11-05 15:42:10', exists: true },
+        { name: '工作台库（业务数据 + 榜单数据）', path: 'C:\\Users\\demo\\data\\baili-desk.db', bytes: 4 * 1024 * 1024, modifiedAt: '2026-11-05 15:41:02', exists: true },
+        { name: '运行日志', path: 'C:\\Users\\demo\\AppData\\Local\\baili-desk\\logs\\baili-desk.log', bytes: 734 * 1024, modifiedAt: '2026-11-05 15:42:10', exists: true },
       ],
     },
     trend: {
@@ -186,7 +186,7 @@ export function previewDashboard(): Dashboard {
       protocol: [n('TCP', 29), n('UDP', 17)],
       ranges: [n('熟知端口 <1024', 6), n('注册端口 1024–49151', 14), n('动态端口 ≥49152', 26)],
       families: [n('IPv4', 31), n('IPv6', 15)],
-      topProcesses: [n('llama.exe', 6), n('node.exe', 5), n('bailiwork.exe', 4), n('chrome.exe', 4), n('postgres.exe', 3), n('redis-server.exe', 2), n('python.exe', 2), n('其它', 6)],
+      topProcesses: [n('llama.exe', 6), n('node.exe', 5), n('BailiDesk.exe', 4), n('chrome.exe', 4), n('postgres.exe', 3), n('redis-server.exe', 2), n('python.exe', 2), n('其它', 6)],
     },
     gpu: {
       available: true,
@@ -211,7 +211,7 @@ export function previewDashboard(): Dashboard {
     self: {
       available: true,
       message: '',
-      name: 'bailiwork',
+      name: 'BailiDesk',
       pid: 12840,
       processCount: 6,
       threadCount: 88,

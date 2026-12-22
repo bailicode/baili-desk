@@ -2119,6 +2119,10 @@ export namespace app {
 	}
 	export class DashboardTrend {
 	    available: boolean;
+	    empty: boolean;
+	    updating: boolean;
+	    syncError: string;
+	    syncErrorKind: string;
 	    loadError: string;
 	    totalRepos: number;
 	    totalRows: number;
@@ -2143,6 +2147,10 @@ export namespace app {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.available = source["available"];
+	        this.empty = source["empty"];
+	        this.updating = source["updating"];
+	        this.syncError = source["syncError"];
+	        this.syncErrorKind = source["syncErrorKind"];
 	        this.loadError = source["loadError"];
 	        this.totalRepos = source["totalRepos"];
 	        this.totalRows = source["totalRows"];
@@ -8119,6 +8127,10 @@ export namespace trendshift {
 	    total_rows: number;
 	    profiled_zh: number;
 	    load_error: string;
+	    empty: boolean;
+	    updating: boolean;
+	    last_sync_error?: string;
+	    last_sync_error_kind?: string;
 	    refresh_at: string;
 	    boards: BoardBrief[];
 	
@@ -8139,6 +8151,10 @@ export namespace trendshift {
 	        this.total_rows = source["total_rows"];
 	        this.profiled_zh = source["profiled_zh"];
 	        this.load_error = source["load_error"];
+	        this.empty = source["empty"];
+	        this.updating = source["updating"];
+	        this.last_sync_error = source["last_sync_error"];
+	        this.last_sync_error_kind = source["last_sync_error_kind"];
 	        this.refresh_at = source["refresh_at"];
 	        this.boards = this.convertValues(source["boards"], BoardBrief);
 	    }
@@ -8240,6 +8256,7 @@ export namespace trendshift {
 	    success: boolean;
 	    output: string;
 	    error: string;
+	    error_kind?: string;
 	    meta: Meta;
 	
 	    static createFrom(source: any = {}) {
@@ -8251,6 +8268,7 @@ export namespace trendshift {
 	        this.success = source["success"];
 	        this.output = source["output"];
 	        this.error = source["error"];
+	        this.error_kind = source["error_kind"];
 	        this.meta = this.convertValues(source["meta"], Meta);
 	    }
 	

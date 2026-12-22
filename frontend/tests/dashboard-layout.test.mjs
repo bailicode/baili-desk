@@ -33,7 +33,7 @@ test('HomeView places TODO and AI News side-by-side above NowPlayingCard for fir
 })
 
 test('PoemCard defaults to collapsed classic excerpt and expands full poem on demand', () => {
-  const src = readSrc('src/components/baili-work/PoemCard.vue')
+  const src = readSrc('src/components/baili-desk/PoemCard.vue')
   assert.match(src, /import\s+\{\s*selectPoemExcerpt\s*\}\s+from\s+['"]@\/utils\/poem-excerpt['"]/)
   assert.match(src, /const\s+expanded\s*=\s*ref\(false\)/, 'PoemCard must default to collapsed state')
   assert.match(src, /expanded\.value\s*=\s*false/, 'PoemCard must collapse when loading a new poem')
@@ -45,11 +45,11 @@ test('PoemCard defaults to collapsed classic excerpt and expands full poem on de
 })
 
 test('First-screen TODO and AI News lists enforce bounded max-height budgets', () => {
-  const todoSrc = readSrc('src/components/baili-work/DashboardTodoCard.vue')
+  const todoSrc = readSrc('src/components/baili-desk/DashboardTodoCard.vue')
   const todoMax = todoSrc.match(/\.dash-list\s*\{[^}]*max-height:\s*(\d+)px/)
   assert.ok(todoMax && Number(todoMax[1]) <= 220, 'DashboardTodoCard .dash-list max-height must stay <= 220px')
 
-  const newsSrc = readSrc('src/components/baili-work/DashboardAINewsCard.vue')
+  const newsSrc = readSrc('src/components/baili-desk/DashboardAINewsCard.vue')
   const newsMax = newsSrc.match(/\.dash-list\s*\{[^}]*max-height:\s*(\d+)px/)
   assert.ok(newsMax && Number(newsMax[1]) <= 200, 'DashboardAINewsCard .dash-list max-height must stay <= 200px')
 })

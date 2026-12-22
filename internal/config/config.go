@@ -2,11 +2,11 @@
 //
 // 配置查找顺序（后者覆盖前者）：
 //  1. 内置默认值
-//  2. 配置文件（显式 --config 指定，或依次在 ~/.bailiwork、.、./configs 下查找）
+//  2. 配置文件（显式 --config 指定，或依次在 ~/.bailidesk、.、./configs 下查找）
 //  3. 环境变量（前缀 BAILI_WORK_，层级用下划线连接，如 BAILI_WORK_APP_WIDTH）
 //  4. 命令行传入的覆盖项（由调用方通过 Apply* 方法显式设置）
 //
-// 用户数据目录（~/.bailiwork）是可写配置的最终落点：安装包双击运行时 cwd 为
+// 用户数据目录（~/.bailidesk）是可写配置的最终落点：安装包双击运行时 cwd 为
 // 只读的安装目录，Save() 必须能写回用户自己的目录。源码根目录的 . / ./configs
 // 仅作为兼容旧布局的兜底读取位置。
 package config
@@ -63,10 +63,10 @@ type UI struct {
 // TrendShift 榜单配置。
 //
 // 数据由应用内置的 Go 采集器（internal/collector）抓取，写入工作台库
-// （~/.bailiwork/baili-work.db）的 snapshots / repo_profiles 表，桌面应用直读同一个库。
+// （~/.bailidesk/baili-desk.db）的 snapshots / repo_profiles 表，桌面应用直读同一个库。
 // 旧配置文件里不再使用的历史键会被 viper 静默忽略，不影响加载。
 //
-// 数据与配置统一位于用户目录 ~/.bailiwork：baili-work.db（工作台库）、
+// 数据与配置统一位于用户目录 ~/.bailidesk：baili-desk.db（工作台库）、
 // config.yaml、process-names.zh.json、notes/assets/、backups/、logs/。
 type TrendShift struct {
 	// AutoRefreshMinutes 启动后延迟采集的分钟数；<=0 关闭；当天成功更新过则跳过（含手动更新）
@@ -80,9 +80,9 @@ type TrendShift struct {
 //
 // 工作台库（纯 Go，modernc.org/sqlite，无 CGO）承载全部业务表：
 // 配置 / 密钥 / 笔记 / TODO / 收藏 / 投资管理，以及榜单 snapshots / repo_profiles
-// （采集与中文解读数据也落在这个库）。库文件统一为 ~/.bailiwork/baili-work.db。
+// （采集与中文解读数据也落在这个库）。库文件统一为 ~/.bailidesk/baili-desk.db。
 type DB struct {
-	// SQLitePath 工作台库路径；为空用默认 ~/.bailiwork/baili-work.db
+	// SQLitePath 工作台库路径；为空用默认 ~/.bailidesk/baili-desk.db
 	SQLitePath string `mapstructure:"sqlitePath"`
 }
 
@@ -119,7 +119,7 @@ type Config struct {
 	AI         AI         `mapstructure:"ai"`
 	// ConfigFilePath 本次加载所用的配置文件路径（用于 Save 写回）；不来自配置文件本身
 	ConfigFilePath string `mapstructure:"-"`
-	// ConfigAutoCreated 为 true 表示本次启动由内嵌模板首次自动生成了 ~/.bailiwork/config.yaml
+	// ConfigAutoCreated 为 true 表示本次启动由内嵌模板首次自动生成了 ~/.bailidesk/config.yaml
 	ConfigAutoCreated bool `mapstructure:"-"`
 	// ConfigInitErr 记录自动生成默认配置文件失败时的非致命原因，供启动日志告警
 	ConfigInitErr string `mapstructure:"-"`
@@ -137,7 +137,7 @@ const envPrefix = "BAILI_WORK"
 func Default() *Config {
 	return &Config{
 		App: App{
-			Name:      "baili-work",
+			Name:      "BailiDesk",
 			Title:     "百里工作台",
 			Width:     1360,
 			Height:    860,
@@ -191,7 +191,7 @@ const (
 	ProtocolGemini    = "gemini"
 )
 
-// DefaultSQLiteDBPath 统一工作台库的默认绝对路径：~/.bailiwork/baili-work.db。
+// DefaultSQLiteDBPath 统一工作台库的默认绝对路径：~/.bailidesk/baili-desk.db。
 //
 // 所有业务表（settings / secrets / journal / todos / favorites 以及榜单
 // snapshots / repo_profiles）都落在同一个 SQLite 文件。改为用户目录下的绝对路径，
@@ -205,19 +205,19 @@ var DefaultSQLiteDBPath = func() string { return userdir.DBPath() }
 // 「环境变量 > 配置文件 > 默认值」合并进结构体字段。
 //
 // 关键约束：相对路径一律忽略并回退到用户数据目录的默认路径。原因见 commit
-// 10e05d1 之后的实际事故：迁移逻辑把旧 config.yaml 中的 `./data/baili-work.db`
-// 原样搬进 ~/.bailiwork，ResolveSQLitePath 若照单全收，相对路径会以「双击 exe
+// 10e05d1 之后的实际事故：迁移逻辑把旧 config.yaml 中的 `./data/baili-desk.db`
+// 原样搬进 ~/.bailidesk，ResolveSQLitePath 若照单全收，相对路径会以「双击 exe
 // 时的工作目录」为基准解析，于是便携包目录里凭空多出一个 data/ 空库——用户既
-// 丢了榜单数据（真库在 ~/.bailiwork），又误以为程序没按约定存到用户目录。
+// 丢了榜单数据（真库在 ~/.bailidesk），又误以为程序没按约定存到用户目录。
 // 本程序是 GUI 桌面应用，cwd 不可控（安装目录 / 下载目录 / 快捷方式起始位置
 // 都可能），因此只接受绝对路径；相对路径视为旧布局残留，统一回退到
-// ~/.bailiwork/baili-work.db。
+// ~/.bailidesk/baili-desk.db。
 func (c *Config) ResolveSQLitePath() string {
 	return resolveDBPath(c.DB.SQLitePath, DefaultSQLiteDBPath())
 }
 
 // resolveDBPath 只接受绝对路径；空值或相对路径都回退到内置默认路径
-// （~/.bailiwork/baili-work.db），杜绝相对路径以 cwd 为基准解析。
+// （~/.bailidesk/baili-desk.db），杜绝相对路径以 cwd 为基准解析。
 func resolveDBPath(v, def string) string {
 	if v != "" && filepath.IsAbs(v) {
 		return v
@@ -338,7 +338,7 @@ func Load(path string) (*Config, error) {
 	}
 
 	// 记录本次实际使用的配置文件路径，供 Save() 写回。
-	// 安装版用户目录无配置文件时（纯默认值 / 仅环境变量），回落到 ~/.bailiwork/config.yaml，
+	// 安装版用户目录无配置文件时（纯默认值 / 仅环境变量），回落到 ~/.bailidesk/config.yaml，
 	// 确保 Save() 写入用户可写目录而非只读的 cwd。
 	if used := v.ConfigFileUsed(); used != "" {
 		cfg.ConfigFilePath = used
@@ -368,7 +368,7 @@ func yamlMarshal(v any) ([]byte, error) {
 // normalize 修正非法或缺失的关键字段。
 func (c *Config) normalize() {
 	if c.App.Name == "" {
-		c.App.Name = "baili-work"
+		c.App.Name = "BailiDesk"
 	}
 	if c.App.Title == "" {
 		c.App.Title = "百里工作台"
@@ -425,7 +425,7 @@ func (c *Config) Normalize() {
 // Save 将当前配置中「用户可编辑」的部分写回 ConfigFilePath（YAML 格式）。
 //
 // 仅持久化 trendshift 全量字段 + db 段：AI 配置（含 API Key）自 P1 起改存本地 SQLite
-// （~/.bailiwork/baili-work.db），密钥以 AES-GCM 密文落库，明文不再写入本文件。
+// （~/.bailidesk/baili-desk.db），密钥以 AES-GCM 密文落库，明文不再写入本文件。
 // db 段必须一起写回：若这里漏写，用户在设置页保存一次就会把路径配置抹掉。
 // 其余字段继续走默认值/环境变量，由 Load 的「文件覆盖默认值」机制自动合并，
 // 避免整结构体序列化带来的键名（camelCase）与 mapstructure 不一致问题。

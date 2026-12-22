@@ -1,21 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="160" height="160" role="img">
   <title>百里工作台</title>
-  <desc>Dark emerald rounded square with golden magnifying glass and white code symbol.</desc>
+  <desc>Obsidian rounded square with interlocking white architectural mortise-and-tenon arms framing a warm amber local core.</desc>
   <defs>
-    <radialGradient id="bl-logo-bg" cx="47%" cy="47%" r="68%" fx="47%" fy="47%">
-      <stop offset="0%" stop-color="#114229"/>
-      <stop offset="55%" stop-color="#0b2c1c"/>
-      <stop offset="100%" stop-color="#051a11"/>
-    </radialGradient>
+    <linearGradient id="bl-logo-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1A1D24"/>
+      <stop offset="100%" stop-color="#0C0D10"/>
+    </linearGradient>
   </defs>
-  <rect x="0" y="0" width="160" height="160" rx="34" fill="url(#bl-logo-bg)"/>
-  <g fill="none" stroke="#FFD300">
-    <circle cx="75.1" cy="75.1" r="48.35" stroke-width="10.5"/>
-    <line x1="109.3" y1="109.3" x2="132.6" y2="132.6" stroke-width="13.7" stroke-linecap="round"/>
-  </g>
-  <g fill="none" stroke="#FFFFFF" stroke-width="6.9" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="10">
-    <polyline points="61.15,61.6 47.8,75.1 61.15,88.6"/>
-    <line x1="81.45" y1="54.85" x2="68.75" y2="95.35"/>
-    <polyline points="89.05,61.6 102.4,75.1 89.05,88.6"/>
+  <rect x="0" y="0" width="160" height="160" rx="36" fill="url(#bl-logo-bg)"/>
+  <rect x="0.75" y="0.75" width="158.5" height="158.5" rx="35.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.09" stroke-width="1.5"/>
+  <g transform="translate(80 80) scale(0.78) translate(-80 -80)">
+    <path fill="#F5F6F8" d="M 30 92 A 4 4 0 0 1 26 88 L 26 60 A 34 34 0 0 1 60 26 L 130 26 A 4 4 0 0 1 134 30 L 134 46 A 4 4 0 0 1 130 50 L 60 50 A 10 10 0 0 0 50 60 L 50 88 A 4 4 0 0 1 46 92 Z"/>
+    <path fill="#F5F6F8" d="M 130 68 A 4 4 0 0 1 134 72 L 134 100 A 34 34 0 0 1 100 134 L 30 134 A 4 4 0 0 1 26 130 L 26 114 A 4 4 0 0 1 30 110 L 100 110 A 10 10 0 0 0 110 100 L 110 72 A 4 4 0 0 1 114 68 Z"/>
+    <circle fill="#F0A32A" cx="80" cy="80" r="14"/>
   </g>
 </svg>

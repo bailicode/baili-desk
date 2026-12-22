@@ -9,7 +9,7 @@ import {
 } from '@/api/backend'
 import { localizedAppTitle } from '@/i18n'
 import { useNavigationStore } from '@/stores/navigation'
-import type { Bootstrap, RuntimeInfo, UIPreferences } from '@/types/baili-work'
+import type { Bootstrap, RuntimeInfo, UIPreferences } from '@/types/baili-desk'
 import { filterMenuByModules } from '@/utils/module-presets'
 import { clampSidebarWidth } from '@/utils/tab-cache'
 
@@ -43,7 +43,7 @@ function readSavedCollapsed(): boolean | null {
  */
 export const useAppStore = defineStore('app', () => {
   const runtime = ref<RuntimeInfo>({
-    appName: 'baili-work',
+    appName: 'BailiDesk',
     appTitle: '百里工作台',
     version: '-',
     commit: '-',

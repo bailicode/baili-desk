@@ -1,6 +1,6 @@
 # Markdown Notes
 
-The **Note** module provides a lightweight, immersive and fully offline Markdown writing experience. All body content and **Tags** are stored in the local **Workbench DB**, while referenced **Note Assets** are archived separately in `~/.bailiwork/notes/assets/`; Notes are not bound to a date, task or repo, making them ideal for capturing technical memos, architecture designs and code snippets.
+The **Note** module provides a lightweight, immersive and fully offline Markdown writing experience. All body content and **Tags** are stored in the local **Workbench DB**, while referenced **Note Assets** are archived separately in `~/.bailidesk/notes/assets/`; Notes are not bound to a date, task or repo, making them ideal for capturing technical memos, architecture designs and code snippets.
 
 ---
 
@@ -20,7 +20,7 @@ Open "Notes â†’ All Notes" and the interface by default uses a three-column work
   - The system automatically parses heading levels in the body to generate a **Table of Contents (TOC)**; clicking a TOC entry smoothly scrolls to the corresponding section;
   - While editing, Markdown lists continue automatically on Enter, with IME composition-state protection.
 - **Seamless local image paste**:
-  - Take a screenshot and paste with <kbd>Ctrl</kbd> + <kbd>V</kbd> in the body, or click the toolbar image icon / drag a local image file into the editor; the workbench automatically saves it to `~/.bailiwork/notes/assets/` and inserts a relative-path reference in the body;
+  - Take a screenshot and paste with <kbd>Ctrl</kbd> + <kbd>V</kbd> in the body, or click the toolbar image icon / drag a local image file into the editor; the workbench automatically saves it to `~/.bailidesk/notes/assets/` and inserts a relative-path reference in the body;
   - A single image can be up to 20 MB and is fully packaged into the hot backup ZIP for migration.
 - **Automatic debounced save and draft protection**: Writing pauses for 800ms and the content is silently saved; the toolbar shows save status in real time; when you switch to another tab, unsaved drafts are protected by an in-memory draft box to avoid accidental loss.
 - **One-click Markdown export**: Export the current Note as a standard `.md` file for external sharing or publishing.
@@ -36,4 +36,4 @@ Deleting a Note does not destroy data immediately; it is first moved to "Notes â
 *Note Recycle Bin: shows soft-deleted Note summaries and deletion times, with single / batch restore or permanent purge*
 
 - **Single and batch operations**: Select any Note to "Restore" or "Delete Permanently", or select all to process them in one action.
-- **Note Asset lifecycle separation**: When a Note is permanently deleted, the system by default keeps its referenced **Note Asset** files under `~/.bailiwork/notes/assets/`, so other Notes reusing the same image still display correctly and there is ample room to recover from an accidental deletion.
+- **Note Asset lifecycle separation**: When a Note is permanently deleted, the system by default keeps its referenced **Note Asset** files under `~/.bailidesk/notes/assets/`, so other Notes reusing the same image still display correctly and there is ample room to recover from an accidental deletion.

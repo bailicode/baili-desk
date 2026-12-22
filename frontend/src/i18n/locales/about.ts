@@ -50,9 +50,9 @@ export const aboutMessages: MessageDict = {
     ja: 'GitHub Issues へ',
   },
   'about.disclaimer.dialogTitle': {
-    'zh-CN': '百里工作台（Bailiwork）免责声明',
-    en: 'Baili Workbench (Bailiwork) Disclaimer',
-    ja: '百里ワークベンチ（Bailiwork）免責事項',
+    'zh-CN': '百里工作台（BailiDesk）免责声明',
+    en: 'Baili Workbench (BailiDesk) Disclaimer',
+    ja: '百里ワークベンチ（BailiDesk）免責事項',
   },
   'about.disclaimer.dialogIntroPre': {
     'zh-CN': '欢迎使用 ',
@@ -60,9 +60,9 @@ export const aboutMessages: MessageDict = {
     ja: '「',
   },
   'about.disclaimer.dialogIntroApp': {
-    'zh-CN': '百里工作台（Bailiwork）',
-    en: 'Baili Workbench (Bailiwork)',
-    ja: '百里ワークベンチ（Bailiwork）',
+    'zh-CN': '百里工作台（BailiDesk）',
+    en: 'Baili Workbench (BailiDesk)',
+    ja: '百里ワークベンチ（BailiDesk）',
   },
   'about.disclaimer.dialogIntroPost': {
     'zh-CN':
@@ -237,19 +237,19 @@ export const aboutMessages: MessageDict = {
     ja: '8. ローカルデータの安全性とプライバシー責任',
   },
   'about.disclaimer.privacy.summary': {
-    'zh-CN': '所有个人数据仅存本机 ~/.bailiwork/，不设云端服务器；请做好设备防护与定期备份。',
+    'zh-CN': '所有个人数据仅存本机 ~/.bailidesk/，不设云端服务器；请做好设备防护与定期备份。',
     en:
-      'All personal data stays locally in ~/.bailiwork/ with no cloud server; protect your device and back up regularly.',
+      'All personal data stays locally in ~/.bailidesk/ with no cloud server; protect your device and back up regularly.',
     ja:
-      'すべての個人データはローカルの ~/.bailiwork/ にのみ保存され、クラウドサーバーはありません。端末の保護と定期バックアップをお願いします。',
+      'すべての個人データはローカルの ~/.bailidesk/ にのみ保存され、クラウドサーバーはありません。端末の保護と定期バックアップをお願いします。',
   },
   'about.disclaimer.privacy.detail': {
     'zh-CN':
-      '本软件遵循本地优先原则，不设自有云端服务器，不收集、追踪或上传您的个人待办、笔记、投资记录、加密密钥或登录凭证，所有数据仅保存在本机用户目录（~/.bailiwork/）。请妥善保护本机设备安全，定期使用内置热备份功能并安全保管备份文件；因设备遗失、恶意软件、误操作、硬件故障或备份外泄造成的损毁或泄露，作者不承担责任。',
+      '本软件遵循本地优先原则，不设自有云端服务器，不收集、追踪或上传您的个人待办、笔记、投资记录、加密密钥或登录凭证，所有数据仅保存在本机用户目录（~/.bailidesk/）。请妥善保护本机设备安全，定期使用内置热备份功能并安全保管备份文件；因设备遗失、恶意软件、误操作、硬件故障或备份外泄造成的损毁或泄露，作者不承担责任。',
     en:
-      'This software follows a local-first principle: it operates no cloud server of its own and does not collect, track, or upload your personal tasks, notes, investment records, encryption keys, or login credentials. All data is stored only in your local user directory (~/.bailiwork/). Please protect your device, use the built-in hot backup feature regularly, and store backups securely. The author is not responsible for damage or leaks caused by device loss, malware, accidental operations, hardware failure, or backup exposure.',
+      'This software follows a local-first principle: it operates no cloud server of its own and does not collect, track, or upload your personal tasks, notes, investment records, encryption keys, or login credentials. All data is stored only in your local user directory (~/.bailidesk/). Please protect your device, use the built-in hot backup feature regularly, and store backups securely. The author is not responsible for damage or leaks caused by device loss, malware, accidental operations, hardware failure, or backup exposure.',
     ja:
-      '本ソフトウェアはローカルファーストの原則に従い、独自のクラウドサーバーを持たず、個人のタスク、ノート、投資記録、暗号化キー、ログイン認証情報を収集・追跡・アップロードしません。すべてのデータはローカルユーザーディレクトリ（~/.bailiwork/）にのみ保存されます。端末のセキュリティを保護し、内蔵ホットバックアップ機能を定期的に使用し、バックアップファイルを安全に保管してください。端末の紛失、マルウェア、誤操作、ハードウェア故障、バックアップ漏えいによる損壊や漏えいについて、作者は責任を負いません。',
+      '本ソフトウェアはローカルファーストの原則に従い、独自のクラウドサーバーを持たず、個人のタスク、ノート、投資記録、暗号化キー、ログイン認証情報を収集・追跡・アップロードしません。すべてのデータはローカルユーザーディレクトリ（~/.bailidesk/）にのみ保存されます。端末のセキュリティを保護し、内蔵ホットバックアップ機能を定期的に使用し、バックアップファイルを安全に保管してください。端末の紛失、マルウェア、誤操作、ハードウェア故障、バックアップ漏えいによる損壊や漏えいについて、作者は責任を負いません。',
   },
   'about.disclaimer.ip-takedown.title': {
     'zh-CN': '9. 品牌标识保护与侵权反馈通道',
@@ -257,19 +257,19 @@ export const aboutMessages: MessageDict = {
     ja: '9. ブランド保護と権利侵害の報告窓口',
   },
   'about.disclaimer.ip-takedown.summary': {
-    'zh-CN': '「百里觅码」「Bailiwork」及原创图标归作者所有；侵权反馈请联系 hi@bailicode.com。',
+    'zh-CN': '「百里觅码」「BailiDesk」及原创图标归作者所有；侵权反馈请联系 hi@bailicode.com。',
     en:
-      '"Baili Mima" and "Bailiwork" and the original icons belong to the author; report infringement to hi@bailicode.com.',
+      '"Baili Mima" and "BailiDesk" and the original icons belong to the author; report infringement to hi@bailicode.com.',
     ja:
-      '「百里觅码」「Bailiwork」およびオリジナルアイコンは作者に帰属します。権利侵害の報告は hi@bailicode.com へ。',
+      '「百里觅码」「BailiDesk」およびオリジナルアイコンは作者に帰属します。権利侵害の報告は hi@bailicode.com へ。',
   },
   'about.disclaimer.ip-takedown.detail': {
     'zh-CN':
-      '「百里觅码」「百里工作台」「Bailiwork」及本软件原创品牌图标归作者百里觅码（bailicode）所有。基于 Apache-2.0 二次分发须保留 NOTICE 归属声明，且不得冒充官方发布或误导用户。如任何权利人认为本软件的代码、界面、文档或外部接口调用侵犯了您的合法权益，请发送邮件至 hi@bailicode.com 或提交 GitHub Issue，作者将在核实后第一时间更正、致谢或下线相关模块。',
+      '「百里觅码」「百里工作台」「BailiDesk」及本软件原创品牌图标归作者百里觅码（bailicode）所有。基于 Apache-2.0 二次分发须保留 NOTICE 归属声明，且不得冒充官方发布或误导用户。如任何权利人认为本软件的代码、界面、文档或外部接口调用侵犯了您的合法权益，请发送邮件至 hi@bailicode.com 或提交 GitHub Issue，作者将在核实后第一时间更正、致谢或下线相关模块。',
     en:
-      '"Baili Mima", "Baili Workbench", "Bailiwork", and the original brand icons of this software are owned by the author, Baili Mima (bailicode). Derivative distribution under Apache-2.0 must retain the NOTICE attribution and must not impersonate an official release or mislead users. If any rights holder believes that the code, interface, documentation, or external API usage of this software infringes their legitimate rights, please email hi@bailicode.com or open a GitHub Issue; the author will promptly correct, credit, or remove the relevant module after verification.',
+      '"Baili Mima", "Baili Workbench", "BailiDesk", and the original brand icons of this software are owned by the author, Baili Mima (bailicode). Derivative distribution under Apache-2.0 must retain the NOTICE attribution and must not impersonate an official release or mislead users. If any rights holder believes that the code, interface, documentation, or external API usage of this software infringes their legitimate rights, please email hi@bailicode.com or open a GitHub Issue; the author will promptly correct, credit, or remove the relevant module after verification.',
     ja:
-      '「百里觅码」「百里工作台」「Bailiwork」および本ソフトウェアのオリジナルブランドアイコンは、作者である百里觅码（bailicode）に帰属します。Apache-2.0 に基づく二次配布では NOTICE の帰属表示を保持し、公式リリースを装ったりユーザーを誤導したりしてはなりません。権利者が本ソフトウェアのコード、画面、ドキュメント、外部API呼び出しが自己の正当な権利を侵害していると考える場合は、hi@bailicode.com までメールするか GitHub Issue を提出してください。作者は確認後、速やかに修正・謝辞掲載・該当モジュールの削除を行います。',
+      '「百里觅码」「百里工作台」「BailiDesk」および本ソフトウェアのオリジナルブランドアイコンは、作者である百里觅码（bailicode）に帰属します。Apache-2.0 に基づく二次配布では NOTICE の帰属表示を保持し、公式リリースを装ったりユーザーを誤導したりしてはなりません。権利者が本ソフトウェアのコード、画面、ドキュメント、外部API呼び出しが自己の正当な権利を侵害していると考える場合は、hi@bailicode.com までメールするか GitHub Issue を提出してください。作者は確認後、速やかに修正・謝辞掲載・該当モジュールの削除を行います。',
   },
 
   // 参考借鉴与数据来源

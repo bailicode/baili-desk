@@ -8,7 +8,7 @@ import { useI18n } from '@/i18n'
 import { useAppStore } from '@/stores/app'
 import { useNavigationStore } from '@/stores/navigation'
 import { useTabsStore } from '@/stores/tabs'
-import type { MenuNode } from '@/types/baili-work'
+import type { MenuNode } from '@/types/baili-desk'
 
 const appStore = useAppStore()
 const navStore = useNavigationStore()

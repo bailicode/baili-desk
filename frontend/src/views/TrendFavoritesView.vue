@@ -27,7 +27,7 @@ import {
 import { getDateLocale, useI18n } from '@/i18n'
 import type { AddFavoriteByRefResult, Favorite } from '@/types/favorites'
 import type { TabItem } from '@/types/tab'
-import FavStamp from '@/components/baili-work/FavStamp.vue'
+import FavStamp from '@/components/baili-desk/FavStamp.vue'
 import FavoriteStar from '@/components/trend/FavoriteStar.vue'
 import CopyRepoButton from '@/components/trend/CopyRepoButton.vue'
 import TrendViewSwitch from '@/components/trend/TrendViewSwitch.vue'

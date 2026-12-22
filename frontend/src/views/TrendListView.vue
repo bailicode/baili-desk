@@ -33,8 +33,15 @@ import {
   aiInterpretRepo,
   getSettings,
   onTrendUpdated,
+  onTrendUpdating,
   onTrendUpdateLog,
 } from '@/api/backend'
+import {
+  findActiveBoard,
+  normalizeTrendMeta,
+  resolveTrendEmptyKind,
+  trendSyncErrorKeys,
+} from '@/utils/trend-meta'
 import {
   VIEW_TO_SOURCE,
   type TrendCalendarDay,
@@ -42,7 +49,7 @@ import {
   type TrendListResult,
   type TrendMeta,
 } from '@/types/trendshift'
-import TrendCalendar from '@/components/baili-work/TrendCalendar.vue'
+import TrendCalendar from '@/components/baili-desk/TrendCalendar.vue'
 import TrendRow from '@/components/trend/TrendRow.vue'
 import TrendCard from '@/components/trend/TrendCard.vue'
 import TrendViewSwitch from '@/components/trend/TrendViewSwitch.vue'
@@ -111,9 +118,15 @@ const source = computed(() => VIEW_TO_SOURCE[viewKey.value] ?? 'daily')
 const loading = ref(false)
 const refreshing = ref(false)
 const updating = ref(false)
+const remoteUpdating = ref(false)
 const error = ref('')
 const meta = shallowRef<TrendMeta | null>(null)
 const result = shallowRef<TrendListResult | null>(null)
+let autoInitialAttempted = false
+
+const isSyncing = computed(
+  () => updating.value || remoteUpdating.value || Boolean(meta.value?.updating),
+)
 
 /** 本页根节点：键盘守卫用它判断「本页当前是否真的可见」（未激活的标签页用 v-show 隐藏） */
 const rootEl = ref<HTMLElement | null>(null)
@@ -264,9 +277,17 @@ const sortBy = ref('rank')
 const order = ref<'asc' | 'desc'>('asc')
 const onlyNew = ref(false)
 
-const activeBoard = computed(() =>
-  meta.value?.boards.find((b) => b.source === source.value) ?? null,
-)
+const activeBoard = computed(() => findActiveBoard(meta.value, source.value))
+
+const emptyKind = computed(() => resolveTrendEmptyKind(meta.value, error.value, isSyncing.value))
+
+const syncErrorCopy = computed(() => {
+  const keys = trendSyncErrorKeys(meta.value?.last_sync_error_kind)
+  return {
+    title: t(keys.titleKey),
+    hint: t(keys.hintKey),
+  }
+})
 
 /** 当前正在查看的快照日期（选中历史日期时优先用选中值） */
 const viewingDate = computed(
@@ -293,7 +314,10 @@ const sortOptions = computed(() => [
 
 async function loadMeta(): Promise<void> {
   try {
-    meta.value = previewMode ? (await previewTrend()).previewTrendMeta() : await fetchTrendMeta()
+    meta.value = previewMode
+      ? normalizeTrendMeta((await previewTrend()).previewTrendMeta())
+      : await fetchTrendMeta()
+    remoteUpdating.value = Boolean(meta.value?.updating)
   } catch (err) {
     logger.warn('读取 TrendShift 元信息失败', String(err))
   }
@@ -372,7 +396,7 @@ function backToLatest(): void {
 const tabActive = useTabActive()
 
 const snapshotDates = computed(() =>
-  calendarDays.value.map((d) => d.date).toSorted(),
+  [...(calendarDays.value ?? []).map((d) => d.date)].sort(),
 )
 
 /** 当前查看日期在快照序列里的下标；不在序列中（元信息刚刷新、日历没加载完）时为 -1 */
@@ -436,8 +460,10 @@ function onHotkey(e: KeyboardEvent): void {
 }
 
 /** 「更新数据」：后端 Go 采集器抓取 trendshift.io 并写入本地数据库（期间展示实时日志进度） */
-async function onUpdate(): Promise<void> {
+async function onUpdate(options?: { showDialog?: boolean }): Promise<void> {
+  const showDialog = options?.showDialog ?? true
   updating.value = true
+  error.value = ''
   resetAutoClose()
   updateResult.value = null
   updateLogs.value = []
@@ -449,14 +475,15 @@ async function onUpdate(): Promise<void> {
   try {
     const res = await updateTrendData()
     updateResult.value = res
-    updateDialog.value = true
+    meta.value = normalizeTrendMeta(res.meta)
+    remoteUpdating.value = Boolean(meta.value?.updating)
+    if (showDialog) updateDialog.value = true
     if (res.success) {
-      meta.value = res.meta
       await loadCalendar()
       await loadList()
       ElMessage.success(t('trend.msg.updated'))
-      startAutoClose()
-    } else {
+      if (showDialog) startAutoClose()
+    } else if (showDialog) {
       ElMessage.warning(t('trend.msg.updatePartial'))
     }
   } catch (err) {
@@ -608,14 +635,22 @@ let trendReloadStale = false
 
 /** 后台自动采集完成时触发：失活时延迟到切回标签再刷新 */
 function handleTrendUpdated(m: TrendMeta): void {
-  meta.value = m
+  const normalized = normalizeTrendMeta(m)
+  meta.value = normalized
+  remoteUpdating.value = Boolean(normalized.updating)
+  if (!normalized.empty && !normalized.load_error) {
+    error.value = ''
+  }
   if (!tabActive.value) {
     trendReloadStale = true
     return
   }
   void loadCalendar()
   void loadList()
-  const ai = m.autoInterpret
+  if (normalized.last_sync_error || normalized.load_error || normalized.empty) {
+    return
+  }
+  const ai = normalized.autoInterpret
   if (ai && ai.succeeded > 0) {
     ElMessage.info(
       ai.failed > 0
@@ -636,6 +671,7 @@ watch(tabActive, (active) => {
 })
 
 let offTrendUpdated: (() => void) | null = null
+let offTrendUpdating: (() => void) | null = null
 let offTrendUpdateLog: (() => void) | null = null
 
 /** 千分位 */
@@ -656,18 +692,22 @@ const boardCode = computed(() => (source.value || 'trend').replace(/-/g, ' ').to
 /** 元信息条上的时效提示 */
 const staleText = computed(() => {
   const m = meta.value
+  if (isSyncing.value && !m?.latest_date) return t('trend.stale.syncing')
   if (!m) return t('trend.stale.loading')
+  if (m.empty && m.last_sync_error) return t('trend.stale.syncFailed')
   if (m.load_error) return t('trend.stale.error')
   if (!m.latest_date) return t('common.noData')
   if (m.is_stale) return t('trend.stale.behind', { days: m.stale_days })
   return t('trend.stale.fresh')
 })
 
-/** 时效指示灯：最新常亮绿点，滞后琥珀，异常玫红 */
+/** 时效指示灯：最新常亮绿点，同步中琥珀呼吸，滞后/未连通琥珀，异常玫红 */
 const staleDot = computed(() => {
   const m = meta.value
-  if (!m || m.load_error) return 'bg-rose-400'
-  if (m.is_stale) return 'bg-amber-400'
+  if (isSyncing.value && !m?.latest_date) return 'bg-brand-400 animate-pulse'
+  if (!m || (m.load_error && !m.empty)) return 'bg-rose-400'
+  if (m.empty && m.last_sync_error) return 'bg-amber-400'
+  if (m.empty || m.is_stale) return 'bg-amber-400'
   return 'bg-emerald-400'
 })
 
@@ -675,11 +715,12 @@ const staleDot = computed(() => {
 const historyHint = computed(() => {
   const m = meta.value
   if (!m) return ''
+  if (m.empty) return ''
   if (m.load_error) return m.load_error
   if (isHistoricalView.value) {
     return t('trend.hint.historical', { date: viewingDate.value })
   }
-  if (!m.has_history) {
+  if (m.snapshot_days === 1 && !m.has_history) {
     return t('trend.hint.singleDay')
   }
   return ''
@@ -689,8 +730,8 @@ const historyHint = computed(() => {
 const hintClass = computed(() => {
   const m = meta.value
   if (!m) return 'text-c-placeholder'
-  if (m.load_error) return 'text-rose-400'
-  if (!m.has_history) return 'text-amber-300/85'
+  if (m.load_error && !m.empty) return 'text-rose-400'
+  if (m.snapshot_days === 1 && !m.has_history) return 'text-amber-300/85'
   return 'text-c-placeholder'
 })
 
@@ -703,7 +744,7 @@ function toggleOrder(): void {
 const maxGain = computed(() => {
   let max = 0
   for (const it of items.value) {
-    const v = it.mention_platforms.length ? it.like_count : it.stars_gained
+    const v = (it.mention_platforms ?? []).length ? it.like_count : it.stars_gained
     if (v > max) max = v
   }
   return max
@@ -727,7 +768,18 @@ watch(source, () => {
 })
 
 onMounted(() => {
-  void loadMeta()
+  void loadMeta().then(() => {
+    if (
+      !previewMode &&
+      !autoInitialAttempted &&
+      meta.value?.empty &&
+      !isSyncing.value &&
+      !meta.value?.last_sync_error
+    ) {
+      autoInitialAttempted = true
+      void onUpdate({ showDialog: false })
+    }
+  })
   void loadCalendar()
   void loadList()
   if (previewMode) void loadPreviewFavSet()
@@ -747,6 +799,9 @@ onMounted(() => {
   // 订阅后台自动更新事件（预览模式没有事件总线，跳过）
   if (!previewMode) {
     offTrendUpdated = onTrendUpdated(handleTrendUpdated)
+    offTrendUpdating = onTrendUpdating((flag) => {
+      remoteUpdating.value = flag
+    })
     // 订阅「更新数据」实时日志（仅 updating 期间展示）
     offTrendUpdateLog = onTrendUpdateLog((line) => {
       updateLogs.value.push(line)
@@ -762,6 +817,7 @@ onUnmounted(() => {
   if (!previewMode) favStore.release()
   document.removeEventListener('keydown', onHotkey)
   offTrendUpdated?.()
+  offTrendUpdating?.()
   offTrendUpdateLog?.()
   if (updateTimer) {
     clearInterval(updateTimer)
@@ -912,9 +968,9 @@ onUnmounted(() => {
             {{ t('trend.action.sourceSite') }}
           </el-button>
           <span class="mx-1.5 h-4 w-px bg-c-border" aria-hidden="true" />
-          <el-button size="small" type="primary" :loading="updating" @click="onUpdate">
+          <el-button size="small" type="primary" :loading="isSyncing" @click="onUpdate()">
             <el-icon class="mr-1"><Refresh /></el-icon>
-            {{ updating ? t('trend.action.updating') : t('trend.action.updateData') }}
+            {{ isSyncing ? t('trend.action.updating') : t('trend.action.updateData') }}
           </el-button>
         </div>
       </div>
@@ -1022,8 +1078,23 @@ onUnmounted(() => {
 
     <!-- 主体：仓库列表 -->
     <div class="min-h-0 flex-1 overflow-auto px-6 py-4">
+      <!-- 首次同步中：明确展示自动拉取进度，避免空黑屏 -->
+      <div v-if="isSyncing && items.length === 0" class="empty">
+        <p class="text-[13px] font-medium text-c-strong">{{ t('trend.empty.syncingTitle') }}</p>
+        <p class="mt-1.5 max-w-md text-[11.5px] leading-relaxed text-c-muted">
+          {{ t('trend.empty.syncingHint') }}
+        </p>
+        <div class="run-track mt-4 w-full max-w-xs">
+          <span class="run-bar is-indeterminate" />
+        </div>
+        <pre
+          v-if="updateLogs.length"
+          class="mt-3 max-h-28 w-full overflow-auto rounded-md border border-c-border-soft bg-c-bg px-2.5 py-2 text-left font-mono text-[11px] leading-relaxed text-c-muted whitespace-pre-wrap"
+        >{{ updateLogs.slice(-10).join('\n') }}</pre>
+      </div>
+
       <!-- 骨架：形状对齐真实行，加载完不跳版 -->
-      <div v-if="loading && items.length === 0" class="space-y-1.5">
+      <div v-else-if="loading && items.length === 0" class="space-y-1.5">
         <div v-for="k in 6" :key="k" class="skeleton-row">
           <div class="sk-rank" />
           <div class="min-w-0 flex-1 space-y-2">
@@ -1034,9 +1105,50 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <div v-else-if="error" class="empty">
+      <!-- 网络不通 / 超时 / 源站异常 / 解析失败：给出友好指引与重试/原站入口 -->
+      <div v-else-if="emptyKind === 'network_error' && items.length === 0" class="empty">
+        <p class="text-[13.5px] font-medium text-amber-300">{{ syncErrorCopy.title }}</p>
+        <p class="mt-1.5 max-w-md text-[12px] leading-relaxed text-c-secondary">
+          {{ syncErrorCopy.hint }}
+        </p>
+        <p
+          v-if="meta?.last_sync_error && meta.last_sync_error !== syncErrorCopy.title"
+          class="mt-2 max-w-md break-words font-mono text-[10.5px] text-c-placeholder"
+        >
+          {{ meta.last_sync_error }}
+        </p>
+        <div class="mt-4 flex flex-wrap items-center justify-center gap-2">
+          <el-button size="small" type="primary" :loading="isSyncing" @click="onUpdate()">
+            {{ t('trend.empty.retryFetch') }}
+          </el-button>
+          <el-button size="small" @click="openExternal(activeBoard?.url || 'https://trendshift.io/')">
+            {{ t('trend.empty.openSource') }}
+          </el-button>
+        </div>
+      </div>
+
+      <!-- 首次使用尚未获取过数据 -->
+      <div v-else-if="emptyKind === 'initial_empty' && items.length === 0" class="empty">
+        <p class="text-[13.5px] font-medium text-c-strong">{{ t('trend.empty.initialTitle') }}</p>
+        <p class="mt-1.5 max-w-md text-[12px] leading-relaxed text-c-muted">
+          {{ t('trend.empty.initialHint') }}
+        </p>
+        <div class="mt-4 flex flex-wrap items-center justify-center gap-2">
+          <el-button size="small" type="primary" :loading="isSyncing" @click="onUpdate()">
+            {{ t('trend.empty.fetchNow') }}
+          </el-button>
+          <el-button size="small" @click="openExternal(activeBoard?.url || 'https://trendshift.io/')">
+            {{ t('trend.empty.openSource') }}
+          </el-button>
+        </div>
+      </div>
+
+      <div v-else-if="error && items.length === 0" class="empty">
         <p class="text-[12.5px] text-c-secondary">{{ error }}</p>
-        <button type="button" class="tb mt-3" @click="loadList">{{ t('common.retry') }}</button>
+        <div class="mt-3 flex flex-wrap items-center justify-center gap-2">
+          <button type="button" class="tb" @click="loadList">{{ t('common.retry') }}</button>
+          <button type="button" class="tb" @click="onUpdate()">{{ t('trend.action.updateData') }}</button>
+        </div>
       </div>
 
       <div v-else-if="items.length === 0" class="empty">
@@ -1053,6 +1165,14 @@ onUnmounted(() => {
           @click="keyword = ''; onlyNew = false"
         >
           {{ t('trend.empty.clearFilters') }}
+        </button>
+        <button
+          v-else
+          type="button"
+          class="tb mt-3"
+          @click="onUpdate()"
+        >
+          {{ t('trend.action.updateData') }}
         </button>
       </div>
 

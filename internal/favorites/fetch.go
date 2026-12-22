@@ -103,7 +103,7 @@ func fetchRepoMetaOnce(ctx context.Context, client *http.Client, apiURL string) 
 		return RepoMeta{}, err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; bailiwork/1.0)")
+	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; BailiDesk/1.0)")
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
 
 	resp, err := client.Do(req)

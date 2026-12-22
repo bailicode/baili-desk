@@ -11,7 +11,7 @@ import { ref, watch } from 'vue'
 
 export type TrendViewMode = 'list' | 'card'
 
-const STORAGE_KEY = 'bailiwork.trend.view-mode'
+const STORAGE_KEY = 'bailidesk.trend.view-mode'
 
 function readInitial(): TrendViewMode {
   try {

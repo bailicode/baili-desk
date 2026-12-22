@@ -58,10 +58,10 @@ Switch to the **"Backup & Music"** group to use full hot-backup restore and musi
 ![Basic Settings Backup & Music group: Workbench data hot backup/restore and music account QR management](/images/en/settings-backup.webp)
 *Backup & Music group: view statistics for the Workbench DB, Note Assets and local security snapshots, one-click hot-export a ZIP backup or import, verify and stage a restore, with a music account QR login panel below*
 
-- **Hot-export of a consistent snapshot**: Uses SQLite's native hot snapshot to package the **Workbench DB (`baili-work.db`), `config.yaml` and all Note Assets (`notes/assets/`)** into a ZIP archive with a SHA-256 manifest; by default **excludes encryption keys** — when you need a private machine migration, you can opt to export AI Keys and the **Music Credential** as well.
+- **Hot-export of a consistent snapshot**: Uses SQLite's native hot snapshot to package the **Workbench DB (`baili-desk.db`), `config.yaml` and all Note Assets (`notes/assets/`)** into a ZIP archive with a SHA-256 manifest; by default **excludes encryption keys** — when you need a private machine migration, you can opt to export AI Keys and the **Music Credential** as well.
 - **Two-step startup-time safe restore**:
   1. Click "Restore from Backup Package…" and select a ZIP; the system first verifies the manifest and SHA-256 integrity, then pops up a preview of the backup time, source version, file and Note Asset counts and key status;
-  2. After you confirm staging, the system first keeps a safe snapshot of the live data under `~/.bailiwork/backups/`, then **atomically replaces it at the next app launch**, completely eliminating runtime file-lock corruption; before launch you can click "Cancel This Restore" or "Exit Now (takes effect when reopened)" at any time.
+  2. After you confirm staging, the system first keeps a safe snapshot of the live data under `~/.bailidesk/backups/`, then **atomically replaces it at the next app launch**, completely eliminating runtime file-lock corruption; before launch you can click "Cancel This Restore" or "Exit Now (takes effect when reopened)" at any time.
 - **Music Credential management**: Scan here to authorize your NetEase Cloud Music account and obtain a **Music Credential**, check the current login status or clear an old credential with one click to log in again (the credential is encrypted with a separate purpose and strictly isolated from the AI API Key).
 
 ---

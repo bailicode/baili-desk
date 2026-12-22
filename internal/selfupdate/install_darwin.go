@@ -24,15 +24,15 @@ func install(ctx context.Context, req InstallRequest) (InstallResult, error) {
 	}
 	defer detachDMG(mount)
 
-	src := filepath.Join(mount, "bailiwork.app")
+	src := filepath.Join(mount, "BailiDesk.app")
 	st, err := os.Stat(src)
 	if err != nil || !st.IsDir() {
-		return InstallResult{}, fmt.Errorf("DMG 中缺少 bailiwork.app")
+		return InstallResult{}, fmt.Errorf("DMG 中缺少 BailiDesk.app")
 	}
 
 	target := currentAppBundle(req.ExecutablePath)
 	if target == "" || !dirWritable(filepath.Dir(target)) {
-		manual := filepath.Join(req.UpdatesDir, "bailiwork.app")
+		manual := filepath.Join(req.UpdatesDir, "BailiDesk.app")
 		if err := copyBundle(ctx, src, manual); err != nil {
 			return InstallResult{}, err
 		}
@@ -95,7 +95,7 @@ func detachDMG(mount string) {
 func currentAppBundle(executable string) string {
 	path, err := filepath.Abs(executable)
 	if err != nil || path == "" {
-		return filepath.Join("/Applications", "bailiwork.app")
+		return filepath.Join("/Applications", "BailiDesk.app")
 	}
 	for {
 		if strings.EqualFold(filepath.Ext(path), ".app") {
@@ -107,11 +107,11 @@ func currentAppBundle(executable string) string {
 		}
 		path = parent
 	}
-	return filepath.Join("/Applications", "bailiwork.app")
+	return filepath.Join("/Applications", "BailiDesk.app")
 }
 
 func dirWritable(dir string) bool {
-	f, err := os.CreateTemp(dir, ".bailiwork-write-test-")
+	f, err := os.CreateTemp(dir, ".BailiDesk-write-test-")
 	if err != nil {
 		return false
 	}

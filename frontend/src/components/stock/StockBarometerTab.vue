@@ -10,7 +10,7 @@ import { computed, ref } from 'vue'
 import type { EChartsCoreOption } from 'echarts/core'
 import { ArrowDown, ArrowRight, ArrowUp, Refresh, WarningFilled } from '@element-plus/icons-vue'
 
-import EChart from '@/components/baili-work/EChart.vue'
+import EChart from '@/components/baili-desk/EChart.vue'
 import type {
   DistributionBucket,
   LimitUpStock,

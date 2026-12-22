@@ -31,7 +31,7 @@ func Download(ctx context.Context, client *http.Client, asset UpdateAsset, destD
 	if err != nil {
 		return "", fmt.Errorf("构造下载请求失败: %w", err)
 	}
-	req.Header.Set("User-Agent", "bailiwork-updater")
+	req.Header.Set("User-Agent", "BailiDesk-updater")
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("下载更新包失败: %w", err)
@@ -123,7 +123,7 @@ func FetchChecksums(ctx context.Context, client *http.Client, asset UpdateAsset)
 	if err != nil {
 		return nil, fmt.Errorf("构造校验清单请求失败: %w", err)
 	}
-	req.Header.Set("User-Agent", "bailiwork-updater")
+	req.Header.Set("User-Agent", "BailiDesk-updater")
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("下载校验清单失败: %w", err)

@@ -580,4 +580,4 @@ export const KLINE_PERIODS: ReadonlyArray<{ key: KLinePeriod; label: string }> =
 /** 行业缺失在前端的筛选键与展示名，须与后端一致。 */
 export const STOCK_INDUSTRY_UNKNOWN = 'unknown'
 export const STOCK_INDUSTRY_UNKNOWN_LABEL = '未分类'
-export const STOCK_VIEW_KEY = 'bailiwork.stock-market.view-mode'
+export const STOCK_VIEW_KEY = 'bailidesk.stock-market.view-mode'

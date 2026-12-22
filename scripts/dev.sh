@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# baili-work 开发/构建启动脚本（Linux / macOS）
+# BailiDesk 开发/构建启动脚本（Linux / macOS）
 # 兼容 macOS 自带 Bash 3.2 与 Linux Bash 4/5。
 #
 # 功能（与 scripts/dev.ps1 / .github/workflows/build.yml 对齐）：
-#   1. 检查配置与用户数据目录 ~/.bailiwork/；
+#   1. 检查配置与用户数据目录 ~/.bailidesk/；
 #   2. 检查系统依赖（macOS: Xcode CLT；Linux: C 编译器 / pkg-config / GTK3 / WebKit2GTK）；
 #   3. 检查 Go / Node.js / npm；
 #   4. 检查 Wails CLI 是否与 go.mod 版本一致，不一致时可提示自动升级；
@@ -79,7 +79,7 @@ trap cleanup EXIT
 
 print_usage() {
     cat <<'EOF'
-baili-work 开发/构建启动脚本（Linux / macOS）
+BailiDesk 开发/构建启动脚本（Linux / macOS）
 
 用法：
   ./scripts/dev.sh [dev|build] [选项] [-- <额外 wails 参数>]
@@ -255,7 +255,7 @@ fi
 # 1. 检查配置与用户数据目录（与 Go internal/config.Load 查找顺序一致）
 # ---------------------------------------------------------------------------
 write_step "检查配置与数据目录 ..."
-USER_DATA_DIR="${HOME}/.bailiwork"
+USER_DATA_DIR="${HOME}/.bailidesk"
 USER_CONFIG_PATH="${USER_DATA_DIR}/config.yaml"
 ACTIVE_CONFIG=""
 for candidate in \
@@ -533,10 +533,11 @@ APP_VERSION="$(node -p "require('./frontend/package.json').version")"
 APP_COMMIT="$(git -C "${PROJECT_ROOT}" rev-parse --short HEAD 2>/dev/null || echo dev)"
 APP_BUILDTIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 VERSION_PKG="github.com/bailicode/baili-desk/internal/version"
-LDFLAGS="-X ${VERSION_PKG}.Version=${APP_VERSION} -X ${VERSION_PKG}.Commit=${APP_COMMIT} -X ${VERSION_PKG}.BuildTime=${APP_BUILDTIME}"
+LDFLAGS="-s -w -buildid= -X ${VERSION_PKG}.Version=${APP_VERSION} -X ${VERSION_PKG}.Commit=${APP_COMMIT} -X ${VERSION_PKG}.BuildTime=${APP_BUILDTIME}"
 dim "版本 ${APP_VERSION} · 提交 ${APP_COMMIT} · 构建时间 ${APP_BUILDTIME}"
 
 WAILS_BUILD_ARGS=()
+WAILS_BUILD_ARGS[${#WAILS_BUILD_ARGS[@]}]="-trimpath"
 WAILS_BUILD_ARGS[${#WAILS_BUILD_ARGS[@]}]="-platform"
 WAILS_BUILD_ARGS[${#WAILS_BUILD_ARGS[@]}]="${HOST_OS}/${BUILD_ARCH}"
 
@@ -557,18 +558,21 @@ if [ "${HOST_OS}" = "darwin" ]; then
         dim "交叉编译 macOS Intel (amd64)：注入 -arch x86_64 CGO 参数"
         CGO_CFLAGS="${CGO_CFLAGS:+${CGO_CFLAGS} }-arch x86_64" \
         CGO_LDFLAGS="${CGO_LDFLAGS:+${CGO_LDFLAGS} }-arch x86_64" \
+        GOFLAGS="${GOFLAGS:+${GOFLAGS} }-buildvcs=false" \
         wails build ${WAILS_BUILD_ARGS[@]+"${WAILS_BUILD_ARGS[@]}"}
     elif [ "${BUILD_ARCH}" = "arm64" ] && [ "${HOST_ARCH}" = "amd64" ]; then
         dim "交叉编译 macOS Apple Silicon (arm64)：注入 -arch arm64 CGO 参数"
         CGO_CFLAGS="${CGO_CFLAGS:+${CGO_CFLAGS} }-arch arm64" \
         CGO_LDFLAGS="${CGO_LDFLAGS:+${CGO_LDFLAGS} }-arch arm64" \
+        GOFLAGS="${GOFLAGS:+${GOFLAGS} }-buildvcs=false" \
         wails build ${WAILS_BUILD_ARGS[@]+"${WAILS_BUILD_ARGS[@]}"}
     else
+        GOFLAGS="${GOFLAGS:+${GOFLAGS} }-buildvcs=false" \
         wails build ${WAILS_BUILD_ARGS[@]+"${WAILS_BUILD_ARGS[@]}"}
     fi
 
-    APP_BUNDLE="${BUILD_DIR}/bailiwork.app"
-    BIN_PATH="${APP_BUNDLE}/Contents/MacOS/bailiwork"
+    APP_BUNDLE="${BUILD_DIR}/BailiDesk.app"
+    BIN_PATH="${APP_BUNDLE}/Contents/MacOS/BailiDesk"
     if [ ! -d "${APP_BUNDLE}" ] || [ ! -x "${BIN_PATH}" ]; then
         err "构建未生成预期的应用包：${APP_BUNDLE}"
         exit 1
@@ -587,12 +591,13 @@ if [ "${HOST_OS}" = "darwin" ]; then
 
     info "构建完成！应用包：${APP_BUNDLE}"
     if [ "${DO_PACKAGE}" -eq 0 ]; then
-        dim "提示：bailiwork.app 为目录，跳过 build/bin/SHA256SUMS.txt；如需 DMG/ZIP 与校验清单请加 --package。"
+        dim "提示：BailiDesk.app 为目录，跳过 build/bin/SHA256SUMS.txt；如需 DMG/ZIP 与校验清单请加 --package。"
     fi
 else
+    GOFLAGS="${GOFLAGS:+${GOFLAGS} }-buildvcs=false" \
     wails build ${WAILS_BUILD_ARGS[@]+"${WAILS_BUILD_ARGS[@]}"}
 
-    BIN_PATH="${BUILD_DIR}/bailiwork"
+    BIN_PATH="${BUILD_DIR}/BailiDesk"
     if [ ! -x "${BIN_PATH}" ]; then
         err "构建未生成预期的可执行文件：${BIN_PATH}"
         exit 1
@@ -607,7 +612,7 @@ fi
 # ---------------------------------------------------------------------------
 if [ "${DO_PACKAGE}" -eq 1 ]; then
     mkdir -p "${OUTPUT_DIR}"
-    STAGE_TMP="$(mktemp -d "${TMPDIR:-/tmp}/bailiwork-pkg.XXXXXX")"
+    STAGE_TMP="$(mktemp -d "${TMPDIR:-/tmp}/BailiDesk-pkg.XXXXXX")"
 
     if [ "${HOST_OS}" = "darwin" ]; then
         write_step "打包 macOS DMG 与 ZIP ..."
@@ -627,9 +632,9 @@ if [ "${DO_PACKAGE}" -eq 1 ]; then
             *) ARCH_LABEL="${BUILD_ARCH}" ;;
         esac
 
-        OUTPUT_NAME="bailiwork-macos-${BUILD_ARCH}"
-        APP_BUNDLE="${BUILD_DIR}/bailiwork.app"
-        cp -R "${APP_BUNDLE}" "${STAGE_TMP}/bailiwork.app"
+        OUTPUT_NAME="BailiDesk-macos-${BUILD_ARCH}"
+        APP_BUNDLE="${BUILD_DIR}/BailiDesk.app"
+        cp -R "${APP_BUNDLE}" "${STAGE_TMP}/BailiDesk.app"
         for doc in LICENSE NOTICE DISCLAIMER.md THIRD_PARTY_NOTICES.md; do
             if [ -f "${PROJECT_ROOT}/${doc}" ]; then
                 cp "${PROJECT_ROOT}/${doc}" "${STAGE_TMP}/"
@@ -638,20 +643,20 @@ if [ "${DO_PACKAGE}" -eq 1 ]; then
         ln -s /Applications "${STAGE_TMP}/Applications"
 
         cat > "${STAGE_TMP}/README.txt" <<EOF
-百里觅码工作台（bailiwork）${APP_VERSION} - macOS (${ARCH_LABEL})
+百里工作台（BailiDesk）${APP_VERSION} - macOS (${ARCH_LABEL})
 ========================================
-作者：百里觅码 (yezihack) | 主页：https://7778880.xyz | 邮箱：findhtop@163.com
+作者：百里觅码 (bailicode) | 主页：https://desk.bailicode.com | 邮箱：hi@bailicode.com
 开源协议：Apache-2.0（详见 LICENSE 与 NOTICE）| 免责声明见 DISCLAIMER.md
 
-1. 将 bailiwork.app 拖入 Applications（应用程序）文件夹即可使用。
+1. 将 BailiDesk.app 拖入 Applications（应用程序）文件夹即可使用。
 2. 首次打开若 macOS 提示“无法验证开发者”或“已损坏”，请在终端执行一次：
-   xattr -cr /Applications/bailiwork.app
-   或右键 bailiwork.app -> 打开。
-3. 数据与配置统一保存在 ~/.bailiwork/，首次启动会自动生成默认 config.yaml。
+   xattr -cr /Applications/BailiDesk.app
+   或右键 BailiDesk.app -> 打开。
+3. 数据与配置统一保存在 ~/.bailidesk/，首次启动会自动生成默认 config.yaml。
 EOF
 
         hdiutil create \
-            -volname "百里觅码工作台" \
+            -volname "百里工作台" \
             -srcfolder "${STAGE_TMP}" \
             -ov \
             -format UDZO \
@@ -672,13 +677,13 @@ EOF
             exit 1
         fi
 
-        OUTPUT_NAME="bailiwork-linux-${BUILD_ARCH}"
+        OUTPUT_NAME="BailiDesk-linux-${BUILD_ARCH}"
         STAGE_DIR="${STAGE_TMP}/${OUTPUT_NAME}"
         mkdir -p "${STAGE_DIR}"
-        cp "${BUILD_DIR}/bailiwork" "${STAGE_DIR}/bailiwork"
-        chmod +x "${STAGE_DIR}/bailiwork"
+        cp "${BUILD_DIR}/BailiDesk" "${STAGE_DIR}/BailiDesk"
+        chmod +x "${STAGE_DIR}/BailiDesk"
         if [ -f "${PROJECT_ROOT}/build/appicon.png" ]; then
-            cp "${PROJECT_ROOT}/build/appicon.png" "${STAGE_DIR}/bailiwork.png"
+            cp "${PROJECT_ROOT}/build/appicon.png" "${STAGE_DIR}/BailiDesk.png"
         fi
         for doc in LICENSE NOTICE DISCLAIMER.md THIRD_PARTY_NOTICES.md; do
             if [ -f "${PROJECT_ROOT}/${doc}" ]; then
@@ -686,34 +691,34 @@ EOF
             fi
         done
 
-        cat > "${STAGE_DIR}/bailiwork.desktop" <<'EOF'
+        cat > "${STAGE_DIR}/BailiDesk.desktop" <<'EOF'
 [Desktop Entry]
-Name=百里觅码工作台
-GenericName=Bailiwork
+Name=百里工作台
+GenericName=BailiDesk
 Comment=本地优先桌面工作台
-Exec=bailiwork
-Icon=bailiwork
+Exec=BailiDesk
+Icon=BailiDesk
 Terminal=false
 Type=Application
 Categories=Utility;Development;
-StartupWMClass=bailiwork
+StartupWMClass=BailiDesk
 EOF
 
         cat > "${STAGE_DIR}/README.txt" <<EOF
-百里觅码工作台（bailiwork）${APP_VERSION} - Linux (${BUILD_ARCH})
+百里工作台（BailiDesk）${APP_VERSION} - Linux (${BUILD_ARCH})
 ========================================
-作者：百里觅码 (yezihack) | 主页：https://7778880.xyz | 邮箱：findhtop@163.com
+作者：百里觅码 (bailicode) | 主页：https://desk.bailicode.com | 邮箱：hi@bailicode.com
 开源协议：Apache-2.0（详见 LICENSE 与 NOTICE）| 免责声明见 DISCLAIMER.md
 
-1. 直接运行 ./bailiwork 启动；系统需安装 GTK3 与 WebKit2GTK 4.1 运行库：
+1. 直接运行 ./BailiDesk 启动；系统需安装 GTK3 与 WebKit2GTK 4.1 运行库：
    Ubuntu / Debian: sudo apt install libgtk-3-0t64 libwebkit2gtk-4.1-0
    Fedora:          sudo dnf install gtk3 webkit2gtk4.1
    Arch Linux:      sudo pacman -S gtk3 webkit2gtk-4.1
 2. 可选桌面快捷方式安装：
-   cp bailiwork ~/.local/bin/
-   cp bailiwork.png ~/.local/share/icons/bailiwork.png
-   cp bailiwork.desktop ~/.local/share/applications/
-3. 数据与配置统一保存在 ~/.bailiwork/，首次启动会自动生成默认 config.yaml。
+   cp BailiDesk ~/.local/bin/
+   cp BailiDesk.png ~/.local/share/icons/BailiDesk.png
+   cp BailiDesk.desktop ~/.local/share/applications/
+3. 数据与配置统一保存在 ~/.bailidesk/，首次启动会自动生成默认 config.yaml。
 EOF
 
         tar -C "${STAGE_TMP}" -czf "${OUTPUT_DIR}/${OUTPUT_NAME}.tar.gz" "${OUTPUT_NAME}"
@@ -732,16 +737,16 @@ fi
 if [ "${DO_RUN}" -eq 1 ]; then
     write_step "运行构建产物 ..."
     if [ "${HOST_OS}" = "darwin" ]; then
-        APP_BUNDLE="${BUILD_DIR}/bailiwork.app"
+        APP_BUNDLE="${BUILD_DIR}/BailiDesk.app"
         if has_cmd open; then
             open "${APP_BUNDLE}"
         else
-            "${APP_BUNDLE}/Contents/MacOS/bailiwork"
+            "${APP_BUNDLE}/Contents/MacOS/BailiDesk"
         fi
     else
         if [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
             warn "提示：未检测到 DISPLAY 或 WAYLAND_DISPLAY 环境变量，无图形界面环境下可能无法启动窗口。"
         fi
-        "${BUILD_DIR}/bailiwork"
+        "${BUILD_DIR}/BailiDesk"
     fi
 fi

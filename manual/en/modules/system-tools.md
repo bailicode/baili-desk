@@ -14,7 +14,7 @@ The **System Tools** group targets development and debugging, network troublesho
 ### Core Capabilities
 
 - **Local static hardware spec panel**: On page mount, reads and caches once the local CPU model and core topology, memory module generation/frequency/slot details (DDR4/DDR5), graphics card information and motherboard BIOS specs.
-- **AI Chinese software-name annotation**: Ships with a Chinese/English dictionary of common system and development software; unfamiliar executable names can be auto-annotated with Chinese descriptions via AI once AI integration is enabled and cached locally at `~/.bailiwork/process-names.zh.json`.
+- **AI Chinese software-name annotation**: Ships with a Chinese/English dictionary of common system and development software; unfamiliar executable names can be auto-annotated with Chinese descriptions via AI once AI integration is enabled and cached locally at `~/.bailidesk/process-names.zh.json`.
 - **Three-tier resource perspective**:
   1. Top whole-machine summary card (total processes / software count / CPU / Working Set memory / dedicated GPU memory);
   2. A global share pie chart intuitively showing the biggest resource consumers;

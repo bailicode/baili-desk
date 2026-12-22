@@ -144,7 +144,7 @@ func fetchOne(ctx context.Context, client *http.Client, endpoint string) (Locati
 	if err != nil {
 		return Location{}, err
 	}
-	req.Header.Set("User-Agent", "bailiwork-theme-auto/1.0")
+	req.Header.Set("User-Agent", "BailiDesk-theme-auto/1.0")
 	req.Header.Set("Accept", "application/json")
 
 	resp, err := client.Do(req)

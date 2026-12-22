@@ -36,5 +36,8 @@ func (a *App) CompleteOnboarding(mods modules.Config) error {
 			return err
 		}
 	}
+	if snapshot.Enabled(modules.TrendShift) {
+		a.maybeStartInitialTrendFetch()
+	}
 	return nil
 }

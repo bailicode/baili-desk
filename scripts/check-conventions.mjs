@@ -197,9 +197,9 @@ if (existsSync(countdownDir)) {
     }
   }
 }
-const dashCountdownVue = join(ROOT, 'frontend/src/components/baili-work/DashboardCountdownCard.vue')
+const dashCountdownVue = join(ROOT, 'frontend/src/components/baili-desk/DashboardCountdownCard.vue')
 if (existsSync(dashCountdownVue)) {
-  const src = read('frontend/src/components/baili-work/DashboardCountdownCard.vue')
+  const src = read('frontend/src/components/baili-desk/DashboardCountdownCard.vue')
   if (/repeat\(\s*auto-fill\s*,\s*minmax\(/.test(src)) {
     note('ui: DashboardCountdownCard.vue must use auto-fit (>=290px) rather than auto-fill so 1-2 imminent items do not crowd and truncate')
   }
@@ -216,11 +216,11 @@ if (versionCheck.status !== 0) {
 }
 
 // 13. Memory & performance lifecycle guardrails (/baili-fix strict permanent gates).
-const viewContainer = read('frontend/src/components/baili-work/ViewContainer.vue')
+const viewContainer = read('frontend/src/components/baili-desk/ViewContainer.vue')
 if (!/touchWeightedTabCache/.test(viewContainer) || !/evictIdleTabs/.test(viewContainer)) {
   note('memory: ViewContainer.vue must enforce weighted KeepAlive budget (touchWeightedTabCache) and idle TTL hibernation (evictIdleTabs)')
 }
-const echartVue = read('frontend/src/components/baili-work/EChart.vue')
+const echartVue = read('frontend/src/components/baili-desk/EChart.vue')
 if (!/useTabActive/.test(echartVue) || !/\.dispose\(\)/.test(echartVue)) {
   note('memory: EChart.vue must use useTabActive and dispose() charts on deactivation')
 }
@@ -320,7 +320,7 @@ const autostartGo = read('internal/autostart/autostart.go')
 if (!/<string>com\.bailicode\.desk<\/string>/.test(darwinPlist) || !/MacLabel\s*=\s*"com\.bailicode\.desk"/.test(autostartGo)) {
   note('brand: build/darwin/Info.plist and internal/autostart/autostart.go must use com.bailicode.desk')
 }
-const brandTextExts = new Set(['.ts', '.js', '.mjs', '.mts', '.vue', '.go', '.html', '.svg', '.css', '.md', '.yml', '.yaml', '.json', '.iss', '.plist'])
+const brandTextExts = new Set(['.ts', '.js', '.mjs', '.mts', '.vue', '.go', '.html', '.svg', '.css', '.md', '.yml', '.yaml', '.json', '.iss', '.plist', '.sh', '.ps1', '.cmd'])
 function walkBrandFiles(relPath) {
   const full = join(ROOT, relPath)
   if (!existsSync(full)) return []
@@ -352,6 +352,8 @@ const brandTargets = [
   ...walkBrandFiles('.github'),
   ...walkBrandFiles('landing'),
   ...walkBrandFiles('manual'),
+  ...walkBrandFiles('scripts').filter((p) => p !== 'scripts/check-conventions.mjs'),
+  ...walkBrandFiles('frontend/tests'),
 ]
 const staleBrandTokens = ['7778880.xyz', 'findhtop@163.com', 'com.yezihack.', '百里觅码工作台', '百里觅码ワークベンチ', 'yezihack']
 for (const rel of brandTargets) {
@@ -363,6 +365,122 @@ for (const rel of brandTargets) {
     if (content.includes(token)) {
       note(`brand: stale token '${token}' found in ${rel}`)
     }
+  }
+}
+
+// 15. BailiDesk binary, packaging, script, CI & self-updater naming parity guardrails (/baili-fix strict permanent gates).
+const wailsJson = JSON.parse(read('wails.json'))
+if (wailsJson.name !== 'BailiDesk' || wailsJson.outputfilename !== 'BailiDesk') {
+  note(`naming: wails.json must set name and outputfilename to "BailiDesk" (got name=${wailsJson.name}, outputfilename=${wailsJson.outputfilename})`)
+}
+const makefile = read('Makefile')
+if (!/^APP_NAME\s*:=\s*BailiDesk\s*$/m.test(makefile)) {
+  note('naming: Makefile must set APP_NAME := BailiDesk')
+}
+const installerIss = read('build/installer.iss')
+for (const req of [
+  '#define MyAppName "百里工作台"',
+  '#define MyAppExeName "BailiDesk.exe"',
+  'OutputBaseFilename=BailiDesk-Setup-',
+  'Source: "bin\\BailiDesk.exe"',
+]) {
+  if (!installerIss.includes(req)) note(`naming: build/installer.iss missing ${req}`)
+}
+const buildYml = read('.github/workflows/build.yml')
+for (const req of [
+  'APP_NAME: BailiDesk',
+  'BailiDesk-windows-amd64',
+  'BailiDesk-macos-arm64',
+  'BailiDesk-linux-amd64',
+  'build/bin/BailiDesk.app',
+  'build/bin/BailiDesk',
+  'artifacts/BailiDesk-*',
+]) {
+  if (!buildYml.includes(req)) note(`naming: .github/workflows/build.yml missing ${req}`)
+}
+for (const bad of ['bailidesk.exe', 'bailidesk.app', 'bailidesk.desktop', 'bailidesk-Setup-', 'bailidesk-windows-', 'bailidesk-macos-', 'bailidesk-linux-']) {
+  if (buildYml.includes(bad)) note(`naming: .github/workflows/build.yml still contains legacy token '${bad}'`)
+}
+const cfPagesYml = read('.github/workflows/cf-pages.yml')
+if (!cfPagesYml.includes('url: https://desk.bailicode.com') || cfPagesYml.includes('bailidesk.pages.dev')) {
+  note('naming: .github/workflows/cf-pages.yml must use url: https://desk.bailicode.com (no bailidesk.pages.dev)')
+}
+const scriptLegacyTokens = ['bailidesk.exe', 'bailidesk.app', 'bailidesk.desktop', 'bailidesk-macos-', 'bailidesk-linux-', '/bailidesk"']
+for (const rel of ['scripts/dev.ps1', 'scripts/dev.cmd', 'scripts/build.cmd', 'scripts/dev.sh', 'scripts/build.sh']) {
+  const txt = read(rel)
+  for (const bad of scriptLegacyTokens) {
+    if (txt.includes(bad)) note(`naming: ${rel} still contains legacy token '${bad}'`)
+  }
+}
+for (const rel of ['scripts/dev.cmd', 'scripts/build.cmd']) {
+  const buf = readFileSync(join(ROOT, rel))
+  for (let i = 0; i < buf.length; i++) {
+    if (buf[i] > 0x7f) {
+      note(`encoding: ${rel} must stay pure ASCII (non-ASCII byte 0x${buf[i].toString(16)} at offset ${i})`)
+      break
+    }
+    if (buf[i] === 0x0a && (i === 0 || buf[i - 1] !== 0x0d)) {
+      note(`encoding: ${rel} must use CRLF line endings (bare LF at offset ${i})`)
+      break
+    }
+  }
+}
+for (const rel of ['scripts/dev.sh', 'scripts/build.sh']) {
+  const buf = readFileSync(join(ROOT, rel))
+  if (buf.includes(0x0d)) note(`encoding: ${rel} must use LF line endings (found CR byte)`)
+}
+{
+  const psBuf = readFileSync(join(ROOT, 'scripts/dev.ps1'))
+  if (psBuf.length < 3 || psBuf[0] !== 0xef || psBuf[1] !== 0xbb || psBuf[2] !== 0xbf) {
+    note('encoding: scripts/dev.ps1 must stay UTF-8 with BOM')
+  }
+}
+const selfUpdateGh = read('internal/selfupdate/github.go')
+for (const req of [
+  '"BailiDesk-windows-amd64-Setup.exe"',
+  '"BailiDesk-windows-arm64-Setup.exe"',
+  '"BailiDesk-macos-amd64.dmg"',
+  '"BailiDesk-macos-arm64.dmg"',
+  '"BailiDesk-linux-amd64.tar.gz"',
+  '"BailiDesk-linux-arm64.tar.gz"',
+]) {
+  if (!selfUpdateGh.includes(req)) note(`naming: internal/selfupdate/github.go missing asset ${req}`)
+}
+if (!read('internal/selfupdate/install_darwin.go').includes('"BailiDesk.app"')) {
+  note('naming: internal/selfupdate/install_darwin.go must reference "BailiDesk.app"')
+}
+if (!read('internal/selfupdate/install_linux.go').includes('"BailiDesk"')) {
+  note('naming: internal/selfupdate/install_linux.go must reference "BailiDesk"')
+}
+if (!/const\s+SelfProcessName\s*=\s*"BailiDesk"/.test(read('internal/app/dashboard.go'))) {
+  note('naming: internal/app/dashboard.go must set SelfProcessName = "BailiDesk"')
+}
+const cliSrcForNaming = read('internal/cli/cli.go')
+if (!/Use:\s*"BailiDesk"/.test(cliSrcForNaming) || !/ProgramName:\s*"BailiDesk"/.test(cliSrcForNaming)) {
+  note('naming: internal/cli/cli.go must set Use: "BailiDesk" and ProgramName: "BailiDesk"')
+}
+const autostartSrc = read('internal/autostart/autostart.go')
+if (!/ValueName\s*=\s*"BailiDesk"/.test(autostartSrc) || !/LinuxDesktopName\s*=\s*"BailiDesk\.desktop"/.test(autostartSrc)) {
+  note('naming: internal/autostart/autostart.go must set ValueName = "BailiDesk" and LinuxDesktopName = "BailiDesk.desktop"')
+}
+const docNamingTargets = [
+  'README.md',
+  'README.en.md',
+  'README.ja.md',
+  'NOTICE',
+  'DISCLAIMER.md',
+  'THIRD_PARTY_NOTICES.md',
+  'landing/index.html',
+  'manual/.vitepress/config.mts',
+  'frontend/src/i18n/locales/about.ts',
+  ...walkBrandFiles('manual').filter((p) => p.endsWith('.md')),
+]
+const legacyArtifactTokens = ['bailidesk.exe', 'bailidesk.app', 'bailidesk.desktop', 'bailidesk-windows-', 'bailidesk-macos-', 'bailidesk-linux-']
+for (const rel of docNamingTargets) {
+  const txt = read(rel)
+  if (/(?<!\.)\bbailidesk\b/.test(txt)) note(`naming: ${rel} still contains lowercase brand token 'bailidesk' (expected 'BailiDesk' or '.bailidesk')`)
+  for (const bad of legacyArtifactTokens) {
+    if (txt.includes(bad)) note(`naming: ${rel} still contains legacy artifact token '${bad}'`)
   }
 }
 

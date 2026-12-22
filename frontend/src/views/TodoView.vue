@@ -102,11 +102,11 @@ import type {
 type TodoViewMode = 'list' | 'board'
 type TodoSplitLayout = 'split' | 'stack'
 
-const VIEW_MODE_KEY = 'bailiwork.todo.view-mode'
-const STRATIFY_KEY = 'bailiwork.todo.stratify'
-const SPLIT_LAYOUT_KEY = 'bailiwork.todo.split-layout'
-const RAIL_OPEN_KEY = 'bailiwork.todo.rail-open'
-const COLLAPSED_IDS_KEY = 'bailiwork.todo.collapsed-ids'
+const VIEW_MODE_KEY = 'bailidesk.todo.view-mode'
+const STRATIFY_KEY = 'bailidesk.todo.stratify'
+const SPLIT_LAYOUT_KEY = 'bailidesk.todo.split-layout'
+const RAIL_OPEN_KEY = 'bailidesk.todo.rail-open'
+const COLLAPSED_IDS_KEY = 'bailidesk.todo.collapsed-ids'
 
 function readStorage(key: string): string | null {
   try {

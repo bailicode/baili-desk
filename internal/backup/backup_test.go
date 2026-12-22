@@ -13,7 +13,7 @@ import (
 func TestExportInspectStageAndApplyRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	userDir := t.TempDir()
-	dbPath := filepath.Join(userDir, "baili-work.db")
+	dbPath := filepath.Join(userDir, "baili-desk.db")
 	cfgPath := filepath.Join(userDir, "config.yaml")
 	procPath := filepath.Join(userDir, "process-names.zh.json")
 	assetsDir := filepath.Join(userDir, "notes", "assets")
@@ -149,7 +149,7 @@ func TestInspectRejectsTamperedAndZipSlip(t *testing.T) {
 	}
 	zw2 := zip.NewWriter(f2)
 	mw, _ := zw2.Create(manifestFileName)
-	_, _ = mw.Write([]byte(`{"schemaVersion":1,"createdAt":"2026-12-16T00:00:00Z","files":[{"path":"baili-work.db","size":16,"sha256":"0000000000000000000000000000000000000000000000000000000000000000"}]}`))
+	_, _ = mw.Write([]byte(`{"schemaVersion":1,"createdAt":"2026-12-16T00:00:00Z","files":[{"path":"baili-desk.db","size":16,"sha256":"0000000000000000000000000000000000000000000000000000000000000000"}]}`))
 	dw, _ := zw2.Create(dbEntryName)
 	_, _ = dw.Write(sqliteMagicHeader)
 	_ = zw2.Close()

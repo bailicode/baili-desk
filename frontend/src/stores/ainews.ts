@@ -3,7 +3,7 @@ import { ref } from 'vue'
 
 import type { AINewsLang } from '@/types/ainews'
 
-const LANG_KEY = 'bailiwork.ainews.lang'
+const LANG_KEY = 'bailidesk.ainews.lang'
 
 function readSavedLang(): AINewsLang {
   try {

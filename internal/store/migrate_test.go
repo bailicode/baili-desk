@@ -12,12 +12,12 @@ import (
 
 // TestMigrateLegacyMergesAllDatabases 是「工作台库」改造的回归测试：
 // 旧版三个分散库（主库 / -todo / -favorites）的数据必须完整合并进同一个
-// data/baili-work.db，且密钥密文跨文件复制后仍可解密，重复执行保持幂等。
+// data/baili-desk.db，且密钥密文跨文件复制后仍可解密，重复执行保持幂等。
 func TestMigrateLegacyMergesAllDatabases(t *testing.T) {
 	dir := t.TempDir()
-	oldMain := filepath.Join(dir, "baili-work.db")
-	oldTodo := filepath.Join(dir, "baili-work-todo.db")
-	oldFav := filepath.Join(dir, "baili-work-favorites.db")
+	oldMain := filepath.Join(dir, "baili-desk.db")
+	oldTodo := filepath.Join(dir, "baili-desk-todo.db")
+	oldFav := filepath.Join(dir, "baili-desk-favorites.db")
 
 	// 旧主库：settings + secrets（密文）
 	legacyMain, err := Open(oldMain, DefaultKeyProvider)
@@ -61,7 +61,7 @@ func TestMigrateLegacyMergesAllDatabases(t *testing.T) {
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
 		t.Fatalf("创建 data 目录失败: %v", err)
 	}
-	target := filepath.Join(dataDir, "baili-work.db")
+	target := filepath.Join(dataDir, "baili-desk.db")
 	st, err := Open(target, DefaultKeyProvider)
 	if err != nil {
 		t.Fatalf("打开工作台库失败: %v", err)
@@ -137,7 +137,7 @@ func TestMigrateLegacyMergesAllDatabases(t *testing.T) {
 }
 
 func TestLegacyPathsExcludesCurrent(t *testing.T) {
-	paths := LegacyPaths("./data/baili-work.db")
+	paths := LegacyPaths("./data/baili-desk.db")
 	seen := map[string]bool{}
 	for _, l := range paths {
 		c := filepath.Clean(l.Path)
@@ -145,16 +145,16 @@ func TestLegacyPathsExcludesCurrent(t *testing.T) {
 			t.Fatalf("LegacyPaths 出现重复路径: %s", l.Path)
 		}
 		seen[c] = true
-		if c == filepath.Clean("./data/baili-work.db") {
+		if c == filepath.Clean("./data/baili-desk.db") {
 			t.Fatalf("LegacyPaths 不应包含当前工作台库路径: %s", l.Path)
 		}
 	}
 	for _, want := range []string{
-		filepath.Clean("./baili-work.db"),
-		filepath.Clean("./baili-work-todo.db"),
-		filepath.Clean("./baili-work-favorites.db"),
-		filepath.Clean("./data/baili-work-todo.db"),
-		filepath.Clean("./data/baili-work-favorites.db"),
+		filepath.Clean("./baili-desk.db"),
+		filepath.Clean("./baili-desk-todo.db"),
+		filepath.Clean("./baili-desk-favorites.db"),
+		filepath.Clean("./data/baili-desk-todo.db"),
+		filepath.Clean("./data/baili-desk-favorites.db"),
 	} {
 		if !seen[want] {
 			t.Errorf("LegacyPaths 缺少 %s（实际 %v）", want, paths)

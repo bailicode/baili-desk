@@ -11,7 +11,7 @@ import { useTabActive } from '@/composables/useTabActive'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Refresh, Timer } from '@element-plus/icons-vue'
 import type { EChartsCoreOption } from 'echarts/core'
-import EChart from '@/components/baili-work/EChart.vue'
+import EChart from '@/components/baili-desk/EChart.vue'
 import {
   addCheckinGoal,
   archiveCheckinGoal,

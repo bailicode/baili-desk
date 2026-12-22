@@ -1,4 +1,4 @@
-import type { MenuNode } from '@/types/baili-work'
+import type { MenuNode } from '@/types/baili-desk'
 import type { ModuleSettings } from '@/types/settings'
 
 export type ModulePresetId = 'developer' | 'general' | 'investor' | 'minimal' | 'all'

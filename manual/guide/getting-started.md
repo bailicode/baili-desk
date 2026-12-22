@@ -1,6 +1,6 @@
 # 安装与快速上手
 
-**百里工作台（Bailiwork）** 是基于 Go + Wails v2 + Vue 3 构建的跨平台本地优先桌面工作台。你的全部个人数据均存放在本机用户目录 `~/.bailiwork/` 中，无需注册账号、不依赖云端存储。
+**百里工作台（BailiDesk）** 是基于 Go + Wails v2 + Vue 3 构建的跨平台本地优先桌面工作台。你的全部个人数据均存放在本机用户目录 `~/.bailidesk/` 中，无需注册账号、不依赖云端存储。
 
 ## 1. 下载与安装
 
@@ -8,19 +8,19 @@
 
 | 平台 | 处理器架构 | 推荐安装包 | 免安装 / 压缩包 |
 | --- | --- | --- | --- |
-| **Windows** | x64 (`amd64`) | `bailiwork-windows-amd64-Setup.exe` | `bailiwork-windows-amd64.zip` |
-| **Windows** | ARM64 (`arm64`) | `bailiwork-windows-arm64-Setup.exe` | `bailiwork-windows-arm64.zip` |
-| **macOS** | Apple Silicon M1–M4 (`arm64`) | `bailiwork-macos-arm64.dmg` | `bailiwork-macos-arm64.zip` |
-| **macOS** | Intel (`amd64`) | `bailiwork-macos-amd64.dmg` | `bailiwork-macos-amd64.zip` |
-| **Linux** | x86_64 (`amd64`) | — | `bailiwork-linux-amd64.tar.gz` |
-| **Linux** | ARM64 / aarch64 (`arm64`) | — | `bailiwork-linux-arm64.tar.gz` |
+| **Windows** | x64 (`amd64`) | `BailiDesk-windows-amd64-Setup.exe` | `BailiDesk-windows-amd64.zip` |
+| **Windows** | ARM64 (`arm64`) | `BailiDesk-windows-arm64-Setup.exe` | `BailiDesk-windows-arm64.zip` |
+| **macOS** | Apple Silicon M1–M4 (`arm64`) | `BailiDesk-macos-arm64.dmg` | `BailiDesk-macos-arm64.zip` |
+| **macOS** | Intel (`amd64`) | `BailiDesk-macos-amd64.dmg` | `BailiDesk-macos-amd64.zip` |
+| **Linux** | x86_64 (`amd64`) | — | `BailiDesk-linux-amd64.tar.gz` |
+| **Linux** | ARM64 / aarch64 (`arm64`) | — | `BailiDesk-linux-arm64.tar.gz` |
 
 ### 各平台首次启动说明
 
-- **Windows**：需要系统已安装 WebView2 Runtime（Windows 11 默认自带）。安装版与便携版共用 `%USERPROFILE%\.bailiwork\`，卸载时保留个人数据。
-- **macOS**：打开 `.dmg` 后将 `bailiwork.app` 拖入 `Applications` 文件夹。由于应用未经过苹果公证签名，首次启动若触发 Gatekeeper 提示「无法验证开发者」或「已损坏」，在终端执行一次以下命令或右键点击「打开」即可：
+- **Windows**：需要系统已安装 WebView2 Runtime（Windows 11 默认自带）。安装版与便携版共用 `%USERPROFILE%\.bailidesk\`，卸载时保留个人数据。
+- **macOS**：打开 `.dmg` 后将 `BailiDesk.app` 拖入 `Applications` 文件夹。由于应用未经过苹果公证签名，首次启动若触发 Gatekeeper 提示「无法验证开发者」或「已损坏」，在终端执行一次以下命令或右键点击「打开」即可：
   ```bash
-  xattr -cr /Applications/bailiwork.app
+  xattr -cr /Applications/BailiDesk.app
   ```
 - **Linux**：运行前需确保系统安装 GTK3 与 WebKit2GTK 4.1 运行库：
   ```bash
@@ -34,7 +34,7 @@
 
 ## 2. 认识工作台界面
 
-首次启动后，程序会自动初始化 `~/.bailiwork/config.yaml` 与本地**工作台库**（`baili-work.db`），并进入首页仪表盘。
+首次启动后，程序会自动初始化 `~/.bailidesk/config.yaml` 与本地**工作台库**（`baili-desk.db`），并进入首页仪表盘。
 
 ![百里工作台暗色主题全景](/images/home-dashboard.webp)
 *百里工作台暗色主题全景：左侧导航栏、顶部多选项卡、主内容区、底部播放器条与全局状态栏*

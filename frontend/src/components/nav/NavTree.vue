@@ -3,7 +3,7 @@ import { ArrowDown } from '@element-plus/icons-vue'
 import { computed, ref } from 'vue'
 
 import { useI18n } from '@/i18n'
-import type { MenuNode } from '@/types/baili-work'
+import type { MenuNode } from '@/types/baili-desk'
 import { aliasesForView } from '@/utils/command-palette'
 
 /**

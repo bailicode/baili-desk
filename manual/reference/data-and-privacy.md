@@ -4,18 +4,18 @@
 
 ## 1. 用户数据目录结构
 
-Windows、macOS 与 Linux 三端的所有分发形态（安装版、便携版、DMG、tar.gz）统一读写 `~/.bailiwork/`（Windows 为 `%USERPROFILE%\.bailiwork\`）：
+Windows、macOS 与 Linux 三端的所有分发形态（安装版、便携版、DMG、tar.gz）统一读写 `~/.bailidesk/`（Windows 为 `%USERPROFILE%\.bailidesk\`）：
 
 ```text
-~/.bailiwork/
-├── baili-work.db              # 工作台库：设置/密钥、笔记、TODO、修行流水、打卡、投资持仓、股票行情/投研记录、健康提醒、收藏、榜单快照
+~/.bailidesk/
+├── baili-desk.db              # 工作台库：设置/密钥、笔记、TODO、修行流水、打卡、投资持仓、股票行情/投研记录、健康提醒、收藏、榜单快照
 ├── config.yaml                # 本地配置文件（首次启动自动由内嵌模板生成）
 ├── process-names.zh.json      # 进程中文名 AI 补全缓存
 ├── notes/
 │   └── assets/                # 笔记中粘贴或拖入的本地图片资源
 ├── backups/                   # 导出的工作台热备份 ZIP 与恢复前自动生成的回滚副本
 ├── logs/
-│   ├── baili-work.log         # 主运行日志
+│   ├── baili-desk.log         # 主运行日志
 │   ├── startup.log            # 启动阶段引导日志
 │   └── crash.log              # 启动期致命错误记录
 └── .migration.json            # 旧版本目录布局自动迁移标记
@@ -26,7 +26,7 @@ Windows、macOS 与 Linux 三端的所有分发形态（安装版、便携版、
 工作台配置按以下优先级从低到高合并（后者覆盖前者）：
 
 1. **程序内置默认值**；
-2. **配置文件**：通过 `--config` 显式指定，否则依次查找 `~/.bailiwork/config.yaml` → `./config.yaml` → `./configs/config.yaml`；
+2. **配置文件**：通过 `--config` 显式指定，否则依次查找 `~/.bailidesk/config.yaml` → `./config.yaml` → `./configs/config.yaml`；
 3. **环境变量**：以 `BAILI_WORK_` 为前缀，层级用 `_` 连接（例如 `BAILI_WORK_DB_SQLITEPATH`）。
 
 运行时偏好（暗/亮/自动主题、可插拔模块开关、多模型 AI 配置及加密密钥）统一存储在**工作台库**的 `settings` 与 `secrets` 表中，可通过设置页实时修改生效。
@@ -48,8 +48,8 @@ Windows、macOS 与 Linux 三端的所有分发形态（安装版、便携版、
 在终端中也可以带参数启动或查询工作台版本信息：
 
 ```bash
-bailiwork --help                 # 查看所有子命令与参数
-bailiwork --config ./my.yaml     # 指定自定义配置文件路径
-bailiwork --debug                # 开启调试模式（日志级别调整为 debug）
-bailiwork version                # 打印版本号、提交哈希与构建时间
+BailiDesk --help                 # 查看所有子命令与参数
+BailiDesk --config ./my.yaml     # 指定自定义配置文件路径
+BailiDesk --debug                # 开启调试模式（日志级别调整为 debug）
+BailiDesk version                # 打印版本号、提交哈希与构建时间
 ```

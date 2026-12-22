@@ -1,6 +1,6 @@
 import { computed, readonly, ref, shallowRef, type App } from 'vue'
 
-import type { MenuNode } from '@/types/baili-work'
+import type { MenuNode } from '@/types/baili-desk'
 import {
   browserLanguageCandidates,
   dateLocaleFor,

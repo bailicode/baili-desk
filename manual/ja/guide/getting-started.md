@@ -1,6 +1,6 @@
 # インストールとクイックスタート
 
-**百里ワークベンチ（Bailiwork）** は Go + Wails v2 + Vue 3 で構築された、クロスプラットフォームのローカルファースト・デスクトップワークベンチです。すべての個人データはこの端末のユーザーディレクトリ `~/.bailiwork/` に保存され、アカウント登録やクラウドストレージは必要ありません。
+**百里ワークベンチ（BailiDesk）** は Go + Wails v2 + Vue 3 で構築された、クロスプラットフォームのローカルファースト・デスクトップワークベンチです。すべての個人データはこの端末のユーザーディレクトリ `~/.bailidesk/` に保存され、アカウント登録やクラウドストレージは必要ありません。
 
 ## 1. ダウンロードとインストール
 
@@ -8,19 +8,19 @@
 
 | プラットフォーム | プロセッサーアーキテクチャ | 推奨インストーラー | ポータブル版 / 圧縮パッケージ |
 | --- | --- | --- | --- |
-| **Windows** | x64 (`amd64`) | `bailiwork-windows-amd64-Setup.exe` | `bailiwork-windows-amd64.zip` |
-| **Windows** | ARM64 (`arm64`) | `bailiwork-windows-arm64-Setup.exe` | `bailiwork-windows-arm64.zip` |
-| **macOS** | Apple Silicon M1–M4 (`arm64`) | `bailiwork-macos-arm64.dmg` | `bailiwork-macos-arm64.zip` |
-| **macOS** | Intel (`amd64`) | `bailiwork-macos-amd64.dmg` | `bailiwork-macos-amd64.zip` |
-| **Linux** | x86_64 (`amd64`) | — | `bailiwork-linux-amd64.tar.gz` |
-| **Linux** | ARM64 / aarch64 (`arm64`) | — | `bailiwork-linux-arm64.tar.gz` |
+| **Windows** | x64 (`amd64`) | `BailiDesk-windows-amd64-Setup.exe` | `BailiDesk-windows-amd64.zip` |
+| **Windows** | ARM64 (`arm64`) | `BailiDesk-windows-arm64-Setup.exe` | `BailiDesk-windows-arm64.zip` |
+| **macOS** | Apple Silicon M1–M4 (`arm64`) | `BailiDesk-macos-arm64.dmg` | `BailiDesk-macos-arm64.zip` |
+| **macOS** | Intel (`amd64`) | `BailiDesk-macos-amd64.dmg` | `BailiDesk-macos-amd64.zip` |
+| **Linux** | x86_64 (`amd64`) | — | `BailiDesk-linux-amd64.tar.gz` |
+| **Linux** | ARM64 / aarch64 (`arm64`) | — | `BailiDesk-linux-arm64.tar.gz` |
 
 ### 各プラットフォームの初回起動について
 
-- **Windows**：システムに WebView2 Runtime がインストールされている必要があります（Windows 11 には標準搭載）。インストーラー版とポータブル版は `%USERPROFILE%\.bailiwork\` を共通で使用し、アンインストール時も個人データは保持されます。
-- **macOS**：`.dmg` を開いたら `bailiwork.app` を `Applications` フォルダーへドラッグしてください。Apple の公証署名を受けていないため、初回起動時に Gatekeeper が「開発者を確認できません」や「破損しています」と表示する場合は、ターミナルで次のコマンドを一度実行するか、右クリックから「開く」を選択してください。
+- **Windows**：システムに WebView2 Runtime がインストールされている必要があります（Windows 11 には標準搭載）。インストーラー版とポータブル版は `%USERPROFILE%\.bailidesk\` を共通で使用し、アンインストール時も個人データは保持されます。
+- **macOS**：`.dmg` を開いたら `BailiDesk.app` を `Applications` フォルダーへドラッグしてください。Apple の公証署名を受けていないため、初回起動時に Gatekeeper が「開発者を確認できません」や「破損しています」と表示する場合は、ターミナルで次のコマンドを一度実行するか、右クリックから「開く」を選択してください。
   ```bash
-  xattr -cr /Applications/bailiwork.app
+  xattr -cr /Applications/BailiDesk.app
   ```
 - **Linux**：実行前に GTK3 と WebKit2GTK 4.1 のランタイムライブラリがインストールされていることを確認してください。
   ```bash
@@ -34,7 +34,7 @@
 
 ## 2. ワークベンチの画面を知る
 
-初回起動時に `~/.bailiwork/config.yaml` とローカルの**ワークベンチDB**（`baili-work.db`）が自動的に初期化され、ホームダッシュボードが表示されます。
+初回起動時に `~/.bailidesk/config.yaml` とローカルの**ワークベンチDB**（`baili-desk.db`）が自動的に初期化され、ホームダッシュボードが表示されます。
 
 ![百里ワークベンチのダークテーマ全景](/images/ja/home-dashboard.webp)
 *百里ワークベンチのダークテーマ全景：左側のナビゲーションバー、上部の複数タブ、メインコンテンツ領域、下部のプレーヤーバー、グローバルステータスバー*

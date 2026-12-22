@@ -4,7 +4,7 @@ import { computed, ref } from 'vue'
 import { releaseModuleMemory } from '@/api/memory'
 import { useNavigationStore } from '@/stores/navigation'
 import type { TabItem } from '@/types/tab'
-import type { MenuNode } from '@/types/baili-work'
+import type { MenuNode } from '@/types/baili-desk'
 
 /**
  * 选项卡（工作区）状态。

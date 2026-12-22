@@ -4,8 +4,8 @@ Domain terms for this project. Populated lazily by the `/domain-modeling` skill 
 
 ## Terms
 
-### 工作台库 (Baili-work DB)
-本工作台唯一的本地数据库，默认落在 `~/.bailiwork/baili-work.db`（`internal/config` 的 `DefaultSQLiteDBPath()` 是路径真相源）。全部数据都落在其中，各模块共享同一连接；不存在第二个物理库。
+### 工作台库 (Baili-desk DB)
+本工作台唯一的本地数据库，默认落在 `~/.bailidesk/baili-desk.db`（`internal/config` 的 `DefaultSQLiteDBPath()` 是路径真相源）。全部数据都落在其中，各模块共享同一连接；不存在第二个物理库。
 _Avoid_: 统一 SQLite 库、统一库、主库、榜单库
 
 ### 榜单数据 (Board Data)

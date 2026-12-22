@@ -18,7 +18,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 
-import EChart from '@/components/baili-work/EChart.vue'
+import EChart from '@/components/baili-desk/EChart.vue'
 import {
   fetchProcessMonitor,
   isWailsRuntime,

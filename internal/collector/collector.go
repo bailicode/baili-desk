@@ -16,6 +16,7 @@ package collector
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -111,21 +112,22 @@ func NewClient(timeout time.Duration, retries int) *Client {
 	return &Client{
 		client:     httpx.NewClient(timeout),
 		retries:    retries,
-		retryDelay: 2 * time.Second,
+		retryDelay: 1500 * time.Millisecond,
 		ua:         userAgent,
 	}
 }
 
 // FetchHTML 抓取页面 HTML，带 UA、超时与重试。
 //
-// 重试间隔随尝试次数线性递增（2s、4s…），与 Python 版 fetch_html 行为一致。
+// 重试间隔随尝试次数线性递增（1.5s、3s…）。
+// 遇到取消或 HTTP 403/404 时立即停止重试，避免在不可恢复错误上浪费时间。
 func (c *Client) FetchHTML(ctx context.Context, url string) (string, error) {
 	var lastErr error
 	for attempt := 1; attempt <= c.retries; attempt++ {
 		if attempt > 1 {
 			select {
 			case <-ctx.Done():
-				return "", fmt.Errorf("抓取 %s 被取消: %w", url, ctx.Err())
+				return "", &FetchError{Kind: ClassifyError(ctx.Err()), URL: url, Cause: ctx.Err()}
 			case <-time.After(time.Duration(attempt-1) * c.retryDelay):
 			}
 		}
@@ -134,15 +136,28 @@ func (c *Client) FetchHTML(ctx context.Context, url string) (string, error) {
 			return html, nil
 		}
 		lastErr = err
+		var fe *FetchError
+		if errors.As(err, &fe) {
+			if fe.Kind == ErrKindCanceled {
+				return "", fe
+			}
+			if fe.Kind == ErrKindHTTP && (fe.StatusCode == http.StatusForbidden || fe.StatusCode == http.StatusNotFound) {
+				return "", fe
+			}
+		}
 	}
-	return "", fmt.Errorf("抓取失败 %s: %w", url, lastErr)
+	var fe *FetchError
+	if errors.As(lastErr, &fe) {
+		return "", fe
+	}
+	return "", &FetchError{Kind: ClassifyError(lastErr), URL: url, Cause: lastErr}
 }
 
 // fetchOnce 执行一次 HTTP GET 并读取响应体。
 func (c *Client) fetchOnce(ctx context.Context, url string) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return "", fmt.Errorf("构造请求失败: %w", err)
+		return "", &FetchError{Kind: ErrKindUnknown, URL: url, Cause: fmt.Errorf("构造请求失败: %w", err)}
 	}
 	req.Header.Set("User-Agent", c.ua)
 	req.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
@@ -150,17 +165,17 @@ func (c *Client) fetchOnce(ctx context.Context, url string) (string, error) {
 
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("请求失败: %w", err)
+		return "", &FetchError{Kind: ClassifyError(err), URL: url, Cause: fmt.Errorf("请求失败: %w", err)}
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return "", fmt.Errorf("HTTP %d", resp.StatusCode)
+		return "", &FetchError{Kind: ErrKindHTTP, URL: url, StatusCode: resp.StatusCode}
 	}
 	// 限制读取上限，避免异常响应撑爆内存（榜单页正常在几百 KB）。
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 	if err != nil {
-		return "", fmt.Errorf("读取响应体失败: %w", err)
+		return "", &FetchError{Kind: ClassifyError(err), URL: url, Cause: fmt.Errorf("读取响应体失败: %w", err)}
 	}
 	return string(data), nil
 }
@@ -203,6 +218,11 @@ func (c *Client) FetchAll(
 		if onProgress != nil {
 			onProgress(src, len(records), err)
 		}
+		// 遇到主机级连通性问题（断网/超时/DNS/代理不可达）时，
+		// 同一主机 trendshift.io 的其余榜单无需继续串行等待失败。
+		if err != nil && IsConnectivityError(err) {
+			break
+		}
 	}
 	return results
 }
@@ -234,10 +254,18 @@ func (c *Client) FetchSource(ctx context.Context, source, snapshotDate, captured
 
 	// 都失败：把 Flight 解析的具体原因带上，便于定位是站点改版还是网络问题。
 	if parseErr != nil {
-		return nil, fmt.Errorf("%s 未解析到任何数据（Flight 载荷解析失败：%w；%d 字符页面）",
-			source, parseErr, len(html))
+		return nil, &FetchError{
+			Kind: ErrKindParse,
+			URL:  page.URL,
+			Cause: fmt.Errorf("%s 未解析到任何数据（Flight 载荷解析失败：%w；%d 字符页面）",
+				source, parseErr, len(html)),
+		}
 	}
-	return nil, fmt.Errorf("%s 未解析到任何数据（%d 字符页面）", source, len(html))
+	return nil, &FetchError{
+		Kind:  ErrKindParse,
+		URL:   page.URL,
+		Cause: fmt.Errorf("%s 未解析到任何数据（%d 字符页面）", source, len(html)),
+	}
 }
 
 // extractByParser 按解析器类型从 HTML 中提取数据数组。

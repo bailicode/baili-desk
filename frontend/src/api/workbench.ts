@@ -44,7 +44,7 @@ export async function searchWorkbench(
 export async function fetchBackupOverview(): Promise<BackupOverviewInfo> {
   if (!isWailsRuntime()) {
     return {
-      userDir: '~/.bailiwork',
+      userDir: '~/.bailidesk',
       databaseBytes: 0,
       notesAssetCount: 0,
       notesAssetBytes: 0,

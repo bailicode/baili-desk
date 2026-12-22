@@ -59,6 +59,8 @@ export const dashboardMessages: MessageDict = {
   'home.chart.entriesAxis': { 'zh-CN': '条目', en: 'Entries', ja: '件数' },
   'home.chart.calendarTip': { 'zh-CN': '{date}<br/>上榜条目 <b>{count}</b>', en: '{date}<br/>Entries <b>{count}</b>', ja: '{date}<br/>ランクイン件数 <b>{count}</b>' },
   'home.chart.trendEmpty': { 'zh-CN': '榜单数据不可用', en: 'Board data unavailable', ja: 'ランキングデータ利用不可' },
+  'home.chart.trendSyncing': { 'zh-CN': '正在首次获取榜单数据…', en: 'Fetching initial board data…', ja: '初回ランキングデータを取得中…' },
+  'home.chart.trendEmptyHint': { 'zh-CN': '尚未获取榜单数据，可前往「开源榜单」获取', en: 'No board data yet — open Repo Boards to fetch', ja: 'ランキングデータ未取得（オープンソースランキングで取得可能）' },
   'home.chart.groupTitle': { 'zh-CN': '榜单数据', en: 'Board Data', ja: 'ランキングデータ' },
   'home.chart.groupCaption': { 'zh-CN': '时间分布与仓库画像', en: 'Timeline & repository breakdown', ja: '推移とリポジトリ構成' },
   'home.chart.calendarTitle': { 'zh-CN': '榜单日历热力图', en: 'Board Activity Heatmap', ja: 'ランキング年間ヒートマップ' },
@@ -67,7 +69,7 @@ export const dashboardMessages: MessageDict = {
   'home.chart.dailyHint': { 'zh-CN': '近 30 天 · 六榜合计', en: 'Last 30 days · all 6 boards combined', ja: '直近30日 · 全6ボード合計' },
   'home.chart.langTitle': { 'zh-CN': '编程语言 Top10', en: 'Top 10 Languages', ja: 'プログラミング言語 Top10' },
   'home.footer.dataFiles': { 'zh-CN': '数据文件 {count} 个', en: '{count} data files', ja: 'データファイル {count}個' },
-  'home.footer.db': { 'zh-CN': '工作台库（SQLite）', en: 'Baili-work DB (SQLite)', ja: 'ワークベンチDB (SQLite)' },
+  'home.footer.db': { 'zh-CN': '工作台库（SQLite）', en: 'Baili-desk DB (SQLite)', ja: 'ワークベンチDB (SQLite)' },
 
   // PoemCard
   'poem.mark': { 'zh-CN': '诗', en: 'V', ja: '詩' },

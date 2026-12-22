@@ -193,7 +193,7 @@ func onReady(stopCh <-chan struct{}) {
 	systray.AddSeparator()
 
 	// 4. 诊断与关于
-	dataDirItem := systray.AddMenuItem("打开数据目录", "在资源管理器中打开 ~/.bailiwork")
+	dataDirItem := systray.AddMenuItem("打开数据目录", "在资源管理器中打开 ~/.bailidesk")
 	logFileItem := systray.AddMenuItem("查看运行日志", "在资源管理器中定位运行日志文件")
 	aboutItem := systray.AddMenuItem("关于工作台", "查看版本、构建信息与路径")
 

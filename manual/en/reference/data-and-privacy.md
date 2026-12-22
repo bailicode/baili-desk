@@ -4,18 +4,18 @@ Baili Workbench adheres to a **Local-First** architecture: all app data and Boar
 
 ## 1. User Data Directory Structure
 
-All distribution forms across Windows, macOS and Linux (installer, portable, DMG, tar.gz) uniformly read and write `~/.bailiwork/` (on Windows, `%USERPROFILE%\.bailiwork\`):
+All distribution forms across Windows, macOS and Linux (installer, portable, DMG, tar.gz) uniformly read and write `~/.bailidesk/` (on Windows, `%USERPROFILE%\.bailidesk\`):
 
 ```text
-~/.bailiwork/
-├── baili-work.db              # Workbench DB: settings/keys, Notes, TODO, Cultivation Ledger, check-ins, holdings, stock quotes/research records, health reminders, Favorites, Board snapshots
+~/.bailidesk/
+├── baili-desk.db              # Workbench DB: settings/keys, Notes, TODO, Cultivation Ledger, check-ins, holdings, stock quotes/research records, health reminders, Favorites, Board snapshots
 ├── config.yaml                # Local config file (auto-generated from an embedded template on first launch)
 ├── process-names.zh.json      # AI-completed cache of Chinese process names
 ├── notes/
 │   └── assets/                # Local Note Assets pasted or dragged into Notes
 ├── backups/                   # Exported Workbench hot-backup ZIPs and rollback copies auto-generated before restore
 ├── logs/
-│   ├── baili-work.log         # Main runtime log
+│   ├── baili-desk.log         # Main runtime log
 │   ├── startup.log            # Startup bootstrap log
 │   └── crash.log              # Fatal error log during startup
 └── .migration.json            # Auto-migration marker for legacy directory layouts
@@ -26,7 +26,7 @@ All distribution forms across Windows, macOS and Linux (installer, portable, DMG
 Workbench configuration is merged in the following order from lowest to highest priority (later values override earlier ones):
 
 1. **Built-in program defaults**;
-2. **Configuration file**: explicitly specified via `--config`, otherwise searched in order: `~/.bailiwork/config.yaml` → `./config.yaml` → `./configs/config.yaml`;
+2. **Configuration file**: explicitly specified via `--config`, otherwise searched in order: `~/.bailidesk/config.yaml` → `./config.yaml` → `./configs/config.yaml`;
 3. **Environment variables**: prefixed with `BAILI_WORK_`, with levels joined by `_` (for example `BAILI_WORK_DB_SQLITEPATH`).
 
 Runtime preferences (Dark/Light/Auto theme, pluggable module toggles, multi-model AI configuration and encryption keys) are stored uniformly in the **Workbench DB** `settings` and `secrets` tables and can be changed in real time through the settings pages.
@@ -48,8 +48,8 @@ Runtime preferences (Dark/Light/Auto theme, pluggable module toggles, multi-mode
 You can also launch the workbench with arguments or query its version information from a terminal:
 
 ```bash
-bailiwork --help                 # List all subcommands and options
-bailiwork --config ./my.yaml     # Specify a custom config file path
-bailiwork --debug                # Enable debug mode (log level set to debug)
-bailiwork version                # Print version, commit hash and build time
+BailiDesk --help                 # List all subcommands and options
+BailiDesk --config ./my.yaml     # Specify a custom config file path
+BailiDesk --debug                # Enable debug mode (log level set to debug)
+BailiDesk version                # Print version, commit hash and build time
 ```

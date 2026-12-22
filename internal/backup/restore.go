@@ -114,7 +114,7 @@ func Inspect(zipPath string) (*InspectResult, error) {
 		}
 		if fe.Path == dbEntryName {
 			if len(header) < len(sqliteMagicHeader) || !bytes.Equal(header[:len(sqliteMagicHeader)], sqliteMagicHeader) {
-				return nil, errors.New("备份包中的 baili-work.db 不是合法的 SQLite 数据库文件")
+				return nil, errors.New("备份包中的 baili-desk.db 不是合法的 SQLite 数据库文件")
 			}
 			hasDB = true
 		}
@@ -125,7 +125,7 @@ func Inspect(zipPath string) (*InspectResult, error) {
 	}
 
 	if !hasDB {
-		return nil, errors.New("备份包缺少核心工作台库 baili-work.db")
+		return nil, errors.New("备份包缺少核心工作台库 baili-desk.db")
 	}
 
 	return &InspectResult{
@@ -148,7 +148,7 @@ func StageRestore(ctx context.Context, zipPath string, opts StageOptions) (*Pend
 	}
 
 	// 1. 先解包到独立临时目录并跑 SQLite integrity_check，避免脏数据污染正式暂存区。
-	tmpStage, err := os.MkdirTemp("", "bailiwork-restore-check-*")
+	tmpStage, err := os.MkdirTemp("", "BailiDesk-restore-check-*")
 	if err != nil {
 		return nil, fmt.Errorf("创建恢复校验目录失败: %w", err)
 	}

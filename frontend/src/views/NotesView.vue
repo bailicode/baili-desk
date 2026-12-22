@@ -68,10 +68,10 @@ type NoteViewMode = 'edit' | 'split' | 'read'
 
 const SAVE_DEBOUNCE_MS = 700
 const MAX_ASSET_MB = 20
-const SIDEBAR_OPEN_KEY = 'bailiwork.notes.sidebar-open'
-const VIEW_MODE_KEY = 'bailiwork.notes.view-mode'
-const FULL_WIDTH_KEY = 'bailiwork.notes.full-width'
-const OUTLINE_OPEN_KEY = 'bailiwork.notes.outline-open'
+const SIDEBAR_OPEN_KEY = 'bailidesk.notes.sidebar-open'
+const VIEW_MODE_KEY = 'bailidesk.notes.view-mode'
+const FULL_WIDTH_KEY = 'bailidesk.notes.full-width'
+const OUTLINE_OPEN_KEY = 'bailidesk.notes.outline-open'
 
 function readStorage(key: string): string | null {
   try {

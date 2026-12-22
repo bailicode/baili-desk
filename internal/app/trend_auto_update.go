@@ -6,6 +6,7 @@ import (
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
+	"github.com/bailicode/baili-desk/internal/modules"
 	"github.com/bailicode/baili-desk/internal/store"
 	"github.com/bailicode/baili-desk/internal/trendshift"
 )
@@ -120,6 +121,93 @@ func (a *App) autoFillInterpretations() *AutoInterpretSummary {
 	}
 }
 
+// maybeStartInitialTrendFetch 在首次安装、引导已完成且榜单库为空时，
+// 同步置位 Updating 并异步拉取一次榜单数据（进程内仅触发一次）。
+func (a *App) maybeStartInitialTrendFetch() bool {
+	if a.ts == nil || !a.currentModules().Enabled(modules.TrendShift) || !a.ts.IsEmpty() || a.needsOnboarding() {
+		return false
+	}
+	a.initialTrendMu.Lock()
+	if a.initialTrendStarted {
+		a.initialTrendMu.Unlock()
+		return false
+	}
+	a.initialTrendStarted = true
+	a.initialTrendMu.Unlock()
+
+	// 先同步置位 Updating，保证紧随其后的 GetDashboard / GetTrendShiftMeta
+	// 不会闪现「暂无榜单数据」告警。
+	a.ts.SetUpdating(true)
+	if a.ctx != nil {
+		wailsruntime.EventsEmit(a.ctx, "trend:updating", true)
+	}
+	a.log.Info().Msg("检测到首次使用且榜单库为空，开始后台自动采集初始榜单")
+	go a.runInitialTrendUpdate()
+	return true
+}
+
+// runInitialTrendUpdate 执行首次安装空库时的后台初始化采集。
+func (a *App) runInitialTrendUpdate() {
+	res, skipped := func() (trendshift.UpdateResult, bool) {
+		a.trendUpdateMu.Lock()
+		defer a.trendUpdateMu.Unlock()
+
+		if a.ts == nil || !a.ts.IsEmpty() {
+			if a.ts != nil {
+				a.ts.SetUpdating(false)
+			}
+			return trendshift.UpdateResult{}, true
+		}
+
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+		defer cancel()
+		onLine := func(line string) {
+			if a.ctx != nil {
+				wailsruntime.EventsEmit(a.ctx, "trend:update:log", line)
+			}
+		}
+		r := a.ts.UpdateWithProgress(ctx, onLine)
+		if a.ctx != nil {
+			final := "初始采集完成"
+			if !r.Success {
+				final = "初始采集失败：" + r.Error
+			}
+			wailsruntime.EventsEmit(a.ctx, "trend:update:log", final)
+		}
+		if r.Success {
+			a.markTrendUpdatedToday()
+		}
+		return r, false
+	}()
+	if skipped {
+		if a.ctx != nil {
+			wailsruntime.EventsEmit(a.ctx, "trend:updating", false)
+			if a.ts != nil {
+				wailsruntime.EventsEmit(a.ctx, "trend:updated", TrendUpdatedEvent{Meta: a.ts.Meta()})
+			}
+		}
+		return
+	}
+
+	var interpret *AutoInterpretSummary
+	if res.Success {
+		interpret = a.autoFillInterpretations()
+		res.Meta = a.ts.Meta()
+	}
+	if a.ctx != nil {
+		wailsruntime.EventsEmit(a.ctx, "trend:updating", false)
+		wailsruntime.EventsEmit(a.ctx, "trend:updated", TrendUpdatedEvent{
+			Meta:          res.Meta,
+			AutoInterpret: interpret,
+		})
+	}
+	if res.Success {
+		a.log.Info().Msg("首次安装初始榜单采集完成")
+	} else {
+		a.log.Warn().Str("error", res.Error).Msg("首次安装初始榜单采集失败")
+	}
+}
+
 // runAutoUpdate 执行一次后台更新并向前端广播事件。
 func (a *App) runAutoUpdate() {
 	// 与手动更新共用同一把锁：既避免并发写库，也保证「检查当天记忆」与「采集」
@@ -129,11 +217,14 @@ func (a *App) runAutoUpdate() {
 		a.trendUpdateMu.Lock()
 		defer a.trendUpdateMu.Unlock()
 
-		if a.trendUpdatedToday() {
+		if a.ts == nil || a.trendUpdatedToday() {
 			a.log.Info().Msg("今日榜单数据已更新，跳过自动采集")
 			return trendshift.UpdateResult{}, true
 		}
 
+		if a.ctx != nil {
+			wailsruntime.EventsEmit(a.ctx, "trend:updating", true)
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 		defer cancel()
 		r := a.ts.Update(ctx)
@@ -149,8 +240,10 @@ func (a *App) runAutoUpdate() {
 	var interpret *AutoInterpretSummary
 	if res.Success {
 		interpret = a.autoFillInterpretations()
+		res.Meta = a.ts.Meta()
 	}
 	if a.ctx != nil {
+		wailsruntime.EventsEmit(a.ctx, "trend:updating", false)
 		// 通知前端数据已刷新（无论成功与否都广播，便于前端重新拉取并提示）
 		wailsruntime.EventsEmit(a.ctx, "trend:updated", TrendUpdatedEvent{
 			Meta:          res.Meta,

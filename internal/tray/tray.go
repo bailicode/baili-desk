@@ -33,7 +33,7 @@ type Options struct {
 	OnToggleAutoStart func(target bool) bool
 	// OnSetTheme 从托盘子菜单切换主题模式（"auto" / "light" / "dark"）时调用。
 	OnSetTheme func(theme string)
-	// OnOpenDataDir 打开用户数据目录（~/.bailiwork）。
+	// OnOpenDataDir 打开用户数据目录（~/.bailidesk）。
 	OnOpenDataDir func()
 	// OnOpenLogFile 在文件管理器中定位运行日志文件。
 	OnOpenLogFile func()

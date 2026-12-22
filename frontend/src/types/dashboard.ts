@@ -49,6 +49,10 @@ export interface DashboardRepo {
 /** 榜单统计 */
 export interface DashboardTrend {
   available: boolean
+  empty?: boolean
+  updating?: boolean
+  syncError?: string
+  syncErrorKind?: string
   loadError: string
   totalRepos: number
   totalRows: number
@@ -154,7 +158,7 @@ export interface DashboardResources {
 export interface DashboardSelf {
   available: boolean
   message: string
-  /** 进程展示名，与构建产物同名（bailiwork） */
+  /** 进程展示名，与构建产物同名（BailiDesk） */
   name: string
   pid: number
   /** 树内进程数（含根进程与 WebView2 子进程） */

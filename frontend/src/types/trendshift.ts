@@ -77,6 +77,10 @@ export interface TrendMeta {
   total_rows: number
   profiled_zh: number
   load_error: string
+  empty?: boolean
+  updating?: boolean
+  last_sync_error?: string
+  last_sync_error_kind?: string
   refresh_at: string
   boards: TrendBoardBrief[]
   /** 仅后台自动抓取事件携带：本次抓取后自动补全中文解读的结果 */

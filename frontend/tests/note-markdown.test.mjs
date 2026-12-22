@@ -51,7 +51,7 @@ test('提取图片引用并去重', () => {
 })
 
 test('预览链接只放行 http/https，阻止脚本与本地协议', () => {
-  assert.equal(isSafeExternalUrl('https://github.com/yezihack/llama-tune-skill'), true)
+  assert.equal(isSafeExternalUrl('https://github.com/bailicode/baili-desk'), true)
   assert.equal(isSafeExternalUrl('http://example.com/a?b=1#c'), true)
   assert.equal(isSafeExternalUrl('javascript:alert(1)'), false)
   assert.equal(isSafeExternalUrl('data:text/html;base64,AAA'), false)

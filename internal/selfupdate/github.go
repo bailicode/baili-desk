@@ -68,17 +68,17 @@ func AssetNameFor(goos, goarch string) (string, bool) {
 	key := strings.ToLower(goos) + "/" + strings.ToLower(goarch)
 	switch key {
 	case "windows/amd64":
-		return "bailiwork-windows-amd64-Setup.exe", true
+		return "BailiDesk-windows-amd64-Setup.exe", true
 	case "windows/arm64":
-		return "bailiwork-windows-arm64-Setup.exe", true
+		return "BailiDesk-windows-arm64-Setup.exe", true
 	case "darwin/amd64":
-		return "bailiwork-macos-amd64.dmg", true
+		return "BailiDesk-macos-amd64.dmg", true
 	case "darwin/arm64":
-		return "bailiwork-macos-arm64.dmg", true
+		return "BailiDesk-macos-arm64.dmg", true
 	case "linux/amd64":
-		return "bailiwork-linux-amd64.tar.gz", true
+		return "BailiDesk-linux-amd64.tar.gz", true
 	case "linux/arm64":
-		return "bailiwork-linux-arm64.tar.gz", true
+		return "BailiDesk-linux-arm64.tar.gz", true
 	default:
 		return "", false
 	}
@@ -112,7 +112,7 @@ func (c *Client) checkAPI(ctx context.Context, currentVersion string) (*Release,
 	}
 	client := c.httpClient()
 
-	body, _, err := getPage(ctx, client, apiURL, "application/vnd.github+json", "bailiwork/"+currentVersion, "API")
+	body, _, err := getPage(ctx, client, apiURL, "application/vnd.github+json", "BailiDesk/"+currentVersion, "API")
 	if err != nil {
 		return nil, false, err
 	}
@@ -266,7 +266,7 @@ type githubRelease struct {
 	} `json:"assets"`
 }
 
-const browserUserAgent = "Mozilla/5.0 (compatible; bailiwork-updater)"
+const browserUserAgent = "Mozilla/5.0 (compatible; BailiDesk-updater)"
 
 var (
 	releaseTagPathRE = regexp.MustCompile(`/releases/tag/([^/?#]+)`)

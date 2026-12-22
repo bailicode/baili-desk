@@ -124,7 +124,7 @@ func guardReason(name string, pid int, selfPID int, selfName string) string {
 	if n == "" {
 		return ""
 	}
-	if selfName != "" && n == selfName {
+	if selfName != "" && strings.EqualFold(n, strings.TrimSpace(selfName)) {
 		return "不能结束工作台自身进程"
 	}
 	if reason, ok := protectedProcesses[n]; ok {

@@ -5,9 +5,9 @@
 #
 # 构建说明：
 #   - 纯 Go 构建，无 CGO 依赖，直接 `wails build` 即可。
-#   - 工作台库与本地数据统一存放在用户目录 ~/.bailiwork/baili-work.db。
+#   - 工作台库与本地数据统一存放在用户目录 ~/.bailidesk/baili-desk.db。
 
-APP_NAME := bailiwork
+APP_NAME := BailiDesk
 BUILD_DIR := build/bin
 INSTALLER_DIR := build/Output
 CHECKSUM_SCRIPT := scripts/generate-sha256.mjs
@@ -18,7 +18,7 @@ VERSION_PKG := github.com/bailicode/baili-desk/internal/version
 APP_VERSION := $(shell node -p "require('./frontend/package.json').version")
 APP_COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo dev)
 APP_BUILDTIME := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
-LDFLAGS := -X $(VERSION_PKG).Version=$(APP_VERSION) -X $(VERSION_PKG).Commit=$(APP_COMMIT) -X $(VERSION_PKG).BuildTime=$(APP_BUILDTIME)
+LDFLAGS := -s -w -buildid= -X $(VERSION_PKG).Version=$(APP_VERSION) -X $(VERSION_PKG).Commit=$(APP_COMMIT) -X $(VERSION_PKG).BuildTime=$(APP_BUILDTIME)
 
 .DEFAULT_GOAL := help
 .PHONY: help dev build package frontend build-only bindings tidy vet fmt typecheck clean run sync-version checksum
@@ -30,11 +30,11 @@ dev: ## 开发模式（前端热重载）
 	wails dev
 
 build: ## 构建正式程序到 build/bin（注入版本/Commit/构建时间，并生成 SHA256SUMS.txt）
-	wails build -ldflags "$(LDFLAGS)"
+	GOFLAGS="$(GOFLAGS) -buildvcs=false" wails build -trimpath -ldflags "$(LDFLAGS)"
 	node $(CHECKSUM_SCRIPT) $(BUILD_DIR)/SHA256SUMS.txt $(BUILD_DIR)
 
 package: ## 构建并生成 Inno Setup 安装包（需安装 Inno Setup / iscc）
-	wails build -ldflags "$(LDFLAGS)"
+	GOFLAGS="$(GOFLAGS) -buildvcs=false" wails build -trimpath -ldflags "$(LDFLAGS)"
 	iscc /DMyAppVersion=$(APP_VERSION) build/installer.iss
 	node $(CHECKSUM_SCRIPT) $(BUILD_DIR)/SHA256SUMS.txt $(BUILD_DIR)
 	node $(CHECKSUM_SCRIPT) $(INSTALLER_DIR)/SHA256SUMS.txt $(INSTALLER_DIR)

@@ -45,8 +45,8 @@ import {
 } from '@/types/stockMarket'
 import { isCNTradingSession } from '@/utils/stock-market'
 
-const AUTO_REFRESH_STORAGE_KEY = 'bailiwork.stock-market.auto-refresh'
-const ACTIVE_TAB_STORAGE_KEY = 'bailiwork.stock-market.active-tab'
+const AUTO_REFRESH_STORAGE_KEY = 'bailidesk.stock-market.auto-refresh'
+const ACTIVE_TAB_STORAGE_KEY = 'bailidesk.stock-market.active-tab'
 const AUTO_REFRESH_MS = 60_000
 
 const handoff = useInvestHandoffStore()

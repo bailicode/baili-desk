@@ -2,7 +2,7 @@
 //
 // 之所以单独抽出该包：Wails v2 的 CLI（wails build / wails dev）会以「项目根目录」
 // 作为 Go 包路径进行编译与绑定生成，因此根目录必须存在一个 main 包。
-// 根目录 main.go 与 cmd/baili-work/main.go 都只是本包 Main() 的薄封装，
+// 根目录 main.go 与 cmd/BailiDesk/main.go 都只是本包 Main() 的薄封装，
 // 真正的命令定义与依赖装配统一维护在这里，避免出现两份实现。
 package cli
 
@@ -143,7 +143,7 @@ func newRootCmd() *cobra.Command {
 	f := &flags{}
 
 	cmd := &cobra.Command{
-		Use:           "baili-work",
+		Use:           "BailiDesk",
 		Short:         "百里工作台桌面应用",
 		Long:          "百里工作台：基于 Go + Wails v2 + Vue3 的桌面工作台骨架。\n不带子命令直接运行即启动图形界面。",
 		SilenceUsage:  true,
@@ -153,7 +153,7 @@ func newRootCmd() *cobra.Command {
 		},
 	}
 
-	cmd.PersistentFlags().StringVarP(&f.configPath, "config", "c", "", "配置文件路径（默认依次查找 ~/.bailiwork/config.yaml、./config.yaml、./configs/config.yaml）")
+	cmd.PersistentFlags().StringVarP(&f.configPath, "config", "c", "", "配置文件路径（默认依次查找 ~/.bailidesk/config.yaml、./config.yaml、./configs/config.yaml）")
 	cmd.PersistentFlags().BoolVar(&f.debug, "debug", false, "开启调试模式（日志级别降为 debug）")
 
 	cmd.AddCommand(newVersionCmd())
@@ -167,7 +167,7 @@ func newVersionCmd() *cobra.Command {
 		Short: "打印版本信息",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			info := version.Get()
-			cmd.Printf("baili-work %s (commit %s, built %s)\n", info.Version, info.Commit, info.BuildTime)
+			cmd.Printf("BailiDesk %s (commit %s, built %s)\n", info.Version, info.Commit, info.BuildTime)
 			cmd.Printf("go: %s, platform: %s\n", info.GoVersion, info.Platform)
 			return nil
 		},
@@ -185,7 +185,7 @@ func run(_ context.Context, f *flags) error {
 	}
 
 	// 单实例保护：点 X 会隐藏到托盘而非退出，用户很容易忘记程序仍在后台，
-	// 于是反复双击 exe。多个实例同开一个 baili-work.db 会争抢 SQLite 写锁
+	// 于是反复双击 exe。多个实例同开一个 baili-desk.db 会争抢 SQLite 写锁
 	// （实测日志出现 SQLITE_BUSY），新窗口初始化被拖慢，表现为「双击没反应」。
 	// 这里在碰任何数据文件之前先检测：若已有实例，唤醒它的窗口并立即返回，
 	// 本进程不加载配置、不迁移数据、不启动托盘，干净退出。
@@ -207,7 +207,7 @@ func run(_ context.Context, f *flags) error {
 			}
 			// 互斥锁被占但系统中未发现任何工作台窗口（常见于旧进程异常僵死）：
 			// 明确落日志并弹窗提示，避免表现为「双击毫无反应」。
-			msg := fmt.Sprintf("检测到后台仍有残留的 bailiwork 进程占用单实例锁（等待 %s 仍未释放且未找到主窗口），请稍候重试或在任务管理器中结束残留进程后再启动。", res.Waited.Round(time.Millisecond))
+			msg := fmt.Sprintf("检测到后台仍有残留的 BailiDesk 进程占用单实例锁（等待 %s 仍未释放且未找到主窗口），请稍候重试或在任务管理器中结束残留进程后再启动。", res.Waited.Round(time.Millisecond))
 			logging.MarkStartupNote("singleinstance_stuck_without_window " + msg)
 			_, _ = logging.WriteCrashLog(fmt.Errorf("%s", msg))
 			winui.ShowWarningBox("百里工作台", msg)
@@ -221,7 +221,7 @@ func run(_ context.Context, f *flags) error {
 		}
 	}
 
-	// 首次启动先把旧 cwd / 旧日志目录的数据文件搬到 ~/.bailiwork。
+	// 首次启动先把旧 cwd / 旧日志目录的数据文件搬到 ~/.bailidesk。
 	// 必须早于 config.Load：这样加载到的配置与随后打开的库都是新目录里的副本。
 	// 迁移内部「目标已存在即跳过」，重复启动无副作用；失败只记日志不阻断启动。
 	migReport := userdir.MigrateLegacy()
@@ -281,7 +281,7 @@ func run(_ context.Context, f *flags) error {
 	// ---------------------------------------------------------------------
 
 	// 工作台库：settings / secrets / journal / todos / favorites / 投资 / 榜单
-	// 全部落在同一个 ~/.bailiwork/baili-work.db，并由同一个 *sql.DB 连接服务，不再各自开独立文件。
+	// 全部落在同一个 ~/.bailidesk/baili-desk.db，并由同一个 *sql.DB 连接服务，不再各自开独立文件。
 	// 打开失败不阻断启动，降级为 nil：AI 配置回退只读 config.yaml，榜单功能显示明确错误。
 	// 连接生命周期由 store 拥有，app.Shutdown 统一关闭。
 	dbPath := cfg.ResolveSQLitePath()
@@ -714,7 +714,7 @@ func run(_ context.Context, f *flags) error {
 			WebviewIsTransparent:              false,
 			WindowIsTranslucent:               false,
 			DisableFramelessWindowDecorations: false,
-			WebviewGpuIsDisabled:              os.Getenv("BAILIWORK_ENABLE_GPU") != "1",
+			WebviewGpuIsDisabled:              os.Getenv("BAILIDESK_ENABLE_GPU") != "1" && os.Getenv("bailidesk_ENABLE_GPU") != "1",
 		},
 		Mac: &mac.Options{
 			TitleBar:                     mac.TitleBarDefault(),
@@ -729,7 +729,7 @@ func run(_ context.Context, f *flags) error {
 		},
 		Linux: &linux.Options{
 			Icon:                appIcon,
-			ProgramName:         "bailiwork",
+			ProgramName:         "BailiDesk",
 			WindowIsTranslucent: false,
 			WebviewGpuPolicy:    linux.WebviewGpuPolicyOnDemand,
 		},

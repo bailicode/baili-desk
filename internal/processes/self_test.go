@@ -8,7 +8,7 @@ func TestTreeUsageOfSumsChildren(t *testing.T) {
 	mb := uint64(1024 * 1024)
 	snap := Snapshot{Apps: []AppRow{
 		{
-			Key: "baili-work.exe",
+			Key: "BailiDesk.exe",
 			Processes: []ProcessDetail{
 				{PID: 100, ParentPID: 4, ThreadCount: 30, CPUPercent: 2.5, MemoryBytes: 120 * mb, PrivateBytes: 90 * mb},
 			},
@@ -75,7 +75,7 @@ func TestTreeUsageOfCycleTerminates(t *testing.T) {
 // 多个进程的 CPU 之和超过 100 时封顶，避免出现「工作台占用 137%」。
 func TestTreeUsageOfClampsCPU(t *testing.T) {
 	snap := Snapshot{Apps: []AppRow{{
-		Key: "baili-work.exe",
+		Key: "BailiDesk.exe",
 		Processes: []ProcessDetail{
 			{PID: 100, CPUPercent: 80},
 			{PID: 200, ParentPID: 100, CPUPercent: 57},

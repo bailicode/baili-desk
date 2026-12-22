@@ -63,7 +63,7 @@ const zh: LocaleDict = {
   lang: 'zh-CN',
   title: '百里工作台',
   description:
-    '百里工作台（Bailiwork）官方使用手册 —— 本地优先的全栈桌面工作台，覆盖 AI 新闻、GitHub 榜单、TODO 与修行、Markdown 笔记、投资管理与股票投研、健康管理与强制休息、音乐投屏、流量监听与系统监控。',
+    '百里工作台（BailiDesk）官方使用手册 —— 本地优先的全栈桌面工作台，覆盖 AI 新闻、GitHub 榜单、TODO 与修行、Markdown 笔记、投资管理与股票投研、健康管理与强制休息、音乐投屏、流量监听与系统监控。',
   siteTitle: '百里工作台',
   navQuickStart: '快速上手',
   navFeatures: '核心功能',
@@ -105,7 +105,7 @@ const zh: LocaleDict = {
   returnToTop: '回到顶部',
   editLinkText: '在 GitHub 上改进此页',
   footerMessage: '基于 Apache-2.0 许可开源 · 本地优先，个人数据仅存本机',
-  footerCopyright: 'Copyright © 2026 百里觅码 (bailicode) · 百里工作台（Bailiwork）',
+  footerCopyright: 'Copyright © 2026 百里觅码 (bailicode) · 百里工作台（BailiDesk）',
 }
 
 const en: LocaleDict = {
@@ -163,7 +163,7 @@ const ja: LocaleDict = {
   lang: 'ja',
   title: '百里ワークベンチ 使用マニュアル',
   description:
-    '百里ワークベンチ（Bailiwork）公式使用マニュアル。ローカルファーストのデスクトップワークベンチで、AIニュース、GitHubランキング、TODOと修練、Markdownノート、投資管理と株分析、健康管理と強制休憩、音楽キャスト、通信量・システム監視をまとめて管理できます。個人データはすべて本機に保存されます。',
+    '百里ワークベンチ（BailiDesk）公式使用マニュアル。ローカルファーストのデスクトップワークベンチで、AIニュース、GitHubランキング、TODOと修練、Markdownノート、投資管理と株分析、健康管理と強制休憩、音楽キャスト、通信量・システム監視をまとめて管理できます。個人データはすべて本機に保存されます。',
   siteTitle: '百里ワークベンチ',
   navQuickStart: 'はじめに',
   navFeatures: '主な機能',
@@ -206,7 +206,7 @@ const ja: LocaleDict = {
   editLinkText: 'GitHubでこのページを編集',
   footerMessage:
     'Apache-2.0ライセンスでオープンソース · ローカルファースト、個人データは本機にのみ保存',
-  footerCopyright: 'Copyright © 2026 百里 (bailicode) · 百里ワークベンチ（Bailiwork）',
+  footerCopyright: 'Copyright © 2026 百里 (bailicode) · 百里ワークベンチ（BailiDesk）',
 }
 
 function buildThemeConfig(prefix: string, d: LocaleDict) {

@@ -1,12 +1,18 @@
 package trendshift
 
 import (
+	"context"
 	"database/sql"
+	"encoding/json"
+	"errors"
+	"net"
+	"strings"
 	"testing"
 	"time"
 
 	_ "modernc.org/sqlite"
 
+	"github.com/bailicode/baili-desk/internal/collector"
 	"github.com/bailicode/baili-desk/internal/trendstore"
 )
 
@@ -228,5 +234,92 @@ func TestInterpretationFromTrendStore(t *testing.T) {
 	// 仓库不存在时返回 ok=false，而非报错或回退。
 	if _, ok := s.Interpretation("no/such"); ok {
 		t.Error("不存在的仓库不应读到解读")
+	}
+}
+
+// TestEmptyTrendDBMetaNeverNullBoards 验证全新空库下：
+// - IsEmpty() 为 true、Meta.Empty 为 true、Meta.LoadError 为空；
+// - Meta.Boards 为非 nil 空切片（序列化为 "boards":[] 而非 null）。
+func TestEmptyTrendDBMetaNeverNullBoards(t *testing.T) {
+	db := openTestTrendDB(t)
+	defer db.Close()
+
+	s := New(db)
+	if !s.IsEmpty() {
+		t.Fatal("空库下 IsEmpty() 应为 true")
+	}
+	if !errors.Is(s.Err(), ErrNoData) {
+		t.Fatalf("空库下 Err() 应为 ErrNoData，实际 %v", s.Err())
+	}
+	m := s.Meta()
+	if !m.Empty {
+		t.Fatal("空库下 Meta.Empty 应为 true")
+	}
+	if m.LoadError != "" {
+		t.Fatalf("空库是正常首次状态，Meta.LoadError 应为空，实际 %q", m.LoadError)
+	}
+	if m.Boards == nil || len(m.Boards) != 0 {
+		t.Fatalf("空库下 Meta.Boards 应为非 nil 空切片，实际 %#v", m.Boards)
+	}
+	raw, err := json.Marshal(m)
+	if err != nil {
+		t.Fatalf("序列化 Meta 失败: %v", err)
+	}
+	if !strings.Contains(string(raw), `"boards":[]`) {
+		t.Fatalf("空库 Meta JSON 应包含 \"boards\":[]，实际 %s", raw)
+	}
+}
+
+// TestUpdateWithProgressNetworkErrorOnEmptyDB 验证空库下网络不通时：
+// - 返回友好错误与 ErrorKind=network，不追加「重新加载失败：工作台库中暂无榜单数据」；
+// - Meta 正确记录 LastSyncError / LastSyncErrorKind，且 Updating 复位为 false、Version 递增。
+func TestUpdateWithProgressNetworkErrorOnEmptyDB(t *testing.T) {
+	db := openTestTrendDB(t)
+	defer db.Close()
+
+	s := New(db)
+	v0 := s.Version()
+	s.SetFetcher(func(_ context.Context, onProgress func(src string, count int, err error)) []collector.SourceResult {
+		err := &collector.FetchError{
+			Kind:  collector.ErrKindNetwork,
+			URL:   "https://trendshift.io/",
+			Cause: &net.DNSError{Err: "no such host", Name: "trendshift.io"},
+		}
+		if onProgress != nil {
+			onProgress("daily", 0, err)
+		}
+		return []collector.SourceResult{{Source: "daily", Err: err}}
+	})
+
+	var lines []string
+	res := s.UpdateWithProgress(context.Background(), func(line string) {
+		lines = append(lines, line)
+	})
+	if res.Success {
+		t.Fatal("网络失败时 Success 应为 false")
+	}
+	if res.ErrorKind != string(collector.ErrKindNetwork) {
+		t.Fatalf("ErrorKind 期望 network，实际 %q", res.ErrorKind)
+	}
+	if !strings.Contains(res.Error, "无法连接到 TrendShift") {
+		t.Fatalf("Error 应为友好提示，实际 %q", res.Error)
+	}
+	if strings.Contains(res.Error, "重新加载失败") {
+		t.Fatalf("空库网络失败不应追加重新加载失败，实际 %q", res.Error)
+	}
+	if res.Meta.Updating {
+		t.Fatal("更新结束后 Updating 应为 false")
+	}
+	if res.Meta.LastSyncError != res.Error || res.Meta.LastSyncErrorKind != res.ErrorKind {
+		t.Fatalf("Meta 应记录最近一次同步失败信息: %+v", res.Meta)
+	}
+	if s.Version() <= v0 {
+		t.Fatalf("更新状态变化后 Version 应递增: before=%d after=%d", v0, s.Version())
+	}
+	if !strings.Contains(res.Output, "no such host") {
+		t.Fatalf("Output 应保留技术明细供排障，实际 %q", res.Output)
+	}
+	if len(lines) == 0 {
+		t.Fatal("应回调进度日志")
 	}
 }

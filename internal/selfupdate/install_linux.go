@@ -26,9 +26,9 @@ func install(_ context.Context, req InstallRequest) (InstallResult, error) {
 	if err := extractArchive(req.DownloadPath, extractDir); err != nil {
 		return InstallResult{}, err
 	}
-	newBinary := filepath.Join(extractDir, rootName, "bailiwork")
+	newBinary := filepath.Join(extractDir, rootName, "BailiDesk")
 	if st, err := os.Stat(newBinary); err != nil || st.IsDir() {
-		return InstallResult{}, fmt.Errorf("归档中缺少可执行文件 %s", rootName+"/bailiwork")
+		return InstallResult{}, fmt.Errorf("归档中缺少可执行文件 %s", rootName+"/BailiDesk")
 	}
 
 	target, err := filepath.Abs(req.ExecutablePath)
@@ -152,7 +152,7 @@ func copyExecutable(src, dst string) error {
 }
 
 func dirWritable(dir string) bool {
-	f, err := os.CreateTemp(dir, ".bailiwork-write-test-")
+	f, err := os.CreateTemp(dir, ".BailiDesk-write-test-")
 	if err != nil {
 		return false
 	}

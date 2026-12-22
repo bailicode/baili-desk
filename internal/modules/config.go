@@ -2,7 +2,7 @@
 //
 // 模块开关只控制「左侧导航父项是否下发」；真正的后端服务启停由装配层
 // （internal/cli）在启动时按本配置决定，因此禁用模块需重启应用才会完全卸载。
-// 配置本体存于 ~/.bailiwork 工作台库的 settings 表，由设置页即时读写。
+// 配置本体存于 ~/.bailidesk 工作台库的 settings 表，由设置页即时读写。
 package modules
 
 import (

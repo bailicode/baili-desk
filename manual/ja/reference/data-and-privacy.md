@@ -4,18 +4,18 @@
 
 ## 1. ユーザーデータディレクトリの構造
 
-Windows、macOS、Linux のすべての配布形態（インストーラー版、ポータブル版、DMG、tar.gz）で `~/.bailiwork/` を共通して読み書きします（Windows では `%USERPROFILE%\.bailiwork\`）。
+Windows、macOS、Linux のすべての配布形態（インストーラー版、ポータブル版、DMG、tar.gz）で `~/.bailidesk/` を共通して読み書きします（Windows では `%USERPROFILE%\.bailidesk\`）。
 
 ```text
-~/.bailiwork/
-├── baili-work.db              # ワークベンチDB：設定／キー、ノート、TODO、修為の台帳、チェックイン、保有資産、株価／投資調査記録、健康リマインダー、お気に入り、ランキングのスナップショット
+~/.bailidesk/
+├── baili-desk.db              # ワークベンチDB：設定／キー、ノート、TODO、修為の台帳、チェックイン、保有資産、株価／投資調査記録、健康リマインダー、お気に入り、ランキングのスナップショット
 ├── config.yaml                # ローカル設定ファイル（初回起動時に内蔵テンプレートから自動生成）
 ├── process-names.zh.json      # プロセス名の中国語AI補完キャッシュ
 ├── notes/
 │   └── assets/                # ノートに貼り付け／ドラッグしたローカル画像アセット
 ├── backups/                   # エクスポートしたホットバックアップZIPと、復元前に自動生成されるロールバックコピー
 ├── logs/
-│   ├── baili-work.log         # メインの実行ログ
+│   ├── baili-desk.log         # メインの実行ログ
 │   ├── startup.log            # 起動時のブートストラップログ
 │   └── crash.log              # 起動時の致命エラーログ
 └── .migration.json            # 旧バージョンのディレクトリ構成からの自動移行マーカー
@@ -26,7 +26,7 @@ Windows、macOS、Linux のすべての配布形態（インストーラー版�
 ワークベンチの設定は、優先度が低いものから高いものへ次の順でマージされます（後述のものが前述のものを上書きします）。
 
 1. **プログラム内蔵の既定値**；
-2. **設定ファイル**：`--config` で明示指定したもの。指定がない場合は `~/.bailiwork/config.yaml` → `./config.yaml` → `./configs/config.yaml` の順に検索します；
+2. **設定ファイル**：`--config` で明示指定したもの。指定がない場合は `~/.bailidesk/config.yaml` → `./config.yaml` → `./configs/config.yaml` の順に検索します；
 3. **環境変数**：`BAILI_WORK_` を接頭辞とし、階層は `_` で接続します（例：`BAILI_WORK_DB_SQLITEPATH`）。
 
 実行時の設定（ダーク／ライト／自動テーマ、モジュールのオン／オフ、複数モデルのAI設定と暗号化鍵）はすべて**ワークベンチDB**の `settings` と `secrets` テーブルに保存され、設定ページからリアルタイムに変更して反映できます。
@@ -48,8 +48,8 @@ Windows、macOS、Linux のすべての配布形態（インストーラー版�
 ターミナルから引数を付けてワークベンチを起動したり、バージョン情報を照会したりできます。
 
 ```bash
-bailiwork --help                 # すべてのサブコマンドとオプションを表示
-bailiwork --config ./my.yaml     # カスタム設定ファイルのパスを指定
-bailiwork --debug                # デバッグモードを有効化（ログレベルを debug に変更）
-bailiwork version                # バージョン、コミットハッシュ、ビルド時刻を表示
+BailiDesk --help                 # すべてのサブコマンドとオプションを表示
+BailiDesk --config ./my.yaml     # カスタム設定ファイルのパスを指定
+BailiDesk --debug                # デバッグモードを有効化（ログレベルを debug に変更）
+BailiDesk version                # バージョン、コミットハッシュ、ビルド時刻を表示
 ```

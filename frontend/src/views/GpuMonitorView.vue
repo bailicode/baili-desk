@@ -11,8 +11,8 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 
 import { useTabActive } from '@/composables/useTabActive'
-import GpuChart from '@/components/baili-work/GpuChart.vue'
-import GpuMonitorDrawer from '@/components/baili-work/GpuMonitorDrawer.vue'
+import GpuChart from '@/components/baili-desk/GpuChart.vue'
+import GpuMonitorDrawer from '@/components/baili-desk/GpuMonitorDrawer.vue'
 import { fetchGpuSnapshot, isWailsRuntime, killGpuProcess, logger } from '@/api/backend'
 import { getDateLocale, useI18n } from '@/i18n'
 import { ElMessage, ElMessageBox, ElTable, ElTableColumn } from 'element-plus'

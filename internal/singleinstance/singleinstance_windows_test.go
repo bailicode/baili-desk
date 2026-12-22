@@ -11,7 +11,7 @@ import (
 
 func uniqueTestMutex(t *testing.T) string {
 	t.Helper()
-	return fmt.Sprintf(`Local\bailiwork-test-si-%d-%d`, time.Now().UnixNano(), len(t.Name()))
+	return fmt.Sprintf(`Local\BailiDesk-test-si-%d-%d`, time.Now().UnixNano(), len(t.Name()))
 }
 
 func TestAcquireFirstSucceedsImmediately(t *testing.T) {

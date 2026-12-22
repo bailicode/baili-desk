@@ -1,6 +1,6 @@
 # 股票市场重构为独立情报与投研领域包（多源容灾、分层刷新与 AI 投研回溯）
 
-将「投资管理 → 股票市场」从单一的 A 股静态清单升级为集**股市晴雨表、板块轮动与概念题材、7×24 财经快讯与政策解读、全市场清洗选股、页内全宽个股研究台、双模式股票 AI 投研记录与收益回溯**于一体的本地优先投研工作台。新增独立领域包 `internal/stockmarket` 承载全部行情情报、纯 Go 量化计算与个股 AI 投研逻辑，与既有的 `internal/investledger` 共享同一工作台库连接（`~/.bailiwork/baili-work.db`）并受同一 `modules.Invest` 插拔开关控制（见 ADR-0009）。
+将「投资管理 → 股票市场」从单一的 A 股静态清单升级为集**股市晴雨表、板块轮动与概念题材、7×24 财经快讯与政策解读、全市场清洗选股、页内全宽个股研究台、双模式股票 AI 投研记录与收益回溯**于一体的本地优先投研工作台。新增独立领域包 `internal/stockmarket` 承载全部行情情报、纯 Go 量化计算与个股 AI 投研逻辑，与既有的 `internal/investledger` 共享同一工作台库连接（`~/.bailidesk/baili-desk.db`）并受同一 `modules.Invest` 插拔开关控制（见 ADR-0009）。
 
 ## Status
 
@@ -56,7 +56,7 @@ accepted
 ## Considered Options
 
 - **继续在 `internal/investledger` 内堆砌全部股票情报代码**：改动文件少，但会把持仓账本与公开行情/快讯/技术指标/个股 AI 研报耦合在单一包内，测试与演进成本急剧上升 → 否决；拆出独立领域包 `internal/stockmarket`，只通过共享 `*sql.DB` 只读联查持仓与底表。
-- **引入 Python（akshare / TradingAgents）子进程作为数据与分析引擎**：生态现成，但违背 Baili-work 单二进制、零外部运行时依赖的桌面架构原则（与 ADR-0001、ADR-0008 同理）→ 否决；全部数据源抓取、指标计算与多步 AI 编排均用纯 Go 实现。
+- **引入 Python（akshare / TradingAgents）子进程作为数据与分析引擎**：生态现成，但违背 Baili-desk 单二进制、零外部运行时依赖的桌面架构原则（与 ADR-0001、ADR-0008 同理）→ 否决；全部数据源抓取、指标计算与多步 AI 编排均用纯 Go 实现。
 - **把个股 AI 研报合并写入 `invest_reports` 表**：可复用旧表，但 `invest_reports` 强绑定 `holding_id`（用户个人持仓）且无价格/估值冻结快照与结构化决策卡字段，混用会污染持仓报告列表 → 否决；新建 `stock_ai_analyses` / `stock_ai_followups`，与持仓分析报告严格分界。
 - **依赖 `push2.eastmoney.com/api/qt/clist/get` 作为板块与全市场实时源**：接口字段全，但在当前网络下持续出现 `EOF` 断连 → 否决；板块与资金流改以新浪直连为主，K 线/估值/财报/涨停池使用实测稳定的 `push2his` / `push2ex` / `datacenter` 与腾讯备源。
 

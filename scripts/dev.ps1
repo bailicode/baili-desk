@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    baili-work 开发/构建启动脚本
+    BailiDesk 开发/构建启动脚本
 .DESCRIPTION
     检查依赖（Go / Wails CLI / 前端依赖）后根据模式启动：
       - dev:   启动 `wails dev`，带前端热重载
@@ -12,7 +12,7 @@
          动态读取，不一致时自动升级 CLI，避免依赖升级后脚本提示过期；
       2. Windows 上用 npm.cmd（而非 npm）调用，规避 PowerShell 执行策略 / 沙箱拦截；
       3. 纯 Go 构建，无 CGO 依赖，直接 `wails build` 即可，
-         工作台库与配置统一存放在用户目录 ~/.bailiwork/；
+         工作台库与配置统一存放在用户目录 ~/.bailidesk/；
       4. 构建完成后在产物目录生成 SHA256SUMS.txt，供 Release 与应用内更新器校验。
 
     用法：
@@ -81,7 +81,7 @@ function Test-Command($name) {
 # ---------------------------------------------------------------------------
 Write-Step "检查配置与数据目录 ..."
 $userHome = if ($env:USERPROFILE) { $env:USERPROFILE } else { [Environment]::GetFolderPath('UserProfile') }
-$userDataDir = Join-Path $userHome '.bailiwork'
+$userDataDir = Join-Path $userHome '.bailidesk'
 $userConfigPath = Join-Path $userDataDir 'config.yaml'
 $configCandidates = @(
     $userConfigPath,
@@ -222,10 +222,17 @@ elseif ($Mode -eq 'build') {
     if (-not $commit) { $commit = 'dev' }
     $buildTime = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
     $pkg = 'github.com/bailicode/baili-desk/internal/version'
-    $ldflags = "-X $pkg.Version=$appVersion -X $pkg.Commit=$commit -X $pkg.BuildTime=$buildTime"
+    $ldflags = "-s -w -buildid= -X $pkg.Version=$appVersion -X $pkg.Commit=$commit -X $pkg.BuildTime=$buildTime"
     Write-Host "版本 $appVersion · 提交 $commit · 构建时间 $buildTime" -ForegroundColor DarkGray
 
-    & wails build -ldflags $ldflags
+    $prevGoFlags = $env:GOFLAGS
+    $env:GOFLAGS = if ($prevGoFlags) { "$prevGoFlags -buildvcs=false" } else { '-buildvcs=false' }
+    try {
+        & wails build -trimpath -ldflags $ldflags
+    }
+    finally {
+        $env:GOFLAGS = $prevGoFlags
+    }
 
     if ($LASTEXITCODE -ne 0) {
         Write-Host "wails build 失败（退出码 $LASTEXITCODE）" -ForegroundColor Red
@@ -253,7 +260,7 @@ elseif ($Mode -eq 'build') {
     # 如果指定了 -Run，运行构建产物
     if ($Run) {
         Write-Step "运行构建产物 ..."
-        $exePath = Join-Path $buildDir 'bailiwork.exe'
+        $exePath = Join-Path $buildDir 'BailiDesk.exe'
         if (Test-Path $exePath) {
             & $exePath
         }

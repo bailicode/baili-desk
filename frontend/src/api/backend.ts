@@ -106,6 +106,7 @@ import {
 import { ClipboardSetText, EventsOn } from '../../wailsjs/runtime/runtime'
 
 import { t } from '@/i18n'
+import { normalizeTrendMeta } from '@/utils/trend-meta'
 
 import type {
   MusicDiscoveryResult,
@@ -134,7 +135,7 @@ import type {
   MenuNode,
   RuntimeInfo,
   UIPreferences,
-} from '@/types/baili-work'
+} from '@/types/baili-desk'
 
 import type {
   TrendAtlas,
@@ -208,7 +209,7 @@ export const logger = {
 function emit(level: 'debug' | 'info' | 'warn' | 'error', msg: string, args: unknown[]): void {
   const text = args.length > 0 ? `${msg} ${JSON.stringify(args)}` : msg
   // eslint-disable-next-line no-console
-  console[level === 'debug' ? 'log' : level](`[baili-work] ${text}`)
+  console[level === 'debug' ? 'log' : level](`[BailiDesk] ${text}`)
   logToBackend(level, text)
 }
 
@@ -221,7 +222,7 @@ export type { Bootstrap, MenuNode, RuntimeInfo, UIPreferences }
 /** 读取 TrendShift 数据元信息（数据日期、时效性、榜单清单） */
 export async function fetchTrendMeta(): Promise<TrendMeta> {
   const raw = await GetTrendShiftMeta()
-  return raw as unknown as TrendMeta
+  return normalizeTrendMeta(raw)
 }
 
 /**
@@ -273,7 +274,7 @@ export async function fetchZreadBrief(repo: string): Promise<ZreadBrief> {
 /** 重新加载本地快照文件（对应采集脚本重新生成 JSON 之后） */
 export async function refreshTrendData(): Promise<TrendMeta> {
   const raw = await RefreshTrendData()
-  return raw as unknown as TrendMeta
+  return normalizeTrendMeta(raw)
 }
 
 /**
@@ -284,7 +285,11 @@ export async function refreshTrendData(): Promise<TrendMeta> {
  */
 export async function updateTrendData(): Promise<UpdateResult> {
   const raw = await UpdateTrendData()
-  return raw as unknown as UpdateResult
+  const res = raw as unknown as UpdateResult
+  return {
+    ...res,
+    meta: normalizeTrendMeta(res?.meta),
+  }
 }
 
 /**
@@ -674,7 +679,14 @@ export async function musicDLNADisconnect(): Promise<MusicDLNAResult> {
  * autoInterpret（本次自动补全中文解读的条数摘要）。
  */
 export function onTrendUpdated(cb: (meta: TrendMeta) => void): () => void {
-  return EventsOn('trend:updated', (meta: TrendMeta) => cb(meta))
+  return EventsOn('trend:updated', (meta: TrendMeta) => cb(normalizeTrendMeta(meta)))
+}
+
+/**
+ * 订阅「榜单采集状态变化」事件（开始/结束时推送布尔值）。
+ */
+export function onTrendUpdating(cb: (updating: boolean) => void): () => void {
+  return EventsOn('trend:updating', (updating: unknown) => cb(Boolean(updating)))
 }
 
 /**

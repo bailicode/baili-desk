@@ -46,7 +46,7 @@ const emit = defineEmits<{
 }>()
 
 /** 实时提及榜看的是讨论热度，读数带换成点赞数 */
-const isMention = computed(() => props.item.mention_platforms.length > 0)
+const isMention = computed(() => (props.item.mention_platforms ?? []).length > 0)
 
 /** 完整仓库地址：后端下发优先，缺失时按 owner/name 拼 GitHub 地址 */
 const repoUrl = computed(() => props.item.repo_url || `https://github.com/${props.item.repo}`)
@@ -273,7 +273,7 @@ const metas = computed(() => {
             <span class="whitespace-nowrap font-mono text-[10.5px] text-c-placeholder">{{ m }}</span>
           </span>
 
-          <span v-if="item.tags.length" class="ml-1 flex flex-wrap items-center gap-1">
+          <span v-if="item.tags?.length" class="ml-1 flex flex-wrap items-center gap-1">
             <span v-for="tag in item.tags" :key="tag" class="tag">#{{ tag }}</span>
           </span>
         </div>

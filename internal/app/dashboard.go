@@ -29,8 +29,8 @@ import (
 const bytesPerMB = 1024 * 1024
 
 // SelfProcessName 工作台自身进程的展示名，与构建产物保持一致
-// （wails.json 的 outputfilename：bailiwork.exe → bailiwork）。
-const SelfProcessName = "bailiwork"
+// （wails.json 的 outputfilename：BailiDesk.exe → BailiDesk）。
+const SelfProcessName = "BailiDesk"
 
 // Dashboard 仪表盘一次拉取的全部数据。
 type Dashboard struct {
@@ -86,23 +86,27 @@ type DashboardRepo struct {
 
 // DashboardTrend 榜单统计。
 type DashboardTrend struct {
-	Available    bool             `json:"available"`
-	LoadError    string           `json:"loadError"`
-	TotalRepos   int              `json:"totalRepos"`
-	TotalRows    int              `json:"totalRows"`
-	SnapshotDays int              `json:"snapshotDays"`
-	LatestDate   string           `json:"latestDate"`
-	OldestDate   string           `json:"oldestDate"`
-	GeneratedAt  string           `json:"generatedAt"`
-	StaleDays    int              `json:"staleDays"`
-	IsStale      bool             `json:"isStale"`
-	ProfiledZh   int              `json:"profiledZh"`
-	NewCount     int              `json:"newCount"`
-	Languages    []DashboardCount `json:"languages"`
-	Licenses     []DashboardCount `json:"licenses"`
-	Tags         []DashboardCount `json:"tags"`
-	Daily        []DashboardCount `json:"daily"`
-	TopRepos     []DashboardRepo  `json:"topRepos"`
+	Available     bool             `json:"available"`
+	Empty         bool             `json:"empty"`
+	Updating      bool             `json:"updating"`
+	SyncError     string           `json:"syncError"`
+	SyncErrorKind string           `json:"syncErrorKind"`
+	LoadError     string           `json:"loadError"`
+	TotalRepos    int              `json:"totalRepos"`
+	TotalRows     int              `json:"totalRows"`
+	SnapshotDays  int              `json:"snapshotDays"`
+	LatestDate    string           `json:"latestDate"`
+	OldestDate    string           `json:"oldestDate"`
+	GeneratedAt   string           `json:"generatedAt"`
+	StaleDays     int              `json:"staleDays"`
+	IsStale       bool             `json:"isStale"`
+	ProfiledZh    int              `json:"profiledZh"`
+	NewCount      int              `json:"newCount"`
+	Languages     []DashboardCount `json:"languages"`
+	Licenses      []DashboardCount `json:"licenses"`
+	Tags          []DashboardCount `json:"tags"`
+	Daily         []DashboardCount `json:"daily"`
+	TopRepos      []DashboardRepo  `json:"topRepos"`
 }
 
 // DashboardPorts 监听端口统计。
@@ -215,7 +219,16 @@ func (a *App) GetDashboard() Dashboard {
 	}
 	d.Warnings = []string{}
 	if !d.Trend.Available {
-		d.Warnings = append(d.Warnings, "榜单数据不可用："+firstNonEmpty(d.Trend.LoadError, "榜单数据尚未加载"))
+		switch {
+		case d.Trend.Updating:
+			// 首次后台采集进行中，暂不弹出告警条干扰用户。
+		case strings.TrimSpace(d.Trend.SyncError) != "":
+			d.Warnings = append(d.Warnings, "榜单暂未获取："+d.Trend.SyncError)
+		case d.Trend.Empty:
+			d.Warnings = append(d.Warnings, "尚未获取榜单数据，请打开「开源榜单」获取最新榜单")
+		default:
+			d.Warnings = append(d.Warnings, "榜单数据不可用："+firstNonEmpty(d.Trend.LoadError, "榜单数据尚未加载"))
+		}
 	}
 	if !d.Ports.Available {
 		d.Warnings = append(d.Warnings, "端口统计不可用："+firstNonEmpty(d.Ports.Message, "采集失败"))
@@ -338,6 +351,10 @@ func (a *App) dashboardTrend() DashboardTrend {
 	a.dashTrendMu.Unlock()
 
 	m := a.ts.Meta()
+	out.Empty = m.Empty
+	out.Updating = m.Updating
+	out.SyncError = m.LastSyncError
+	out.SyncErrorKind = m.LastSyncErrorKind
 	out.LoadError = m.LoadError
 	out.TotalRepos = m.TotalRepos
 	out.TotalRows = m.TotalRows

@@ -17,19 +17,24 @@ import type { EChartsCoreOption } from 'echarts/core'
 import { ElMessage } from 'element-plus'
 import { Refresh, Search, Link as LinkIcon, Star } from '@element-plus/icons-vue'
 
-import EChart from '@/components/baili-work/EChart.vue'
+import EChart from '@/components/baili-desk/EChart.vue'
 import {
   aiInterpretRepo,
   fetchTrendAtlas,
+  fetchTrendMeta,
   fetchTrendRepoDetail,
   fetchZreadBrief,
   isWailsRuntime,
   logger,
+  onTrendUpdated,
+  onTrendUpdating,
   openExternal,
+  updateTrendData,
 } from '@/api/backend'
 import { useFavoritesStore } from '@/stores/favorites'
 import { useI18n } from '@/i18n'
-import type { TrendAtlas, TrendAtlasRepo, TrendRepoDetail, ZreadBrief } from '@/types/trendshift'
+import { normalizeTrendMeta, trendSyncErrorKeys } from '@/utils/trend-meta'
+import type { TrendAtlas, TrendAtlasRepo, TrendMeta, TrendRepoDetail, ZreadBrief } from '@/types/trendshift'
 import type { FavoriteInput } from '@/types/favorites'
 import { useChartColors, withAlpha } from '@/utils/chartColors'
 
@@ -111,7 +116,9 @@ const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5))
 const LIST_LIMIT = 40
 
 const atlas = shallowRef<TrendAtlas | null>(null)
+const meta = shallowRef<TrendMeta | null>(null)
 const loading = ref(false)
+const syncing = ref(false)
 const error = ref('')
 const activeTopic = ref('all')
 const keyword = ref('')
@@ -120,6 +127,18 @@ const selectedRepo = ref<TrendAtlasRepo | null>(null)
 const detail = ref<TrendRepoDetail | null>(null)
 const detailLoading = ref(false)
 const interpreting = ref(false)
+
+let offTrendUpdated: (() => void) | null = null
+let offTrendUpdating: (() => void) | null = null
+
+const isSyncing = computed(() => syncing.value || Boolean(meta.value?.updating))
+const syncErrorCopy = computed(() => {
+  const keys = trendSyncErrorKeys(meta.value?.last_sync_error_kind)
+  return {
+    title: t(keys.titleKey),
+    hint: t(keys.hintKey),
+  }
+})
 
 const zreadBrief = shallowRef<ZreadBrief | null>(null)
 const zreadLoading = ref(false)
@@ -140,13 +159,34 @@ async function load(): Promise<void> {
     if (previewMode && import.meta.env.DEV) {
       atlas.value = (await import('@/api/preview-trend')).previewTrendAtlas()
     } else {
-      atlas.value = await fetchTrendAtlas()
+      const [atlasData, metaData] = await Promise.all([fetchTrendAtlas(), fetchTrendMeta()])
+      atlas.value = atlasData
+      meta.value = metaData
     }
   } catch (err) {
     error.value = t('trend.atlas.loadError', { error: String(err) })
     logger.warn('读取仓库星图失败', String(err))
   } finally {
     loading.value = false
+  }
+}
+
+async function onFetchNow(): Promise<void> {
+  if (previewMode || isSyncing.value) return
+  syncing.value = true
+  try {
+    const res = await updateTrendData()
+    meta.value = normalizeTrendMeta(res.meta)
+    if (res.success) {
+      await load()
+      ElMessage.success(t('trend.msg.updated'))
+    } else if (res.error) {
+      ElMessage.warning(res.error)
+    }
+  } catch (err) {
+    ElMessage.error(t('trend.msg.updateFailed', { error: String(err) }))
+  } finally {
+    syncing.value = false
   }
 }
 
@@ -157,14 +197,26 @@ function isFav(repo: string): boolean {
 
 onMounted(() => {
   void load()
-  if (!previewMode) favStore.acquire()
+  if (!previewMode) {
+    favStore.acquire()
+    offTrendUpdated = onTrendUpdated((m) => {
+      meta.value = normalizeTrendMeta(m)
+      void load()
+    })
+    offTrendUpdating = onTrendUpdating((flag) => {
+      syncing.value = flag
+    })
+  }
 })
 
 onBeforeUnmount(() => {
   briefCache.clear()
   atlas.value = null
+  meta.value = null
   detail.value = null
   zreadBrief.value = null
+  offTrendUpdated?.()
+  offTrendUpdating?.()
   if (!previewMode) favStore.release()
 })
 
@@ -192,7 +244,7 @@ const filtered = computed<TrendAtlasRepo[]>(() => {
   return (atlas.value?.repos ?? []).filter((repo) => {
     if (activeTopic.value !== 'all' && repo.topic !== activeTopic.value) return false
     if (!kw) return true
-    return [repo.repo, repo.description, repo.description_zh, repo.language, ...repo.tags]
+    return [repo.repo, repo.description, repo.description_zh, repo.language, ...(repo.tags ?? [])]
       .join(' ')
       .toLowerCase()
       .includes(kw)
@@ -201,12 +253,12 @@ const filtered = computed<TrendAtlasRepo[]>(() => {
 
 function topicColor(key: string): string {
   const palette = colors.value.palette
-  const idx = atlas.value?.topics.findIndex((t) => t.key === key) ?? -1
+  const idx = atlas.value?.topics?.findIndex((t) => t.key === key) ?? -1
   return palette[(idx < 0 ? palette.length - 1 : idx) % palette.length]
 }
 
 function topicLabel(key: string): string {
-  const fallback = atlas.value?.topics.find((tp) => tp.key === key)?.label ?? key
+  const fallback = atlas.value?.topics?.find((tp) => tp.key === key)?.label ?? key
   return localizedTopicLabel(key, fallback)
 }
 
@@ -343,7 +395,7 @@ const option = computed<EChartsCoreOption | null>(() => {
             ? repo.description_zh || repo.description || t('trend.atlas.noDesc')
             : repo.description || repo.description_zh || t('trend.atlas.noDesc')
         const langs = repo.language ? ` · ${escapeHtml(repo.language)}` : ''
-        const sourceLabels = repo.sources.map((s) => boardName(s)).join(t('trend.atlas.listSep'))
+        const sourceLabels = (repo.sources ?? []).map((s) => boardName(s)).join(t('trend.atlas.listSep'))
         return [
           `<b>${escapeHtml(repo.repo)}</b>`,
           `${escapeHtml(t('trend.atlas.tip.topic', { topic: topicLabel(repo.topic) }))}${langs}`,
@@ -511,7 +563,7 @@ async function toggleFav(): Promise<void> {
     } else {
       const input: FavoriteInput = {
         repo: repo.repo,
-        source: repo.sources[0] ?? '',
+        source: repo.sources?.[0] ?? '',
         repo_url: repo.repo_url,
         language: repo.language,
         description: repo.description,
@@ -612,11 +664,33 @@ function openRepoLink(): void {
         <!-- 星图画布 -->
         <div class="atlas-canvas">
           <EChart v-if="option" :option="option" @chart-click="onChartClick" />
-          <div v-else-if="loading" class="atlas-hint">{{ t('trend.atlas.loading') }}</div>
-          <div v-else class="atlas-hint">
-            {{ atlas ? t('trend.atlas.emptyFiltered') : t('trend.atlas.emptyAll') }}
+          <div v-else-if="isSyncing" class="atlas-hint flex-col gap-2 text-center px-6">
+            <p class="text-[13px] font-medium text-c-strong">{{ t('trend.empty.syncingTitle') }}</p>
+            <p class="text-[11.5px] text-c-muted">{{ t('trend.empty.syncingHint') }}</p>
           </div>
-          <div v-if="loading && atlas" class="atlas-loading">{{ t('trend.atlas.refreshing') }}</div>
+          <div v-else-if="loading" class="atlas-hint">{{ t('trend.atlas.loading') }}</div>
+          <div v-else-if="(atlas?.total ?? 0) > 0" class="atlas-hint">{{ t('trend.atlas.emptyFiltered') }}</div>
+          <div v-else-if="meta?.last_sync_error" class="atlas-hint flex-col gap-2 text-center px-6">
+            <p class="text-[13px] font-medium text-amber-300">{{ syncErrorCopy.title }}</p>
+            <p class="max-w-md text-[11.5px] text-c-muted">{{ syncErrorCopy.hint }}</p>
+            <div class="mt-2 flex items-center gap-2">
+              <el-button size="small" type="primary" :loading="isSyncing" @click="onFetchNow">
+                {{ t('trend.empty.retryFetch') }}
+              </el-button>
+              <el-button size="small" @click="openExternal('https://trendshift.io/')">
+                {{ t('trend.empty.openSource') }}
+              </el-button>
+            </div>
+          </div>
+          <div v-else class="atlas-hint flex-col gap-2 text-center px-6">
+            <p class="text-[13px] text-c-secondary">{{ t('trend.atlas.emptyAll') }}</p>
+            <div v-if="!previewMode" class="mt-1 flex items-center gap-2">
+              <el-button size="small" type="primary" :loading="isSyncing" @click="onFetchNow">
+                {{ t('trend.empty.fetchNow') }}
+              </el-button>
+            </div>
+          </div>
+          <div v-if="loading && (atlas?.total ?? 0) > 0" class="atlas-loading">{{ t('trend.atlas.refreshing') }}</div>
         </div>
 
         <!-- 底部提示：让「连线」与「节点大小」的含义一眼可读 -->

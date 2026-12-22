@@ -66,7 +66,7 @@ func New(homeDir string, secrets SecretStore) (*Adapter, error) {
 		_ = os.Remove(filepath.Join(homeDir, ".ncmctl", "cookie.json"))
 	}
 
-	tempDir, err := os.MkdirTemp("", "bailiwork-ncm-*")
+	tempDir, err := os.MkdirTemp("", "BailiDesk-ncm-*")
 	if err != nil {
 		return nil, fmt.Errorf("初始化曲库临时会话目录失败：%w", err)
 	}

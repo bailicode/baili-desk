@@ -1,7 +1,7 @@
 // Package backup 提供工作台数据的一致性热备份与重启期安全恢复能力。
 //
-// 备份内容覆盖 ~/.bailiwork 下的核心持久化数据：
-//   - baili-work.db（通过 SQLite VACUUM INTO 在运行期生成事务一致快照）；
+// 备份内容覆盖 ~/.bailidesk 下的核心持久化数据：
+//   - baili-desk.db（通过 SQLite VACUUM INTO 在运行期生成事务一致快照）；
 //   - config.yaml（若存在）；
 //   - process-names.zh.json（若存在）；
 //   - notes/assets/*（笔记图片资源）；
@@ -36,7 +36,7 @@ const (
 	SchemaVersion = 1
 
 	manifestFileName = "manifest.json"
-	dbEntryName      = "baili-work.db"
+	dbEntryName      = "baili-desk.db"
 	configEntryName  = "config.yaml"
 	procEntryName    = "process-names.zh.json"
 	assetsPrefix     = "notes/assets/"
@@ -97,7 +97,7 @@ func Export(ctx context.Context, opts ExportOptions) (*ExportResult, error) {
 		return nil, errors.New("工作台库未就绪，无法导出备份")
 	}
 
-	tmpDir, err := os.MkdirTemp("", "bailiwork-backup-*")
+	tmpDir, err := os.MkdirTemp("", "BailiDesk-backup-*")
 	if err != nil {
 		return nil, fmt.Errorf("创建临时备份目录失败: %w", err)
 	}

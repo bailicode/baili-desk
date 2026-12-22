@@ -41,7 +41,7 @@ const emit = defineEmits<{
 const repoUrl = computed(() => props.item.repo_url || `https://github.com/${props.item.repo}`)
 
 /** 实时提及榜看的是讨论热度，读数带换成点赞数 */
-const isMention = computed(() => props.item.mention_platforms.length > 0)
+const isMention = computed(() => (props.item.mention_platforms ?? []).length > 0)
 
 const gainValue = computed(() => (isMention.value ? props.item.like_count : props.item.stars_gained))
 

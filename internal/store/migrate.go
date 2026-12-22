@@ -38,14 +38,14 @@ type MigrateReport struct {
 
 // LegacyPaths 返回旧版分散库可能所在的路径列表（去重、排除 current 本身）。
 //
-// 旧版默认主库为 ./baili-work.db，todo / favorites 由主库路径派生
+// 旧版默认主库为 ./baili-desk.db，todo / favorites 由主库路径派生
 // -todo / -favorites 后缀；用户也可能显式配置过其它主库路径，
 // 因此同时按 current 派生一份，覆盖两种历史布局。
 func LegacyPaths(current string) []LegacyDB {
 	candidates := []string{
-		"./baili-work.db",
-		"./baili-work-todo.db",
-		"./baili-work-favorites.db",
+		"./baili-desk.db",
+		"./baili-desk-todo.db",
+		"./baili-desk-favorites.db",
 	}
 	if ext := filepath.Ext(current); ext != "" {
 		base := strings.TrimSuffix(current, ext)

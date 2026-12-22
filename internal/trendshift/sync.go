@@ -103,6 +103,10 @@ type SyncResult struct {
 	Failed map[string]string
 	// Total 抓取到的记录总数。
 	Total int
+	// ErrorKind 失败的主分类（network / timeout / http / parse / canceled / unknown）。
+	ErrorKind string
+	// FriendlyError 面向用户的友好错误文案。
+	FriendlyError string
 }
 
 // fetchSources 执行一次采集。默认走真实网络；测试可注入 fetcher 替换。
@@ -139,6 +143,11 @@ func (s *Service) Sync(ctx context.Context, onProgress func(src string, count in
 	for _, r := range results {
 		if r.Err != nil {
 			res.Failed[r.Source] = r.Err.Error()
+			kind := collector.ClassifyError(r.Err)
+			if res.ErrorKind == "" || (collector.IsConnectivityError(r.Err) && res.ErrorKind != string(collector.ErrKindNetwork) && res.ErrorKind != string(collector.ErrKindTimeout)) {
+				res.ErrorKind = string(kind)
+				res.FriendlyError = collector.FriendlyError(r.Err)
+			}
 			continue
 		}
 		res.Fetched[r.Source] = len(r.Records)
@@ -202,9 +211,9 @@ func (s *Service) SetProfileZH(repo, descriptionZH, problemSolvedZH string) erro
 // 采集相关的默认参数。
 const (
 	// collectorTimeout 单次 HTTP 请求超时。
-	collectorTimeout = 60 * time.Second
+	collectorTimeout = 20 * time.Second
 	// collectorRetries 单次抓取的重试次数。
-	collectorRetries = 3
+	collectorRetries = 2
 	// collectorDelay 相邻两榜的抓取间隔，避免连续请求触发风控。
 	collectorDelay = 800 * time.Millisecond
 )

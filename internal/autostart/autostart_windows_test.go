@@ -5,6 +5,7 @@ package autostart
 import (
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -21,8 +22,11 @@ func newFakeReg() *fakeReg {
 
 func (f *fakeReg) GetString(keyPath, name string) (string, bool, error) {
 	if m, ok := f.values[keyPath]; ok {
-		v, exists := m[name]
-		return v, exists, nil
+		for k, v := range m {
+			if strings.EqualFold(k, name) {
+				return v, true, nil
+			}
+		}
 	}
 	return "", false, nil
 }
@@ -35,6 +39,12 @@ func (f *fakeReg) SetString(keyPath, name, value string) error {
 	if f.values[keyPath] == nil {
 		f.values[keyPath] = map[string]string{}
 	}
+	for k := range f.values[keyPath] {
+		if strings.EqualFold(k, name) {
+			f.values[keyPath][k] = value
+			return nil
+		}
+	}
 	f.values[keyPath][name] = value
 	return nil
 }
@@ -42,14 +52,18 @@ func (f *fakeReg) SetString(keyPath, name, value string) error {
 func (f *fakeReg) DeleteValue(keyPath, name string) error {
 	f.deleteCalls++
 	if m, ok := f.values[keyPath]; ok {
-		delete(m, name)
+		for k := range m {
+			if strings.EqualFold(k, name) {
+				delete(m, k)
+			}
+		}
 	}
 	return nil
 }
 
 func TestWindowsManagerLifecycle(t *testing.T) {
 	reg := newFakeReg()
-	exe := `C:\Program Files\bailiwork\bailiwork.exe`
+	exe := `C:\Program Files\BailiDesk\BailiDesk.exe`
 	mgr := &windowsManager{
 		reg:       reg,
 		exeFn:     func() (string, error) { return exe, nil },
@@ -96,9 +110,12 @@ func TestWindowsManagerLifecycle(t *testing.T) {
 	if _, ok, _ := reg.GetString(winApprovedKeyPath, ValueName); ok {
 		t.Fatal("显式 Set(true) 应清理 StartupApproved 禁用标记")
 	}
+	if enabled, err := mgr.IsEnabled(); err != nil || !enabled {
+		t.Fatalf("显式 Set(true) 后启动项应保持启用: enabled=%v err=%v", enabled, err)
+	}
 
 	// 便携版移动目录后再次启动：SyncOnStartup 应自动更新为新路径
-	moved := `D:\Tools\bailiwork\bailiwork.exe`
+	moved := `D:\Tools\BailiDesk\BailiDesk.exe`
 	mgr.exeFn = func() (string, error) { return moved, nil }
 	if err := mgr.SyncOnStartup(true); err != nil {
 		t.Fatalf("路径变更后 SyncOnStartup 失败: %v", err)
@@ -128,12 +145,12 @@ func TestWindowsManagerLifecycle(t *testing.T) {
 func TestWindowsManagerSkipsEphemeralBinaries(t *testing.T) {
 	reg := newFakeReg()
 	// 预先放一条正式版启动项，确保开发/测试构建绝不误覆盖。
-	prodCmd := FormatWindowsCommand(`C:\Program Files\bailiwork\bailiwork.exe`)
+	prodCmd := FormatWindowsCommand(`C:\Program Files\BailiDesk\BailiDesk.exe`)
 	reg.values[winRunKeyPath] = map[string]string{ValueName: prodCmd}
 
 	devMgr := &windowsManager{
 		reg:       reg,
-		exeFn:     func() (string, error) { return filepath.Clean(`G:\repo\build\bin\bailiwork-dev.exe`), nil },
+		exeFn:     func() (string, error) { return filepath.Clean(`G:\repo\build\bin\BailiDesk-dev.exe`), nil },
 		runKey:    winRunKeyPath,
 		appKey:    winApprovedKeyPath,
 		valueName: ValueName,

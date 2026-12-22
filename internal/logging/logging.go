@@ -8,10 +8,10 @@
 // 因此本包把日志默认同时写入用户数据目录下的固定文件，控制台输出降级为「附加副本」。
 // 排查启动类问题的入口固定为：
 //
-//	~/.bailiwork/logs/baili-work.log   —— 常规日志
-//	~/.bailiwork/logs/crash.log       —— 启动阶段致命错误
+//	~/.bailidesk/logs/baili-desk.log   —— 常规日志
+//	~/.bailidesk/logs/crash.log       —— 启动阶段致命错误
 //
-// （Windows 下 ~ 为 %USERPROFILE%，即 %USERPROFILE%\.bailiwork\logs）。
+// （Windows 下 ~ 为 %USERPROFILE%，即 %USERPROFILE%\.bailidesk\logs）。
 package logging
 
 import (
@@ -33,12 +33,12 @@ import (
 type Logger = zerolog.Logger
 
 const (
-	logFileName = "baili-work.log"
+	logFileName = "baili-desk.log"
 	crashName   = "crash.log"
 	startupName = "startup.log"
 )
 
-// DefaultLogDir 返回默认日志目录：~/.bailiwork/logs。
+// DefaultLogDir 返回默认日志目录：~/.bailidesk/logs。
 //
 // 该目录对当前用户始终可写，且与数据库、配置同处一个用户目录，
 // 不污染程序所在目录（安装目录通常只读，构建目录可能被 clean 清空）。

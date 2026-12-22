@@ -94,8 +94,21 @@ func TestNoTrendDBReportsError(t *testing.T) {
 	if !strings.Contains(s.Meta().LoadError, "工作台库") {
 		t.Fatalf("错误应提到工作台库，实际 %q", s.Meta().LoadError)
 	}
+	if s.Meta().Boards == nil {
+		t.Fatal("Boards 不应为 nil（JSON 必须序列化为空数组 [] 而非 null）")
+	}
 	if len(s.Meta().Boards) != 0 {
 		t.Fatalf("不应有榜单数据，实际 %+v", s.Meta().Boards)
+	}
+	if s.Meta().Empty {
+		t.Fatal("未连接工作台库时 Empty 应为 false")
+	}
+	raw, err := json.Marshal(s.Meta())
+	if err != nil {
+		t.Fatalf("序列化 Meta 失败: %v", err)
+	}
+	if !strings.Contains(string(raw), `"boards":[]`) {
+		t.Fatalf("JSON 应包含 \"boards\":[]，实际 %s", raw)
 	}
 }
 

@@ -5,19 +5,20 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 )
 
 func TestDownloadAndVerify(t *testing.T) {
-	payload := []byte("bailiwork-update-test-payload")
+	payload := []byte("BailiDesk-update-test-payload")
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Length", "29")
+		w.Header().Set("Content-Length", strconv.Itoa(len(payload)))
 		_, _ = w.Write(payload)
 	}))
 	defer server.Close()
 
 	dest := t.TempDir()
-	asset := UpdateAsset{Name: "bailiwork-test-asset.bin", URL: server.URL, Size: int64(len(payload))}
+	asset := UpdateAsset{Name: "BailiDesk-test-asset.bin", URL: server.URL, Size: int64(len(payload))}
 	progressCalls := 0
 	path, err := Download(t.Context(), server.Client(), asset, dest, func(Progress) { progressCalls++ })
 	if err != nil {

@@ -10,7 +10,7 @@ import { computed, ref } from 'vue'
 import type { EChartsCoreOption } from 'echarts/core'
 import { ArrowDown, ArrowUp, DataLine } from '@element-plus/icons-vue'
 
-import EChart from '@/components/baili-work/EChart.vue'
+import EChart from '@/components/baili-desk/EChart.vue'
 import { useChartColors, withAlpha } from '@/utils/chartColors'
 import {
   formatAmount,

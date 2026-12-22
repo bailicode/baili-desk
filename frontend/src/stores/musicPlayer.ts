@@ -42,14 +42,14 @@ import { insertAfterCurrent } from '@/utils/musicQueue'
  */
 export const useMusicPlayerStore = defineStore('musicPlayer', () => {
   // 本地记忆的偏好设置（播放模式与音量）：读写失败一律静默降级，不影响播放。
-  const STORAGE_PLAY_MODE = 'bailiwork.music.play-mode'
-  const STORAGE_VOLUME = 'bailiwork.music.volume'
+  const STORAGE_PLAY_MODE = 'bailidesk.music.play-mode'
+  const STORAGE_VOLUME = 'bailidesk.music.volume'
   /** 播放条常驻锁定：锁定后无论有无曲目都展开，未锁定时按有无曲目自动收缩。 */
-  const STORAGE_BAR_LOCKED = 'bailiwork.music.bar-locked'
+  const STORAGE_BAR_LOCKED = 'bailidesk.music.bar-locked'
   /** 播放器条显示开关：隐藏时只收起界面，音频元素保持挂载不中断播放。 */
-  const STORAGE_BAR_VISIBLE = 'bailiwork.music.bar-visible'
+  const STORAGE_BAR_VISIBLE = 'bailidesk.music.bar-visible'
   /** 播放快照：重启后恢复队列、当前曲目、进度与播放状态（纯本地，不随凭证同步）。 */
-  const STORAGE_PLAYBACK = 'bailiwork.music.playback'
+  const STORAGE_PLAYBACK = 'bailidesk.music.playback'
 
   interface PlaybackSnapshot {
     queue: MusicTrack[]

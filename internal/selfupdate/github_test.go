@@ -11,12 +11,12 @@ import (
 
 func TestAssetNameFor(t *testing.T) {
 	cases := map[string]string{
-		"windows/amd64": "bailiwork-windows-amd64-Setup.exe",
-		"windows/arm64": "bailiwork-windows-arm64-Setup.exe",
-		"darwin/amd64":  "bailiwork-macos-amd64.dmg",
-		"darwin/arm64":  "bailiwork-macos-arm64.dmg",
-		"linux/amd64":   "bailiwork-linux-amd64.tar.gz",
-		"linux/arm64":   "bailiwork-linux-arm64.tar.gz",
+		"windows/amd64": "BailiDesk-windows-amd64-Setup.exe",
+		"windows/arm64": "BailiDesk-windows-arm64-Setup.exe",
+		"darwin/amd64":  "BailiDesk-macos-amd64.dmg",
+		"darwin/arm64":  "BailiDesk-macos-arm64.dmg",
+		"linux/amd64":   "BailiDesk-linux-amd64.tar.gz",
+		"linux/arm64":   "BailiDesk-linux-arm64.tar.gz",
 	}
 	for key, want := range cases {
 		parts := strings.Split(key, "/")
@@ -39,7 +39,7 @@ func TestClientCheckFindsPlatformAsset(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprintf(w, `{
 			"tag_name": "v0.1.0",
-			"name": "bailiwork v0.1.0",
+			"name": "BailiDesk v0.1.0",
 			"body": "release notes",
 			"html_url": "https://example.test/release",
 			"published_at": "2026-01-01T00:00:00Z",
@@ -98,7 +98,7 @@ func TestClientCheckFallsBackToWebWhenAPIRateLimited(t *testing.T) {
 		http.Redirect(w, r, "/releases/tag/v0.1.0", http.StatusFound)
 	})
 	mux.HandleFunc("/releases/tag/v0.1.0", func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprint(w, `<html><head><meta property="og:title" content="Release bailiwork v0.1.0 · bailicode/baili-desk"></head><body><relative-time datetime="2026-12-18T07:44:50Z">2026-12-18</relative-time></body></html>`)
+		fmt.Fprint(w, `<html><head><meta property="og:title" content="Release BailiDesk v0.1.0 · bailicode/baili-desk"></head><body><relative-time datetime="2026-12-18T07:44:50Z">2026-12-18</relative-time></body></html>`)
 	})
 	mux.HandleFunc("/releases/expanded_assets/v0.1.0", func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprintf(w, `<li><a href="/bailicode/baili-desk/releases/download/v0.1.0/%s"><span class="text-bold">%s</span></a><span>sha256:%s</span></li>`, asset, asset, digest)

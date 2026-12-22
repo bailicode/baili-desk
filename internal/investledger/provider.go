@@ -426,7 +426,7 @@ func getOnce(ctx context.Context, client *http.Client, rawURL string, headers ma
 	if err != nil {
 		return nil, false, fmt.Errorf("构造行情请求失败: %w", err)
 	}
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) baili-work-invest-ledger/1.0")
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) BailiDesk-invest-ledger/1.0")
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}

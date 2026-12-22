@@ -21,9 +21,9 @@ import { ElMessage, ElMessageBox, ElTable, ElTableColumn } from 'element-plus'
 import 'element-plus/es/components/table/style/css'
 import 'element-plus/es/components/table-column/style/css'
 import { useTabActive } from '@/composables/useTabActive'
-import EChart from '@/components/baili-work/EChart.vue'
-import HardwareSpecPanel from '@/components/baili-work/HardwareSpecPanel.vue'
-import ProcessMonitorDrawer from '@/components/baili-work/ProcessMonitorDrawer.vue'
+import EChart from '@/components/baili-desk/EChart.vue'
+import HardwareSpecPanel from '@/components/baili-desk/HardwareSpecPanel.vue'
+import ProcessMonitorDrawer from '@/components/baili-desk/ProcessMonitorDrawer.vue'
 import {
   fetchHardwareSpec,
   fetchProcessNameStatus,

@@ -46,7 +46,7 @@ import {
 import type { EChartsCoreOption } from 'echarts/core'
 
 import MarkdownIt from 'markdown-it'
-import EChart from '@/components/baili-work/EChart.vue'
+import EChart from '@/components/baili-desk/EChart.vue'
 import { getDateLocale, useI18n } from '@/i18n'
 import { useInvestHandoffStore } from '@/stores/investHandoff'
 import { openWorkbenchView } from '@/api/workbench'

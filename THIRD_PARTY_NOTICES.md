@@ -1,6 +1,6 @@
 # 第三方项目、数据来源与开源许可声明（Third-Party Notices）
 
-本项目 **百里工作台（Bailiwork）** 的自研源代码采用 [Apache License 2.0](./LICENSE) 开源（`Copyright 2026 百里觅码 (bailicode)`，归属声明见 [NOTICE](./NOTICE)，免责声明见 [DISCLAIMER.md](./DISCLAIMER.md)）。
+本项目 **百里工作台（BailiDesk）** 的自研源代码采用 [Apache License 2.0](./LICENSE) 开源（`Copyright 2026 百里觅码 (bailicode)`，归属声明见 [NOTICE](./NOTICE)，免责声明见 [DISCLAIMER.md](./DISCLAIMER.md)）。
 
 > **重要边界声明**：Apache License 2.0 **仅适用于本仓库中由本项目作者原创编写的代码与文档**，**不覆盖**下文列出的任何第三方公开数据、网站内容、音频流媒体、服务接口或开源依赖。使用、二次开发或再分发本项目时，请同时保留 [NOTICE](./NOTICE) 并遵守各第三方项目的开源协议及各在线服务的条款要求。
 
@@ -73,7 +73,7 @@ copies or substantial portions of the Software.
 - **在线服务**：https://poetry.palemoky.com/
 - **开源项目**：https://github.com/palemoky/chinese-poetry-api（服务端代码协议：**GPL-3.0**）
 - **底层数据集**：https://github.com/chinese-poetry/chinese-poetry（中国古典诗词公有领域整理项目，仓库 MIT）
-- **对应模块**：`internal/poetry/poetry.go`、`frontend/src/components/baili-work/PoemCard.vue`
+- **对应模块**：`internal/poetry/poetry.go`、`frontend/src/components/baili-desk/PoemCard.vue`
 - **合规说明**：
   - 本项目**未复制、未链接、未嵌入** `chinese-poetry-api` 的任何源代码或数据库文件，仅通过标准 HTTP GET 低频调用公开接口 `https://poetry.palemoky.com/api/poems/random?lang=zh-Hans`（页面挂载取一首、手动「换一首」才再次请求），不构成 GPL-3.0 衍生作品。
   - 界面展开全诗时已标明 `poetry.palemoky.com`，并请遵守服务端内置 IP 限流规则，避免高频并发请求。

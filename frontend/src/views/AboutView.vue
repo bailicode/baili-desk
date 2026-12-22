@@ -32,7 +32,7 @@ import {
 import { localizedAppTitle, useI18n } from '@/i18n'
 import { useAppStore } from '@/stores/app'
 import { getManualUrl, WORKBENCH_REPO_URL } from '@/utils/links'
-import type { AppInfo, AppPathKey } from '@/types/baili-work'
+import type { AppInfo, AppPathKey } from '@/types/baili-desk'
 import { emptyUpdateStatus, type UpdateStatus } from '@/types/update'
 import type { TabItem } from '@/types/tab'
 

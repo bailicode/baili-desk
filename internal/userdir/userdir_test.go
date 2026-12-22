@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// withTempDir 把 HOME / USERPROFILE 指向临时目录，隔离真实的 ~/.bailiwork。
+// withTempDir 把 HOME / USERPROFILE 指向临时目录，隔离真实的 ~/.bailidesk。
 // MigrateLegacy 还需要 cwd 可控，测试里按需 chdir（串行执行，不用 t.Parallel）。
 func withTempDir(t *testing.T) string {
 	t.Helper()
@@ -78,7 +78,7 @@ func TestMigrateLegacyCopiesAndIsIdempotent(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(legacyCwd, "data"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	oldDB := filepath.Join(legacyCwd, "data", "baili-work.db")
+	oldDB := filepath.Join(legacyCwd, "data", "baili-desk.db")
 	oldContent := []byte("legacy-db-payload")
 	if err := os.WriteFile(oldDB, oldContent, 0o644); err != nil {
 		t.Fatal(err)
@@ -138,7 +138,7 @@ func TestMigrateLegacySkipsWhenTargetExists(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(legacyCwd, "data"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(legacyCwd, "data", "baili-work.db"), []byte("old"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(legacyCwd, "data", "baili-desk.db"), []byte("old"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := Ensure(); err != nil {

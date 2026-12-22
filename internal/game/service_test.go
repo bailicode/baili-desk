@@ -33,7 +33,7 @@ func ledgerWithoutStarter(entries []LedgerEntry) []LedgerEntry {
 	return out
 }
 
-func TestMigrateIsIdempotentOnSharedBailiWorkDB(t *testing.T) {
+func TestMigrateIsIdempotentOnSharedbailideskDB(t *testing.T) {
 	db := newTestDB(t)
 
 	// 共用连接：先把 TODO 表建在同一个库里

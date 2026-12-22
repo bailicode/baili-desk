@@ -1,21 +1,21 @@
 # 百里工作台配置示例
 #
-# 使用方式：程序首次启动会在 ~/.bailiwork/config.yaml 缺失或为空时自动写入本文件内容。
+# 使用方式：程序首次启动会在 ~/.bailidesk/config.yaml 缺失或为空时自动写入本文件内容。
 # 也可手动放到以下任一位置被加载（按优先级）：
-#   1. ~/.bailiwork/config.yaml   用户数据目录（推荐；安装版唯一可写位置）
+#   1. ~/.bailidesk/config.yaml   用户数据目录（推荐；安装版唯一可写位置）
 #   2. 项目根目录 ./config.yaml   仅源码运行时的旧布局兜底
 #   3. ./configs/config.yaml      同上
-# 也可通过命令行显式指定：bailiwork --config /path/to/config.yaml
+# 也可通过命令行显式指定：BailiDesk --config /path/to/config.yaml
 #
 # 所有配置项均可被环境变量覆盖，前缀 BAILI_WORK_，层级用下划线连接，
 # 例如 BAILI_WORK_APP_WIDTH=1600 等价于 app.width: 1600。
 #
-# 数据文件统一放在用户数据目录 ~/.bailiwork（首次启动自动创建，旧数据自动迁移）：
-#   ~/.bailiwork/baili-work.db             工作台库（设置/密钥/笔记/TODO/投资/收藏/榜单快照/中文解读）
-#   ~/.bailiwork/process-names.zh.json    进程中文名缓存
-#   ~/.bailiwork/notes/assets/            笔记图片资源
-#   ~/.bailiwork/backups/                 工作台数据备份与待恢复暂存
-#   ~/.bailiwork/logs/                    运行日志与崩溃日志
+# 数据文件统一放在用户数据目录 ~/.bailidesk（首次启动自动创建，旧数据自动迁移）：
+#   ~/.bailidesk/baili-desk.db             工作台库（设置/密钥/笔记/TODO/投资/收藏/榜单快照/中文解读）
+#   ~/.bailidesk/process-names.zh.json    进程中文名缓存
+#   ~/.bailidesk/notes/assets/            笔记图片资源
+#   ~/.bailidesk/backups/                 工作台数据备份与待恢复暂存
+#   ~/.bailidesk/logs/                    运行日志与崩溃日志
 # Windows 下 ~ 即 %USERPROFILE%。此处 db.sqlitePath 留空即用上述默认路径；
 # 显式配置绝对路径可覆盖（环境变量 BAILI_WORK_DB_SQLITEPATH 同理）。
 #
@@ -24,7 +24,7 @@
 
 app:
   # 应用标识（用于日志标识）
-  name: baili-work
+  name: BailiDesk
   # 窗口标题
   title: 百里工作台
   # 初始窗口尺寸
@@ -42,8 +42,8 @@ log:
   # console：开发期可读输出；json：生产环境便于采集
   format: console
   # 日志文件路径。留空则写入用户数据目录默认位置：
-  #   ~/.bailiwork/logs/baili-work.log     常规日志
-  #   ~/.bailiwork/logs/crash.log          启动阶段致命错误
+  #   ~/.bailidesk/logs/baili-desk.log     常规日志
+  #   ~/.bailidesk/logs/crash.log          启动阶段致命错误
   #
   # 之所以默认落盘而不是只输出到控制台：构建产物是 GUI 子系统程序，
   # 双击启动时没有控制台，仅输出到标准输出等于「日志全部丢失」，
@@ -81,18 +81,18 @@ trendshift:
 #
 # 所有数据（配置 / 密钥 / 笔记 / TODO / 投资管理 / 收藏 / 榜单快照 / 中文解读）统一存放在
 # 同一个 SQLite 库文件中，默认位于用户数据目录：
-#   ~/.bailiwork/baili-work.db   —— settings / secrets / journal / todos / favorites / 榜单
+#   ~/.bailidesk/baili-desk.db   —— settings / secrets / journal / todos / favorites / 榜单
 #
 # db.sqlitePath 可被环境变量覆盖：
 #   BAILI_WORK_DB_SQLITEPATH   → db.sqlitePath
 #
 # 留空时回落到内置默认（见下方注释）。首次启动会自动把旧 cwd 下的
-# data/baili-work.db、config.yaml、进程名缓存与日志迁移到 ~/.bailiwork，
+# data/baili-desk.db、config.yaml、进程名缓存与日志迁移到 ~/.bailidesk，
 # 旧文件原地保留作为备份，不会删除。
 db:
   # 工作台库路径（配置 / 密钥 / 笔记 / TODO / 投资管理 / 收藏 / 榜单快照 / 中文解读）。
-  # 留空 ⇒ 默认 ~/.bailiwork/baili-work.db（用户目录，安装包下也可写）。
-  # 只接受绝对路径：相对路径（如 ./data/baili-work.db）会被忽略并回退到默认，
+  # 留空 ⇒ 默认 ~/.bailidesk/baili-desk.db（用户目录，安装包下也可写）。
+  # 只接受绝对路径：相对路径（如 ./data/baili-desk.db）会被忽略并回退到默认，
   # 因为双击启动时 cwd 不可控，相对路径会在下载/安装目录里建出空库。
   sqlitePath: ""
 

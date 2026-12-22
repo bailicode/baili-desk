@@ -233,6 +233,8 @@ export const trendMessages: MessageDict = {
   },
 
   'trend.stale.loading': { 'zh-CN': '读取中', en: 'Loading', ja: '読み込み中' },
+  'trend.stale.syncing': { 'zh-CN': '获取中…', en: 'Fetching…', ja: '取得中…' },
+  'trend.stale.syncFailed': { 'zh-CN': '暂未连通', en: 'Unreachable', ja: '接続不可' },
   'trend.stale.error': { 'zh-CN': '数据未加载', en: 'Not loaded', ja: '未読み込み' },
   'trend.stale.behind': { 'zh-CN': '滞后 {days} 天', en: '{days}d behind', ja: '{days}日遅れ' },
   'trend.stale.fresh': { 'zh-CN': '数据最新', en: 'Up to date', ja: '最新' },
@@ -356,6 +358,79 @@ export const trendMessages: MessageDict = {
     ja: '右上の「データ更新」で取得するか、別の日付のスナップショットを選択してください',
   },
   'trend.empty.clearFilters': { 'zh-CN': '清空筛选条件', en: 'Clear Filters', ja: '絞り込みをクリア' },
+  'trend.empty.syncingTitle': {
+    'zh-CN': '正在首次获取 TrendShift 榜单数据…',
+    en: 'Fetching initial TrendShift board data…',
+    ja: 'TrendShift の初回ランキングデータを取得中…',
+  },
+  'trend.empty.syncingHint': {
+    'zh-CN': '首次使用将自动同步六大榜单，完成后会自动展示，无需手动刷新。',
+    en: 'Syncing all 6 boards automatically on first launch. Content will appear once finished.',
+    ja: '初回起動時に6つのランキングを自動同期しています。完了後すぐに表示されます。',
+  },
+  'trend.empty.initialTitle': {
+    'zh-CN': '还没有获取过开源榜单数据',
+    en: 'No repository board data yet',
+    ja: 'オープンソースランキングデータがまだありません',
+  },
+  'trend.empty.initialHint': {
+    'zh-CN': '点击下方按钮从 trendshift.io 获取最新六大榜单并保存到本地。',
+    en: 'Click below to fetch the latest 6 boards from trendshift.io and save them locally.',
+    ja: '下のボタンから trendshift.io の最新ランキングを取得してローカルに保存できます。',
+  },
+  'trend.empty.fetchNow': { 'zh-CN': '立即获取榜单', en: 'Fetch Boards Now', ja: '今すぐ取得' },
+  'trend.empty.retryFetch': { 'zh-CN': '重新获取', en: 'Retry Fetch', ja: '再取得' },
+  'trend.empty.openSource': { 'zh-CN': '访问 trendshift.io', en: 'Visit trendshift.io', ja: 'trendshift.io を開く' },
+  'trend.netErr.networkTitle': {
+    'zh-CN': '无法连接到 TrendShift（trendshift.io）',
+    en: 'Unable to reach TrendShift (trendshift.io)',
+    ja: 'TrendShift（trendshift.io）に接続できません',
+  },
+  'trend.netErr.networkHint': {
+    'zh-CN': '请确认当前网络可正常访问 https://trendshift.io/；如使用系统代理，请确认代理已开启后点击「重新获取」。',
+    en: 'Verify that https://trendshift.io/ is reachable. If you use a system proxy, make sure it is enabled and retry.',
+    ja: 'https://trendshift.io/ にアクセス可能かご確認ください。システムプロキシをご利用の場合は有効化して再試行してください。',
+  },
+  'trend.netErr.timeoutTitle': {
+    'zh-CN': '连接 TrendShift（trendshift.io）超时',
+    en: 'Connection to TrendShift (trendshift.io) timed out',
+    ja: 'TrendShift（trendshift.io）への接続がタイムアウトしました',
+  },
+  'trend.netErr.timeoutHint': {
+    'zh-CN': '网络响应过慢或被代理拦截，请检查网络/代理连接后点击「重新获取」。',
+    en: 'The response was too slow or blocked by a proxy. Check your network/proxy settings and retry.',
+    ja: '応答が遅い、またはプロキシで遮断された可能性があります。ネットワーク／プロキシ設定を確認して再試行してください。',
+  },
+  'trend.netErr.httpTitle': {
+    'zh-CN': 'TrendShift 返回异常状态',
+    en: 'TrendShift returned an unexpected status',
+    ja: 'TrendShift が異常なステータスを返しました',
+  },
+  'trend.netErr.httpHint': {
+    'zh-CN': '源站可能正在限流或维护中，请稍候点击「重新获取」，或先在浏览器打开原站查看。',
+    en: 'The upstream site may be rate-limiting or under maintenance. Retry shortly or open the site in your browser.',
+    ja: '元サイトがレート制限またはメンテナンス中の可能性があります。しばらくしてから再取得するかブラウザで開いてください。',
+  },
+  'trend.netErr.parseTitle': {
+    'zh-CN': '已连接 TrendShift，但榜单解析失败',
+    en: 'Connected to TrendShift, but failed to parse boards',
+    ja: 'TrendShift に接続できましたがデータの解析に失敗しました',
+  },
+  'trend.netErr.parseHint': {
+    'zh-CN': '源站页面结构可能已调整，请稍后重试或访问原站查看最新榜单。',
+    en: 'The upstream page structure may have changed. Retry later or visit trendshift.io directly.',
+    ja: '元サイトのページ構造が変更された可能性があります。後で再試行するか元サイトをご確認ください。',
+  },
+  'trend.netErr.genericTitle': {
+    'zh-CN': '获取榜单数据失败',
+    en: 'Failed to fetch board data',
+    ja: 'ランキングデータの取得に失敗しました',
+  },
+  'trend.netErr.genericHint': {
+    'zh-CN': '请检查网络连接后点击「重新获取」。',
+    en: 'Please check your network connection and click Retry Fetch.',
+    ja: 'ネットワーク接続を確認してから「再取得」をクリックしてください。',
+  },
 
   'trend.calDialog.title': { 'zh-CN': '历史榜单日历', en: 'Board Snapshot Calendar', ja: '履歴ランキングカレンダー' },
   'trend.calDialog.desc': {
@@ -380,15 +455,15 @@ export const trendMessages: MessageDict = {
   'trend.atlas.title': { 'zh-CN': '仓库星图', en: 'Repo Atlas', ja: 'リポジトリ星図' },
   'trend.atlas.subtitle': {
     'zh-CN': '工作台库里出现过的全部仓库 · 跨榜单跨快照按仓库名去重 · 按主题聚成星座',
-    en: 'All repositories ever indexed in Baili-work DB · deduplicated across boards & snapshots · clustered by topic',
+    en: 'All repositories ever indexed in Baili-desk DB · deduplicated across boards & snapshots · clustered by topic',
     ja: 'ワークベンチDBに収録された全リポジトリを重複排除し、テーマ別の星座として可視化',
   },
   'trend.atlas.statTotal': { 'zh-CN': '收录 {count} 个仓库', en: '{count} repos indexed', ja: '収録 {count}件' },
   'trend.atlas.statLatest': { 'zh-CN': '数据截至 {date}', en: 'Updated {date}', ja: '最新 {date}' },
-  'trend.atlas.reloadTip': { 'zh-CN': '重新读取工作台库', en: 'Reload from Baili-work DB', ja: 'ワークベンチDBから再読込' },
+  'trend.atlas.reloadTip': { 'zh-CN': '重新读取工作台库', en: 'Reload from Baili-desk DB', ja: 'ワークベンチDBから再読込' },
   'trend.atlas.loadError': {
     'zh-CN': '读取工作台库中的仓库失败：{error}',
-    en: 'Failed to load repositories from Baili-work DB: {error}',
+    en: 'Failed to load repositories from Baili-desk DB: {error}',
     ja: 'ワークベンチDBからのリポジトリ読み込みに失敗しました：{error}',
   },
   'trend.atlas.detailError': {
@@ -411,7 +486,7 @@ export const trendMessages: MessageDict = {
     en: 'Search repo, language, or summary',
     ja: 'リポジトリ名・言語・概要を検索',
   },
-  'trend.atlas.loading': { 'zh-CN': '正在读取工作台库…', en: 'Loading Baili-work DB…', ja: 'ワークベンチDBを読み込み中…' },
+  'trend.atlas.loading': { 'zh-CN': '正在读取工作台库…', en: 'Loading Baili-desk DB…', ja: 'ワークベンチDBを読み込み中…' },
   'trend.atlas.emptyFiltered': { 'zh-CN': '当前筛选条件下没有仓库', en: 'No repositories match the current filter', ja: '現在の条件に一致するリポジトリがありません' },
   'trend.atlas.emptyAll': { 'zh-CN': '暂无榜单数据', en: 'No board data yet', ja: 'ランキングデータがありません' },
   'trend.atlas.refreshing': { 'zh-CN': '刷新中…', en: 'Refreshing…', ja: '更新中…' },
@@ -446,7 +521,7 @@ export const trendMessages: MessageDict = {
   // 仓库星图主题（与 Go internal/trendshift/atlas.go 键一致）
   'trend.atlas.topic.all.desc': {
     'zh-CN': '工作台库里出现过的所有仓库',
-    en: 'Every repository recorded in Baili-work DB',
+    en: 'Every repository recorded in Baili-desk DB',
     ja: 'ワークベンチDBに記録されたすべてのリポジトリ',
   },
   'trend.atlas.topic.multimodal.label': { 'zh-CN': '多模态创作', en: 'Multimodal', ja: 'マルチモーダル' },

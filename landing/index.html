@@ -24,10 +24,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="dark" />
   <meta name="theme-color" content="#070a08" />
-  <title id="m-title">百里工作台 Bailiwork · 本地优先的全栈桌面工作台</title>
+  <title id="m-title">百里工作台 BailiDesk · 本地优先的全栈桌面工作台</title>
   <meta id="m-desc" name="description" content="将 AI 新闻、GitHub 榜单、TODO 与修行、Markdown 笔记、投资投研、健康强制休息、音乐投屏与系统监控集于一处。Go + Wails + Vue 3 构建，全部个人数据仅存本机。免费开源 Apache-2.0。" />
   <meta property="og:type" content="website" />
-  <meta id="m-ogtitle" property="og:title" content="百里工作台 Bailiwork · 本地优先的全栈桌面工作台" />
+  <meta id="m-ogtitle" property="og:title" content="百里工作台 BailiDesk · 本地优先的全栈桌面工作台" />
   <meta id="m-ogdesc" property="og:description" content="九大模块，一处工作台。AI 新闻、GitHub 榜单、TODO、笔记、投资、健康、音乐、系统监控 —— 数据只留在你的机器上。" />
   <meta property="og:image" content="./assets/home-dashboard.webp" />
   <link rel="icon" type="image/svg+xml" href="./assets/logo.svg" />
@@ -427,7 +427,7 @@
         <img src="./assets/logo.svg" data-i18n-alt="brand.logo" alt="百里工作台 logo" width="34" height="34" />
         <span class="brand-txt">
           <span class="brand-cn" data-i18n="brand">百里工作台</span>
-          <span class="brand-en">Bailiwork</span>
+          <span class="brand-en">BailiDesk</span>
         </span>
       </a>
       <nav class="nav-links" id="navLinks" data-i18n-aria="nav.aria" aria-label="主导航">
@@ -475,7 +475,7 @@
         <div class="hero-visual reveal" style="--i:1">
           <figure style="margin:0">
             <div class="shot-frame">
-              <div class="shot-bar"><i></i><i></i><i></i><span data-i18n="hero.shotTitle">bailiwork — 系统运行仪表盘</span></div>
+              <div class="shot-bar"><i></i><i></i><i></i><span data-i18n="hero.shotTitle">BailiDesk — 系统运行仪表盘</span></div>
               <img src="./assets/home-dashboard.webp" data-i18n-alt="hero.shotAlt" alt="百里工作台首页仪表盘实机截图：每日诗词、待办、AI 资讯、打卡、正在播放与股市晴雨表" width="1920" height="982" fetchpriority="high" />
             </div>
             <figcaption class="shot-cap"><span data-i18n="hero.cap1">图 01 · 系统运行仪表盘</span><span data-i18n="hero.cap2">实机截图 / 深色主题</span></figcaption>
@@ -490,7 +490,7 @@
       <div class="wrap facts-grid">
         <div class="fact reveal" style="--i:0"><div class="fact-n" data-i18n-html="f1.n">9<small>模块</small></div><div class="fact-l" data-i18n-html="f1.l"><b>一体覆盖</b>从资讯到投研，从任务到健康</div></div>
         <div class="fact reveal" style="--i:1"><div class="fact-n" data-i18n-html="f2.n">3<small>平台</small></div><div class="fact-l" data-i18n-html="f2.l"><b>6 目标 · 10 份产物</b>Windows / macOS / Linux 双架构</div></div>
-        <div class="fact reveal" style="--i:2"><div class="fact-n" data-i18n-html="f3.n">0<small>上传</small></div><div class="fact-l" data-i18n-html="f3.l"><b>本地优先</b>数据写入 ~/.bailiwork/</div></div>
+        <div class="fact reveal" style="--i:2"><div class="fact-n" data-i18n-html="f3.n">0<small>上传</small></div><div class="fact-l" data-i18n-html="f3.l"><b>本地优先</b>数据写入 ~/.bailidesk/</div></div>
         <div class="fact reveal" style="--i:3"><div class="fact-n" data-i18n-html="f4.n">1<small>键</small></div><div class="fact-l" data-i18n-html="f4.l"><b>Ctrl+K 命令面板</b>跳转、检索、新建，一步到位</div></div>
       </div>
     </section>
@@ -613,7 +613,7 @@
       <div class="wrap">
         <span class="kicker reveal" data-i18n="k3">03 — Local First</span>
         <p class="quote reveal" style="--i:1" data-i18n-html="quote.text">「你的数据，<em>只属于你的机器</em>。」</p>
-        <p class="quote-sub reveal" style="--i:2" data-i18n-html="quote.sub">所有可变数据统一存放于本机 <kbd style="font-size:11px">~/.bailiwork/</kbd>，不收集、不上传。一键 VACUUM INTO 热备份导出完整 ZIP，恢复采用启动期暂存替换并保留安全回滚副本。</p>
+        <p class="quote-sub reveal" style="--i:2" data-i18n-html="quote.sub">所有可变数据统一存放于本机 <kbd style="font-size:11px">~/.bailidesk/</kbd>，不收集、不上传。一键 VACUUM INTO 热备份导出完整 ZIP，恢复采用启动期暂存替换并保留安全回滚副本。</p>
         <div class="privacy-grid">
           <div class="pv reveal" style="--i:0"><span class="pv-num">P/01</span><h4 data-i18n="p1.t">本地存储</h4><p data-i18n="p1.d">笔记、待办、持仓、收藏与个人偏好全部落在单文件 SQLite，安装目录不含用户数据。</p></div>
           <div class="pv reveal" style="--i:1"><span class="pv-num">P/02</span><h4 data-i18n="p2.t">热备份</h4><p data-i18n="p2.d">库 + 配置 + 笔记图片一并打包导出，后台导出不中断当前使用。</p></div>
@@ -669,7 +669,7 @@
           </div>
         </div>
         <p class="dl-foot reveal" style="--i:3" data-i18n-html="dl.foot">
-          首次启动自动生成配置 · 数据目录 <span style="color:var(--ink-2)">~/.bailiwork/</span><br />
+          首次启动自动生成配置 · 数据目录 <span style="color:var(--ink-2)">~/.bailidesk/</span><br />
           也欢迎 <a href="https://github.com/bailicode/baili-desk" target="_blank" rel="noopener">Star 仓库</a> 或 <a href="https://bailicode.github.io/baili-desk/" target="_blank" rel="noopener">先读手册</a> 再决定。
         </p>
       </div>
@@ -680,7 +680,7 @@
     <div class="wrap foot-in">
       <div class="foot-brand">
         <img src="./assets/logo.svg" alt="" width="28" height="28" />
-        <span data-i18n="foot.brand">百里工作台 · Bailiwork</span>
+        <span data-i18n="foot.brand">百里工作台 · BailiDesk</span>
       </div>
       <nav class="foot-links" data-i18n-aria="foot.aria" aria-label="页脚导航">
         <a href="https://github.com/bailicode/baili-desk" target="_blank" rel="noopener">GitHub</a>
@@ -705,7 +705,7 @@
         'nav.aria': '主导航', 'nav.modules': '功能矩阵', 'nav.command': '命令面板', 'nav.privacy': '本地优先',
         'nav.download': '下载', 'nav.manual': '使用手册', 'nav.cta': '获取安装包 →',
         'nav.toggle': '菜单', 'nav.toggleAria': '展开导航', 'lang.switch': '切换语言',
-        'm.title': '百里工作台 Bailiwork · 本地优先的全栈桌面工作台',
+        'm.title': '百里工作台 BailiDesk · 本地优先的全栈桌面工作台',
         'm.desc': '将 AI 新闻、GitHub 榜单、TODO 与修行、Markdown 笔记、投资投研、健康强制休息、音乐投屏与系统监控集于一处。Go + Wails + Vue 3 构建，全部个人数据仅存本机。免费开源 Apache-2.0。',
         'm.ogdesc': '九大模块，一处工作台。AI 新闻、GitHub 榜单、TODO、笔记、投资、健康、音乐、系统监控 —— 数据只留在你的机器上。',
         'hero.badge': '本地优先 · 桌面工作台',
@@ -714,13 +714,13 @@
         'hero.desc': '基于 Go + Wails + Vue 3 构建的桌面工作台。开机即见今日全貌，<kbd>Ctrl+K</kbd> 直达一切；所有个人数据只写入本机，不上传、不联网留存。',
         'cta.download': '下载安装包', 'cta.manual': '阅读使用手册',
         'meta.oss': 'Apache-2.0 开源', 'meta.local': '数据仅存本机',
-        'hero.shotTitle': 'bailiwork — 系统运行仪表盘',
+        'hero.shotTitle': 'BailiDesk — 系统运行仪表盘',
         'hero.shotAlt': '百里工作台首页仪表盘实机截图：每日诗词、待办、AI 资讯、打卡、正在播放与股市晴雨表',
         'hero.cap1': '图 01 · 系统运行仪表盘', 'hero.cap2': '实机截图 / 深色主题', 'hero.chip': '全局命令面板',
         'facts.aria': '产品概览',
         'f1.n': '9<small>模块</small>', 'f1.l': '<b>一体覆盖</b>从资讯到投研，从任务到健康',
         'f2.n': '3<small>平台</small>', 'f2.l': '<b>6 目标 · 10 份产物</b>Windows / macOS / Linux 双架构',
-        'f3.n': '0<small>上传</small>', 'f3.l': '<b>本地优先</b>数据写入 ~/.bailiwork/',
+        'f3.n': '0<small>上传</small>', 'f3.l': '<b>本地优先</b>数据写入 ~/.bailidesk/',
         'f4.n': '1<small>键</small>', 'f4.l': '<b>Ctrl+K 命令面板</b>跳转、检索、新建，一步到位',
         k1: '01 — Module Matrix', 'k2': '02 — Command Palette', 'k3': '03 — Local First',
         k4: '04 — Under the Hood', 'k5': '05 — Get Started',
@@ -746,7 +746,7 @@
         'spot.shotAlt': 'Ctrl+K 全局命令面板实机截图：搜索工作台内容、快捷动作与分组结果',
         'spot.cap1': '图 02 · 全局命令面板', 'spot.cap2': '实机截图 / 检索与快捷动作',
         'quote.text': '「你的数据，<em>只属于你的机器</em>。」',
-        'quote.sub': '所有可变数据统一存放于本机 <kbd style="font-size:11px">~/.bailiwork/</kbd>，不收集、不上传。一键 VACUUM INTO 热备份导出完整 ZIP，恢复采用启动期暂存替换并保留安全回滚副本。',
+        'quote.sub': '所有可变数据统一存放于本机 <kbd style="font-size:11px">~/.bailidesk/</kbd>，不收集、不上传。一键 VACUUM INTO 热备份导出完整 ZIP，恢复采用启动期暂存替换并保留安全回滚副本。',
         'p1.t': '本地存储', 'p1.d': '笔记、待办、持仓、收藏与个人偏好全部落在单文件 SQLite，安装目录不含用户数据。',
         'p2.t': '热备份', 'p2.d': '库 + 配置 + 笔记图片一并打包导出，后台导出不中断当前使用。',
         'p3.t': '安全恢复', 'p3.d': '启动期暂存替换，保留回滚副本，误操作也有退路。',
@@ -754,8 +754,8 @@
         'dl.h2': '现在，把工作台装到本机。',
         'dl.sub': '免费开源（Apache-2.0）。选择你的平台，安装包与便携版均在 GitHub Releases 提供。',
         'dl.winNote': 'AMD64 / ARM64 · 安装包 + 便携版', 'dl.go': '前往下载 →',
-        'dl.foot': '首次启动自动生成配置 · 数据目录 <span style="color:var(--ink-2)">~/.bailiwork/</span><br />也欢迎 <a href="https://github.com/bailicode/baili-desk" target="_blank" rel="noopener">Star 仓库</a> 或 <a href="https://bailicode.github.io/baili-desk/" target="_blank" rel="noopener">先读手册</a> 再决定。',
-        'foot.brand': '百里工作台 · Bailiwork', 'foot.aria': '页脚导航',
+        'dl.foot': '首次启动自动生成配置 · 数据目录 <span style="color:var(--ink-2)">~/.bailidesk/</span><br />也欢迎 <a href="https://github.com/bailicode/baili-desk" target="_blank" rel="noopener">Star 仓库</a> 或 <a href="https://bailicode.github.io/baili-desk/" target="_blank" rel="noopener">先读手册</a> 再决定。',
+        'foot.brand': '百里工作台 · BailiDesk', 'foot.aria': '页脚导航',
         'foot.manual': '使用手册', 'foot.author': '作者主页', 'foot.copy': '© 2026 百里觅码 (bailicode) · Apache-2.0'
       },
       en: {
@@ -773,13 +773,13 @@
         'hero.desc': 'Built with Go + Wails + Vue 3. See your day at a glance, reach anything with <kbd>Ctrl+K</kbd>. All personal data is written only to this machine — never collected or uploaded.',
         'cta.download': 'Download installer', 'cta.manual': 'Read the manual',
         'meta.oss': 'Apache-2.0 open source', 'meta.local': 'Data stays on this machine',
-        'hero.shotTitle': 'bailiwork — System dashboard',
+        'hero.shotTitle': 'BailiDesk — System dashboard',
         'hero.shotAlt': 'Real screenshot of the Baili Workbench dashboard: daily poem, tasks, AI news, check-ins, now-playing and market barometer',
         'hero.cap1': 'Fig. 01 · System dashboard', 'hero.cap2': 'Real screenshot / Dark theme', 'hero.chip': 'Global command palette',
         'facts.aria': 'Product overview',
         'f1.n': '9<small>modules</small>', 'f1.l': '<b>All in one</b>From news to research, tasks to wellbeing',
         'f2.n': '3<small>platforms</small>', 'f2.l': '<b>6 targets · 10 artifacts</b>Windows / macOS / Linux, two architectures each',
-        'f3.n': '0<small>uploads</small>', 'f3.l': '<b>Local-first</b>Data written to ~/.bailiwork/',
+        'f3.n': '0<small>uploads</small>', 'f3.l': '<b>Local-first</b>Data written to ~/.bailidesk/',
         'f4.n': '1<small>key</small>', 'f4.l': '<b>Ctrl+K command palette</b>Jump, search, create — one keystroke',
         k1: '01 — Module Matrix', 'k2': '02 — Command Palette', 'k3': '03 — Local First',
         k4: '04 — Under the Hood', 'k5': '05 — Get Started',
@@ -805,7 +805,7 @@
         'spot.shotAlt': 'Real screenshot of the Ctrl+K command palette: search, quick actions and grouped results',
         'spot.cap1': 'Fig. 02 · Command palette', 'spot.cap2': 'Real screenshot / Search & quick actions',
         'quote.text': '“Your data,<br /><em>only on your machine.</em>”',
-        'quote.sub': 'All mutable data lives on this machine at <kbd style="font-size:11px">~/.bailiwork/</kbd> — nothing collected, nothing uploaded. One-click VACUUM INTO hot backup exports a complete ZIP; restore swaps in at startup and keeps a safe rollback copy.',
+        'quote.sub': 'All mutable data lives on this machine at <kbd style="font-size:11px">~/.bailidesk/</kbd> — nothing collected, nothing uploaded. One-click VACUUM INTO hot backup exports a complete ZIP; restore swaps in at startup and keeps a safe rollback copy.',
         'p1.t': 'Local storage', 'p1.d': 'Notes, tasks, holdings, favorites and preferences all live in a single SQLite file; the install directory holds no user data.',
         'p2.t': 'Hot backup', 'p2.d': 'Database, config and note images packed into one export, running in the background without interrupting your session.',
         'p3.t': 'Safe restore', 'p3.d': 'Staged replacement at startup with a rollback copy, so mistakes are reversible.',
@@ -813,8 +813,8 @@
         'dl.h2': 'Bring the workbench to your machine.',
         'dl.sub': 'Free and open source (Apache-2.0). Pick your platform — installers and portable builds are on GitHub Releases.',
         'dl.winNote': 'AMD64 / ARM64 · Installer + portable', 'dl.go': 'Download →',
-        'dl.foot': 'Config is generated on first launch · Data directory <span style="color:var(--ink-2)">~/.bailiwork/</span><br />You can also <a href="https://github.com/bailicode/baili-desk" target="_blank" rel="noopener">star the repo</a> or <a href="https://bailicode.github.io/baili-desk/" target="_blank" rel="noopener">read the manual</a> first.',
-        'foot.brand': 'Baili Workbench · Bailiwork', 'foot.aria': 'Footer navigation',
+        'dl.foot': 'Config is generated on first launch · Data directory <span style="color:var(--ink-2)">~/.bailidesk/</span><br />You can also <a href="https://github.com/bailicode/baili-desk" target="_blank" rel="noopener">star the repo</a> or <a href="https://bailicode.github.io/baili-desk/" target="_blank" rel="noopener">read the manual</a> first.',
+        'foot.brand': 'Baili Workbench · BailiDesk', 'foot.aria': 'Footer navigation',
         'foot.manual': 'Manual', 'foot.author': 'Author', 'foot.copy': '© 2026 Baili (bailicode) · Apache-2.0'
       },
       ja: {
@@ -832,13 +832,13 @@
         'hero.desc': 'Go + Wails + Vue 3 で構築したデスクトップ作業台。起動直後に今日の全体像を確認でき、<kbd>Ctrl+K</kbd> でどこへでも移動。個人データはすべてこのマシンにのみ書き込まれ、収集もアップロードもされません。',
         'cta.download': 'インストーラーをダウンロード', 'cta.manual': 'マニュアルを読む',
         'meta.oss': 'Apache-2.0 オープンソース', 'meta.local': 'データはローカルのみ',
-        'hero.shotTitle': 'bailiwork — システムダッシュボード',
+        'hero.shotTitle': 'BailiDesk — システムダッシュボード',
         'hero.shotAlt': '百里ワークベンチのダッシュボード実機スクリーンショット：毎日の詩、タスク、AIニュース、チェックイン、再生中カード、市場バロメーター',
         'hero.cap1': '図 01 · システムダッシュボード', 'hero.cap2': '実機スクリーンショット / ダークテーマ', 'hero.chip': 'グローバルコマンドパレット',
         'facts.aria': '製品概要',
         'f1.n': '9<small>モジュール</small>', 'f1.l': '<b>すべてを網羅</b>ニュースから投資研究、タスクから健康管理まで',
         'f2.n': '3<small>プラットフォーム</small>', 'f2.l': '<b>6ターゲット · 10成果物</b>Windows / macOS / Linux の各アーキテクチャ',
-        'f3.n': '0<small>アップロード</small>', 'f3.l': '<b>ローカルファースト</b>データは ~/.bailiwork/ に保存',
+        'f3.n': '0<small>アップロード</small>', 'f3.l': '<b>ローカルファースト</b>データは ~/.bailidesk/ に保存',
         'f4.n': '1<small>キー</small>', 'f4.l': '<b>Ctrl+K コマンドパレット</b>移動・検索・作成をワンキーで',
         k1: '01 — モジュール一覧', 'k2': '02 — コマンドパレット', 'k3': '03 — ローカルファースト',
         k4: '04 — 内部構造', 'k5': '05 — はじめる',
@@ -864,7 +864,7 @@
         'spot.shotAlt': 'Ctrl+K コマンドパレットの実機スクリーンショット：検索、クイックアクション、グループ別の結果',
         'spot.cap1': '図 02 · コマンドパレット', 'spot.cap2': '実機スクリーンショット / 検索とクイックアクション',
         'quote.text': '「あなたのデータは、<br /><em>あなたの機械だけのもの。</em>」',
-        'quote.sub': 'すべての可変データはローカルの <kbd style="font-size:11px">~/.bailiwork/</kbd> に保存され、収集もアップロードもされません。ワンクリックの VACUUM INTO ホットバックアップで完全なZIPを書き出し、復元は起動時に差し替え、安全なロールバックコピーを保持します。',
+        'quote.sub': 'すべての可変データはローカルの <kbd style="font-size:11px">~/.bailidesk/</kbd> に保存され、収集もアップロードもされません。ワンクリックの VACUUM INTO ホットバックアップで完全なZIPを書き出し、復元は起動時に差し替え、安全なロールバックコピーを保持します。',
         'p1.t': 'ローカルストレージ', 'p1.d': 'ノート、タスク、保有資産、お気に入り、設定は単一のSQLiteファイルに。インストール先にユーザーデータはありません。',
         'p2.t': 'ホットバックアップ', 'p2.d': 'データベース、設定、ノート画像をまとめて書き出し。作業中でも中断しません。',
         'p3.t': '安全な復元', 'p3.d': '起動時に段階的に差し替え、ロールバック用コピーを保持。誤操作も元に戻せます。',
@@ -872,8 +872,8 @@
         'dl.h2': 'さあ、作業台をあなたのマシンに。',
         'dl.sub': '無料・オープンソース（Apache-2.0）。プラットフォームを選び、インストーラーとポータブル版はGitHub Releasesで入手できます。',
         'dl.winNote': 'AMD64 / ARM64 · インストーラー + ポータブル版', 'dl.go': 'ダウンロード →',
-        'dl.foot': '初回起動時に設定を自動生成 · データディレクトリ <span style="color:var(--ink-2)">~/.bailiwork/</span><br />また、<a href="https://github.com/bailicode/baili-desk" target="_blank" rel="noopener">リポジトリにStar</a> したり、<a href="https://bailicode.github.io/baili-desk/" target="_blank" rel="noopener">先にマニュアルを読む</a>こともできます。',
-        'foot.brand': '百里ワークベンチ · Bailiwork', 'foot.aria': 'フッターナビゲーション',
+        'dl.foot': '初回起動時に設定を自動生成 · データディレクトリ <span style="color:var(--ink-2)">~/.bailidesk/</span><br />また、<a href="https://github.com/bailicode/baili-desk" target="_blank" rel="noopener">リポジトリにStar</a> したり、<a href="https://bailicode.github.io/baili-desk/" target="_blank" rel="noopener">先にマニュアルを読む</a>こともできます。',
+        'foot.brand': '百里ワークベンチ · BailiDesk', 'foot.aria': 'フッターナビゲーション',
         'foot.manual': 'マニュアル', 'foot.author': '作者ホームページ', 'foot.copy': '© 2026 百里 (bailicode) · Apache-2.0'
       }
     };

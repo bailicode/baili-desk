@@ -3,12 +3,16 @@ package trendshift
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 )
 
-// 本文件是榜单数据的读取层：从工作台库（baili-work.db）重建内存 Snapshot，
+// ErrNoData 表示工作台库已连接且表结构存在，但 snapshots 尚无任何榜单记录。
+var ErrNoData = errors.New("工作台库中暂无榜单数据")
+
+// 本文件是榜单数据的读取层：从工作台库（baili-desk.db）重建内存 Snapshot，
 // 并提供历史日直查、日历、单仓库详情等只读接口。
 //
 // 从旧 DuckDB 版移植时需要注意的引擎差异（改写原因，勿「顺手改回去」）：
@@ -138,7 +142,7 @@ func (s *Service) loadFromTrendStore() (*Snapshot, error) {
 	}
 	statRows.Close()
 	if len(statBySource) == 0 {
-		return nil, fmt.Errorf("工作台库中暂无榜单数据")
+		return nil, ErrNoData
 	}
 
 	// 2) 全局概况

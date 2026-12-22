@@ -25,7 +25,7 @@ import {
 import type { EChartsCoreOption } from 'echarts/core'
 
 import { useI18n } from '@/i18n'
-import EChart from '@/components/baili-work/EChart.vue'
+import EChart from '@/components/baili-desk/EChart.vue'
 import HealthTaskIcon from '@/components/health/HealthTaskIcon.vue'
 import { openWorkbenchView } from '@/api/workbench'
 import { useHealthStore } from '@/stores/health'

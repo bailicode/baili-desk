@@ -1,6 +1,6 @@
 <h1 align="center">
-  <img src="./manual/public/logo.svg" alt="百里ワークベンチ Bailiwork" width="120"><br>
-  百里ワークベンチ · Bailiwork
+  <img src="./manual/public/logo.svg" alt="百里ワークベンチ BailiDesk" width="120"><br>
+  百里ワークベンチ · BailiDesk
 </h1>
 
 <p align="center">
@@ -116,24 +116,24 @@ npm run dev        # ブラウザのみのプレビューモード（api/preview
 
 | プラットフォーム | アーキテクチャ | 成果物 |
 | --- | --- | --- |
-| **Windows** | `amd64` (x64) / `arm64` | Inno Setup インストーラー `bailiwork-windows-<arch>-Setup.exe` ＋ ポータブル版 `bailiwork-windows-<arch>.zip` |
-| **macOS** | `arm64`（Apple Silicon M シリーズ） / `amd64`（Intel） | ディスクイメージ `bailiwork-macos-<arch>.dmg` ＋ アプリバンドル `bailiwork-macos-<arch>.zip` |
-| **Linux** | `amd64` (x86_64) / `arm64` (aarch64) | 圧縮パッケージ `bailiwork-linux-<arch>.tar.gz`（実行ファイル、`bailiwork.desktop`、アイコンを含む） |
+| **Windows** | `amd64` (x64) / `arm64` | Inno Setup インストーラー `BailiDesk-windows-<arch>-Setup.exe` ＋ ポータブル版 `BailiDesk-windows-<arch>.zip` |
+| **macOS** | `arm64`（Apple Silicon M シリーズ） / `amd64`（Intel） | ディスクイメージ `BailiDesk-macos-<arch>.dmg` ＋ アプリバンドル `BailiDesk-macos-<arch>.zip` |
+| **Linux** | `amd64` (x86_64) / `arm64` (aarch64) | 圧縮パッケージ `BailiDesk-linux-<arch>.tar.gz`（実行ファイル、`BailiDesk.desktop`、アイコンを含む） |
 
 - **タグ付けリリース**：`git tag v1.1.0 && git push origin v1.1.0` で6ターゲットすべてを自動ビルドし、GitHub Release に10個のアセットをアップロードします。
 - **自動更新**：既定で有効。起動約10秒後とその後6時間ごとに GitHub の最新安定版を確認します。ユーザーがダウンロードを確認すると、Release 同梱の `SHA256SUMS.txt` で検証し、プラットフォームに合わせてインストールして再起動します。確認自体は「基本設定 → モジュールとUI」から無効化できます。
-- **macOS 初回起動時の注意**：公証署名されていないアプリで Gatekeeper にブロックされた場合、ターミナルで `xattr -cr /Applications/bailiwork.app` を一度実行するか、右クリックから「開く」を選択してください。
+- **macOS 初回起動時の注意**：公証署名されていないアプリで Gatekeeper にブロックされた場合、ターミナルで `xattr -cr /Applications/BailiDesk.app` を一度実行するか、右クリックから「開く」を選択してください。
 - **Linux の実行依存関係**：システムに `libgtk-3` と `libwebkit2gtk-4.1` のインストールが必要です（Ubuntu/Debian：`sudo apt install libwebkit2gtk-4.1-0`）。
 - **ローカルで Windows インストーラーを生成**：`scripts\dev.cmd build installer`（または `make package`）を実行します。Inno Setup 6（`iscc`）のインストールが必要で、スクリプトは `build/installer.iss` にあります。成果物ディレクトリには `SHA256SUMS.txt` も同時生成されます（アプリは `build/bin/`、インストーラーは `build/Output/`）。
-- **データディレクトリ**：3プラットフォームのすべての配布形態で `~/.bailiwork/`（Windows では `%USERPROFILE%\.bailiwork\`）を共通で読み書きし、アンインストール時もユーザーデータは保持されます。
+- **データディレクトリ**：3プラットフォームのすべての配布形態で `~/.bailidesk/`（Windows では `%USERPROFILE%\.bailidesk\`）を共通で読み書きし、アンインストール時もユーザーデータは保持されます。
 
 ### コマンドライン引数
 
 ```bash
-bailiwork --help                 # コマンド一覧を表示
-bailiwork --config ./my.yaml     # 設定ファイルを指定
-bailiwork --debug                # デバッグモード（ログレベルを debug に下げる）
-bailiwork version                # バージョン情報を出力
+BailiDesk --help                 # コマンド一覧を表示
+BailiDesk --config ./my.yaml     # 設定ファイルを指定
+BailiDesk --debug                # デバッグモード（ログレベルを debug に下げる）
+BailiDesk version                # バージョン情報を出力
 ```
 
 ---
@@ -177,26 +177,26 @@ bailiwork version                # バージョン情報を出力
 
 ## 6. ユーザーデータディレクトリと設定
 
-すべての可変データは現在のユーザーのホームディレクトリ `~/.bailiwork/`（Windows では `%USERPROFILE%\.bailiwork\`）に一元化され、インストールディレクトリには書き込みません：
+すべての可変データは現在のユーザーのホームディレクトリ `~/.bailidesk/`（Windows では `%USERPROFILE%\.bailidesk\`）に一元化され、インストールディレクトリには書き込みません：
 
 ```text
-~/.bailiwork/
-├── baili-work.db              # ワークベンチDB：設定／鍵／ノート／TODO／修練／チェックイン／投資／お気に入り／ランキング
+~/.bailidesk/
+├── baili-desk.db              # ワークベンチDB：設定／鍵／ノート／TODO／修練／チェックイン／投資／お気に入り／ランキング
 ├── config.yaml                # ローカル設定（設定ページの保存で trendshift セクションと db セクションに書き戻す）
 ├── process-names.zh.json      # プロセス日本語名のキャッシュ
 ├── notes/assets/              # ノートが参照するローカル画像アセット
 ├── backups/                   # エクスポートしたワークベンチのホットバックアップと復元用ステージング
-├── logs/                      # baili-work.log / crash.log / startup.log
+├── logs/                      # baili-desk.log / crash.log / startup.log
 └── .migration.json            # 旧レイアウト自動移行のマーカー
 ```
 
 設定の読み込み順序（後者が前者を上書きします）：
 
 1. 内蔵の既定値；
-2. 設定ファイル：`--config` で明示指定したもの、なければ `~/.bailiwork/config.yaml` → `./config.yaml` → `./configs/config.yaml` の順に検索；
+2. 設定ファイル：`--config` で明示指定したもの、なければ `~/.bailidesk/config.yaml` → `./config.yaml` → `./configs/config.yaml` の順に検索；
 3. 環境変数（プレフィックス `BAILI_WORK_`、階層は `_` で連結、例：`BAILI_WORK_DB_SQLITEPATH`）。
 
-初回起動時に `~/.bailiwork/config.yaml` が存在しない、または空の場合、プログラムは内蔵テンプレート `internal/config/config.example.yaml` で自動生成します。UI テーマ、モジュールのオン／オフ、AI 候補、暗号化鍵などの実行時設定は、ワークベンチDB の `settings`／`secrets` テーブルに一元保存されます。
+初回起動時に `~/.bailidesk/config.yaml` が存在しない、または空の場合、プログラムは内蔵テンプレート `internal/config/config.example.yaml` で自動生成します。UI テーマ、モジュールのオン／オフ、AI 候補、暗号化鍵などの実行時設定は、ワークベンチDB の `settings`／`secrets` テーブルに一元保存されます。
 
 ---
 
@@ -244,7 +244,7 @@ bailiwork version                # バージョン情報を出力
 ### 3. オープンソースライセンスとブランドに関する声明
 
 - **ライセンスの範囲**：[Apache License 2.0](./LICENSE) は本プロジェクトのオリジナルソースコードのみをカバーし、上記の第三者オンラインデータ、ウェブサイトコンテンツ、音声ストリーミング、外部サービスには**適用されません**。本プロジェクトのバイナリに組み込まれる Go／フロントエンドのオープンソース依存関係はすべて MIT / Apache-2.0 / BSD の寛容ライセンスです（詳細は [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) を参照）。
-- **商標と個人IPの保護**：Apache-2.0 第6条に基づき、「百里觅码」「百里工作台」「Bailiwork」の名称およびオリジナルアイコンは作者 **百里（bailicode）** に帰属します。改変版を再配布する場合は [NOTICE](./NOTICE) を保持し、公式名義を冒用して公開・宣伝してはなりません。
+- **商標と個人IPの保護**：Apache-2.0 第6条に基づき、「百里觅码」「百里工作台」「BailiDesk」の名称およびオリジナルアイコンは作者 **百里（bailicode）** に帰属します。改変版を再配布する場合は [NOTICE](./NOTICE) を保持し、公式名義を冒用して公開・宣伝してはなりません。
 
 ---
 
@@ -256,6 +256,6 @@ bailiwork version                # バージョン情報を出力
 2. **第三者インターフェースと非商業利用の境界**：オープンソースライセンスは第三者データインターフェースの商業利用許諾を意味しません。統合されている AIHOT、TrendShift、金融相場、网易云音乐などのサービスはそれぞれの規約に拘束され、対外商用利用や公衆ネットワークでの再配布が必要な場合は、先に対応するサービス提供者の書面による承認を取得するか、該当モジュールを削除してください。
 3. **投資助言・医療助言ではない**：株式／投資信託の相場、テクニカル指標、AI投資調査分析には遅延や誤差があり得るため、**絶対にいかなる投資助言も構成しません**。健康管理の定時リマインダーは日々の補助にすぎず、**いかなる医学的診断または治療の助言も構成しません**。
 4. **システム高権限操作のリスク**：健康管理の厳格ロック（グローバルキーボードフック `WH_KEYBOARD_LL`）とシステム監視のプロセス強制終了機能はシステムレベルの操作を伴います。重要な作業を行っていない環境で慎重に使用し、利用者自身で確認してください。
-5. **ローカルデータとプライバシー**：すべての個人データ、API Key、ログイン認証情報はこの端末の `~/.bailiwork/` にのみ保存され、本プロジェクトはユーザーデータを収集もアップロードもしません。端末の安全を適切に保護し、定期的にホットバックアップを取得してください。
+5. **ローカルデータとプライバシー**：すべての個人データ、API Key、ログイン認証情報はこの端末の `~/.bailidesk/` にのみ保存され、本プロジェクトはユーザーデータを収集もアップロードもしません。端末の安全を適切に保護し、定期的にホットバックアップを取得してください。
 6. **権利侵害の報告と連絡先**：本プロジェクトの引用やインターフェース呼び出しに不適切な点があると権利者が判断した場合は、**[hi@bailicode.com](mailto:hi@bailicode.com)** まで連絡するか [GitHub Issue](https://github.com/bailicode/baili-desk/issues) を提出してください。確認後、速やかに修正または取り下げます。
 

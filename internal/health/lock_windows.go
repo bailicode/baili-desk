@@ -882,7 +882,7 @@ func updateShieldText(title string, remainingSec int, waitingConfirm bool, stric
 
 func ensureShieldWindowClass() *uint16 {
 	shieldClassOnce.Do(func() {
-		name, _ := windows.UTF16PtrFromString("BailiWorkHealthShieldWindow")
+		name, _ := windows.UTF16PtrFromString("BailiDeskHealthShieldWindow")
 		hInst, _, _ := procGetModuleHandleW.Call(0)
 		wc := wndClassExW{
 			cbSize:        uint32(unsafe.Sizeof(wndClassExW{})),

@@ -14,7 +14,7 @@ import (
 
 func openTestStore(t *testing.T) *store.Store {
 	t.Helper()
-	st, err := store.Open(filepath.Join(t.TempDir(), "baili-work.db"), store.DefaultKeyProvider)
+	st, err := store.Open(filepath.Join(t.TempDir(), "baili-desk.db"), store.DefaultKeyProvider)
 	if err != nil {
 		t.Fatalf("store.Open 失败: %v", err)
 	}
@@ -162,7 +162,7 @@ func TestLoggedInSessionEncryptedIntoStoreAndRestored(t *testing.T) {
 	}
 }
 
-// TestLegacyPlaintextCookieCleanedUp 验证启动时自动清理历史遗留的 ~/.bailiwork/.ncmctl/cookie.json。
+// TestLegacyPlaintextCookieCleanedUp 验证启动时自动清理历史遗留的 ~/.bailidesk/.ncmctl/cookie.json。
 func TestLegacyPlaintextCookieCleanedUp(t *testing.T) {
 	homeDir := t.TempDir()
 	legacy := filepath.Join(homeDir, ".ncmctl", "cookie.json")

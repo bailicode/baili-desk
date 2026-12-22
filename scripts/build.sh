@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# baili-work 一键构建入口（Linux / macOS）
+# BailiDesk 一键构建入口（Linux / macOS）
 # 兼容 macOS 自带 Bash 3.2 与 Linux Bash 4/5。
 # 内部转发至 scripts/dev.sh build，支持全部构建参数。
 #
@@ -17,7 +17,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
     cat <<'EOF'
-baili-work 一键构建脚本（Linux / macOS）
+BailiDesk 一键构建脚本（Linux / macOS）
 
 用法：
   ./scripts/build.sh [选项] [-- <额外 wails build 参数>]
@@ -42,7 +42,7 @@ EOF
 fi
 
 printf '\n========================================\n'
-printf '  baili-work build\n'
+printf '  BailiDesk build\n'
 printf '========================================\n'
 
 set +e

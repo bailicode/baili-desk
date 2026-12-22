@@ -1,6 +1,6 @@
 <h1 align="center">
   <img src="./manual/public/logo.svg" alt="Baili Workbench" width="120"><br>
-  Baili Workbench · Bailiwork
+  Baili Workbench · BailiDesk
 </h1>
 
 <p align="center">
@@ -116,24 +116,24 @@ Official packaging is automated with GitHub Actions ([.github/workflows/build.ym
 
 | Platform | Architecture | Artifacts |
 | --- | --- | --- |
-| **Windows** | `amd64` (x64) / `arm64` | Inno Setup installer `bailiwork-windows-<arch>-Setup.exe` + portable archive `bailiwork-windows-<arch>.zip` |
-| **macOS** | `arm64` (Apple Silicon M series) / `amd64` (Intel) | disk image `bailiwork-macos-<arch>.dmg` + app bundle `bailiwork-macos-<arch>.zip` |
-| **Linux** | `amd64` (x86_64) / `arm64` (aarch64) | archive `bailiwork-linux-<arch>.tar.gz` (executable, `bailiwork.desktop` and icons) |
+| **Windows** | `amd64` (x64) / `arm64` | Inno Setup installer `BailiDesk-windows-<arch>-Setup.exe` + portable archive `BailiDesk-windows-<arch>.zip` |
+| **macOS** | `arm64` (Apple Silicon M series) / `amd64` (Intel) | disk image `BailiDesk-macos-<arch>.dmg` + app bundle `BailiDesk-macos-<arch>.zip` |
+| **Linux** | `amd64` (x86_64) / `arm64` (aarch64) | archive `BailiDesk-linux-<arch>.tar.gz` (executable, `BailiDesk.desktop` and icons) |
 
 - **Tag-based release**: `git tag v1.1.0 && git push origin v1.1.0` automatically builds all 6 targets and creates a GitHub Release with all 10 assets uploaded.
 - **Automatic updates**: enabled by default; checks GitHub for the latest stable release ~10s after launch and every 6 hours. After confirmation it downloads, verifies with the release's `SHA256SUMS.txt`, installs for the current platform, and restarts. The check can be disabled under General Settings → Workspace & UI.
-- **macOS first-launch prompt**: if Gatekeeper blocks the unsigned and unnotarized app, run `xattr -cr /Applications/bailiwork.app` once in Terminal, or right-click and choose "Open".
+- **macOS first-launch prompt**: if Gatekeeper blocks the unsigned and unnotarized app, run `xattr -cr /Applications/BailiDesk.app` once in Terminal, or right-click and choose "Open".
 - **Linux runtime dependencies**: requires system-installed `libgtk-3` and `libwebkit2gtk-4.1` (Ubuntu/Debian: `sudo apt install libwebkit2gtk-4.1-0`).
 - **Generate a Windows installer locally**: run `scripts\dev.cmd build installer` (or `make package`); requires Inno Setup 6 (`iscc`), with the script located at `build/installer.iss`. Each build output directory also gets a `SHA256SUMS.txt` (`build/bin/` for the app, `build/Output/` for the installer).
-- **Data directory**: every distribution format on all three platforms reads and writes `~/.bailiwork/` (on Windows, `%USERPROFILE%\.bailiwork\`); user data is preserved on uninstall.
+- **Data directory**: every distribution format on all three platforms reads and writes `~/.bailidesk/` (on Windows, `%USERPROFILE%\.bailidesk\`); user data is preserved on uninstall.
 
 ### Command-Line Arguments
 
 ```bash
-bailiwork --help                 # show available commands
-bailiwork --config ./my.yaml     # specify a config file
-bailiwork --debug                # debug mode (log level lowered to debug)
-bailiwork version                # print version information
+BailiDesk --help                 # show available commands
+BailiDesk --config ./my.yaml     # specify a config file
+BailiDesk --debug                # debug mode (log level lowered to debug)
+BailiDesk version                # print version information
 ```
 
 ---
@@ -177,26 +177,26 @@ bailiwork version                # print version information
 
 ## 6. User Data Directory and Configuration
 
-All mutable data lives in the current user's home directory `~/.bailiwork/` (on Windows, `%USERPROFILE%\.bailiwork\`), never in the installation directory:
+All mutable data lives in the current user's home directory `~/.bailidesk/` (on Windows, `%USERPROFILE%\.bailidesk\`), never in the installation directory:
 
 ```text
-~/.bailiwork/
-├── baili-work.db              # workbench DB: settings / secrets / Notes / TODO / Cultivation / check-ins / investments / Favorites / Boards
+~/.bailidesk/
+├── baili-desk.db              # workbench DB: settings / secrets / Notes / TODO / Cultivation / check-ins / investments / Favorites / Boards
 ├── config.yaml                # local config (the Settings page writes back the trendshift and db sections)
 ├── process-names.zh.json      # cache of Chinese process names
 ├── notes/assets/              # local image assets referenced by Notes
 ├── backups/                   # exported workbench hot backups and staging area for restore
-├── logs/                      # baili-work.log / crash.log / startup.log
+├── logs/                      # baili-desk.log / crash.log / startup.log
 └── .migration.json            # marker for automatic legacy-layout migration
 ```
 
 Configuration load order (later entries override earlier ones):
 
 1. Built-in defaults;
-2. Config file: explicitly specified with `--config`; otherwise searched in order at `~/.bailiwork/config.yaml` → `./config.yaml` → `./configs/config.yaml`;
+2. Config file: explicitly specified with `--config`; otherwise searched in order at `~/.bailidesk/config.yaml` → `./config.yaml` → `./configs/config.yaml`;
 3. Environment variables (prefix `BAILI_WORK_`, levels joined with `_`, for example `BAILI_WORK_DB_SQLITEPATH`).
 
-On first launch, if `~/.bailiwork/config.yaml` is missing or empty, the app generates it from the embedded template `internal/config/config.example.yaml`. Runtime preferences such as the interface theme, module toggles, AI candidates and encryption keys are persisted uniformly in the workbench DB's `settings` / `secrets` tables.
+On first launch, if `~/.bailidesk/config.yaml` is missing or empty, the app generates it from the embedded template `internal/config/config.example.yaml`. Runtime preferences such as the interface theme, module toggles, AI candidates and encryption keys are persisted uniformly in the workbench DB's `settings` / `secrets` tables.
 
 ---
 
@@ -244,7 +244,7 @@ All external services below are only requested on demand from the user's local m
 ### 3. Open-Source Licenses and Brand Statement
 
 - **License boundary**: the [Apache License 2.0](./LICENSE) covers only this project's original source code and **does not apply to** the third-party online data, website content, audio streams or external services described above. All Go / frontend open-source dependencies compiled into the binary are under MIT / Apache-2.0 / BSD permissive licenses (see [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)).
-- **Trademarks and personal IP protection**: under Section 6 of Apache-2.0, the names "Baili", "Baili Workbench" and "Bailiwork" and the original icons are owned by the author **Baili (bailicode)**. Modified redistributions must retain [NOTICE](./NOTICE) and must not be released or promoted in the name of the official project.
+- **Trademarks and personal IP protection**: under Section 6 of Apache-2.0, the names "Baili", "Baili Workbench" and "BailiDesk" and the original icons are owned by the author **Baili (bailicode)**. Modified redistributions must retain [NOTICE](./NOTICE) and must not be released or promoted in the name of the official project.
 
 ---
 
@@ -256,6 +256,6 @@ For the full terms, please read **[DISCLAIMER.md](./DISCLAIMER.md)** (the comple
 2. **Third-party interfaces and non-commercial boundaries**: the open-source license does not constitute commercial authorization for third-party data interfaces. The integrated AIHOT, TrendShift, financial quote and NetEase Cloud Music services are all governed by their own terms; if you intend to use them commercially or redistribute them publicly, first obtain written authorization from the corresponding service provider or remove the relevant modules.
 3. **No investment or medical advice**: stock / fund quotes, technical indicators and AI research analysis may be delayed or inaccurate and **absolutely do not constitute any investment advice**; Health Management reminders are daily aids only and **do not constitute any medical diagnosis or treatment advice**.
 4. **Risks of high-privilege system operations**: Health Management's strict screen lock (the global keyboard hook `WH_KEYBOARD_LL`) and System Tools' process termination both involve system-level operations; use them carefully in non-critical workflows and confirm the consequences yourself.
-5. **Local data and privacy**: all personal data, API keys and login credentials are stored only on your machine in `~/.bailiwork/`; this project does not collect or upload user data. Please protect your local machine and perform regular hot backups.
+5. **Local data and privacy**: all personal data, API keys and login credentials are stored only on your machine in `~/.bailidesk/`; this project does not collect or upload user data. Please protect your local machine and perform regular hot backups.
 6. **Infringement feedback and contact**: if any rights holder considers a reference or interface call in this project inappropriate, please contact **[hi@bailicode.com](mailto:hi@bailicode.com)** or file a [GitHub Issue](https://github.com/bailicode/baili-desk/issues). We will correct it or take it down as soon as possible after verification.
 

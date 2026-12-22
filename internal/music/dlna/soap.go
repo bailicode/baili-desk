@@ -162,7 +162,7 @@ func normalizeAudioMime(mimeType, mediaURL string) string {
 func buildDIDLLite(mediaURL string, meta TrackMeta) string {
 	title := strings.TrimSpace(meta.Title)
 	if title == "" {
-		title = "Baili Work Audio"
+		title = "BailiDesk Audio"
 	}
 	mime := normalizeAudioMime(meta.MimeType, mediaURL)
 	protocolInfo := fmt.Sprintf("http-get:*:%s:DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000", mime)

@@ -23,6 +23,7 @@ func DefaultTransport() *http.Transport {
 		} else {
 			tr = &http.Transport{}
 		}
+		tr.Proxy = systemProxyFunc
 		tr.MaxIdleConns = 32
 		tr.MaxIdleConnsPerHost = 6
 		tr.IdleConnTimeout = 30 * time.Second

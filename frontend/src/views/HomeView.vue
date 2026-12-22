@@ -16,15 +16,15 @@ import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, shallo
 
 import { useTabActive } from '@/composables/useTabActive'
 
-import PoemCard from '@/components/baili-work/PoemCard.vue'
-import DashboardTodoCard from '@/components/baili-work/DashboardTodoCard.vue'
-import DashboardCheckinCard from '@/components/baili-work/DashboardCheckinCard.vue'
-import DashboardCountdownCard from '@/components/baili-work/DashboardCountdownCard.vue'
-import DashboardAINewsCard from '@/components/baili-work/DashboardAINewsCard.vue'
-import DashboardStockCard from '@/components/baili-work/DashboardStockCard.vue'
-import DashboardHealthCard from '@/components/baili-work/DashboardHealthCard.vue'
+import PoemCard from '@/components/baili-desk/PoemCard.vue'
+import DashboardTodoCard from '@/components/baili-desk/DashboardTodoCard.vue'
+import DashboardCheckinCard from '@/components/baili-desk/DashboardCheckinCard.vue'
+import DashboardCountdownCard from '@/components/baili-desk/DashboardCountdownCard.vue'
+import DashboardAINewsCard from '@/components/baili-desk/DashboardAINewsCard.vue'
+import DashboardStockCard from '@/components/baili-desk/DashboardStockCard.vue'
+import DashboardHealthCard from '@/components/baili-desk/DashboardHealthCard.vue'
 import NowPlayingCard from '@/components/NowPlayingCard.vue'
-import { fetchDashboard, isWailsRuntime, logger } from '@/api/backend'
+import { fetchDashboard, isWailsRuntime, logger, onTrendUpdated, onTrendUpdating } from '@/api/backend'
 import { getDateLocale, useI18n } from '@/i18n'
 import { useNavigationStore } from '@/stores/navigation'
 import type { EChartsCoreOption } from 'echarts/core'
@@ -38,7 +38,7 @@ import {
   snapshotFreshness,
 } from '@/utils/dashboard-clock'
 
-const EChart = defineAsyncComponent(() => import('@/components/baili-work/EChart.vue'))
+const EChart = defineAsyncComponent(() => import('@/components/baili-desk/EChart.vue'))
 
 defineProps<{ tab?: TabItem }>()
 
@@ -317,6 +317,8 @@ const previewMode = !isWailsRuntime()
 let disposed = false
 let inFlight = false
 let timer: number | undefined
+let offTrendUpdated: (() => void) | null = null
+let offTrendUpdating: (() => void) | null = null
 
 /**
  * 状态带时钟：以最近一次后端快照为基准，由本地 1 秒计数器推进。
@@ -384,7 +386,7 @@ async function tick(): Promise<void> {
     const snapshot = data.value
     if (snapshot) {
       const tr = snapshot.trend
-      const fp = `${tr.latestDate}|${tr.totalRepos}|${tr.newCount}|${tr.daily?.length ?? 0}|${tr.languages?.length ?? 0}|${tr.loadError}`
+      const fp = `${tr.latestDate}|${tr.totalRepos}|${tr.newCount}|${tr.daily?.length ?? 0}|${tr.languages?.length ?? 0}|${tr.loadError}|${tr.updating ? 1 : 0}|${tr.empty ? 1 : 0}|${tr.syncError ?? ''}`
       if (fp !== lastTrendFingerprint) {
         lastTrendFingerprint = fp
         trendData.value = tr
@@ -414,11 +416,21 @@ async function loop(): Promise<void> {
 onMounted(() => {
   startTimers()
   void tick()
+  if (!previewMode) {
+    offTrendUpdated = onTrendUpdated(() => {
+      if (!disposed) void tick()
+    })
+    offTrendUpdating = onTrendUpdating(() => {
+      if (!disposed) void tick()
+    })
+  }
 })
 
 onBeforeUnmount(() => {
   disposed = true
   stopTimers()
+  offTrendUpdated?.()
+  offTrendUpdating?.()
   data.value = null
   trendData.value = null
   lastTrendFingerprint = ''
@@ -612,7 +624,9 @@ function card(
 const chartGroups = computed<ChartGroup[]>(() => {
   const tData = trendData.value
   if (!tData) return []
-  const trendEmpty = tData.loadError || t('home.chart.trendEmpty')
+  const trendEmpty = tData.updating
+    ? t('home.chart.trendSyncing')
+    : tData.syncError || (tData.empty ? t('home.chart.trendEmptyHint') : tData.loadError || t('home.chart.trendEmpty'))
   return [
     {
       key: 'trend',

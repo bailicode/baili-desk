@@ -3,7 +3,7 @@
 // Package singleinstance 保证桌面应用同一时刻只有一个实例在运行。
 //
 // 为什么需要（来自实际事故）：点窗口 X 时程序隐藏到托盘而非退出，用户记不清
-// 它还在后台，于是反复双击 exe。每个新实例都会去打开同一个 baili-work.db，
+// 它还在后台，于是反复双击 exe。每个新实例都会去打开同一个 baili-desk.db，
 // 多个进程争抢 SQLite 写锁，日志出现大量 SQLITE_BUSY，新实例的窗口初始化被
 // 拖慢甚至失败——用户看到的正是「双击没反应、没有窗口」。
 //
@@ -28,7 +28,7 @@ import (
 // SeCreateGlobalPrivilege，普通用户/受限令牌下会返回 ACCESS_DENIED，导致保护
 // 失效。单实例的目的是防止「同一桌面反复双击」，会话内互斥（Local\）已足够，
 // 且对所有权限级别都可靠。后缀固定，避免版本间拼写漂移。
-const mutexName = `Local\bailiwork-single-instance`
+const mutexName = `Local\BailiDesk-single-instance`
 
 const (
 	mutexAllAccess      = uintptr(0x1F0001) // MUTEX_ALL_ACCESS

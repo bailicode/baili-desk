@@ -219,7 +219,7 @@ function badgePercent(badgeItem: BadgeStatus): number {
 
 /** 徽章看法与任务页一致：看板=卡片，默认卡片；选择记在本地 */
 type BadgeViewMode = 'list' | 'card'
-const BADGE_VIEW_KEY = 'bailiwork.badge.view-mode'
+const BADGE_VIEW_KEY = 'bailidesk.badge.view-mode'
 const badgeView = ref<BadgeViewMode>('card')
 
 function setBadgeView(mode: BadgeViewMode): void {

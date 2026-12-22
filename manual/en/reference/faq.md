@@ -4,9 +4,9 @@
 
 ### macOS shows "Developer Cannot Be Verified" or "Damaged" on double-click?
 
-Because the open-source release is not notarized and signed by Apple Developer, macOS Gatekeeper blocks the first open by default. After dragging `bailiwork.app` into "Applications", run the following command once in Terminal to launch normally:
+Because the open-source release is not notarized and signed by Apple Developer, macOS Gatekeeper blocks the first open by default. After dragging `BailiDesk.app` into "Applications", run the following command once in Terminal to launch normally:
 ```bash
-xattr -cr /Applications/bailiwork.app
+xattr -cr /Applications/BailiDesk.app
 ```
 Or hold the `Control` key in Finder, right-click the app and choose "Open".
 
@@ -19,7 +19,7 @@ Install the GTK3 and WebKit2GTK 4.1 runtime libraries for your distribution:
 
 ### Will the Windows portable and installer versions conflict?
 
-No. Both distribution forms uniformly read and write `%USERPROFILE%\.bailiwork\`, and the program has a built-in single-instance lock to prevent two processes competing for the **Workbench DB**.
+No. Both distribution forms uniformly read and write `%USERPROFILE%\.bailidesk\`, and the program has a built-in single-instance lock to prevent two processes competing for the **Workbench DB**.
 
 ---
 
@@ -49,7 +49,7 @@ Personal Playlists, cloud sync of liked Tracks and full playback permission in t
 Check the following in order:
 1. Are your computer and speaker on the same router/subnet? (Cross-network segments or guest Wi-Fi block SSDP multicast discovery packets);
 2. Is the **DLNA Casting / Local LAN Discovery** switch enabled in the Mi Home app or the speaker's settings;
-3. Does the Windows Firewall allow LAN communication for `bailiwork.exe` (UDP 1900 discovery and the local random audio-forwarding port).
+3. Does the Windows Firewall allow LAN communication for `BailiDesk.exe` (UDP 1900 discovery and the local random audio-forwarding port).
 
 ---
 
@@ -86,10 +86,10 @@ Because you selected **"Pause Recognized Videos Only"** in "Health Management �
 
 ### How do I roll back if data is abnormal after a restore?
 
-Before performing a staged restore at startup, the workbench always fully backs up the live data being replaced to `~/.bailiwork/backups/`. You can re-import that rollback ZIP at any time in "System Management → Basic Settings → Backup & Music" to return to the pre-operation state.
+Before performing a staged restore at startup, the workbench always fully backs up the live data being replaced to `~/.bailidesk/backups/`. You can re-import that rollback ZIP at any time in "System Management → Basic Settings → Backup & Music" to return to the pre-operation state.
 
 ### How do I efficiently report a bug?
 
 1. Open **System Management → About** and click **"Copy Diagnostic Information"** to get a summary of the version number, build commit and runtime environment;
-2. Click the folder icon next to **"Runtime Log"** to locate `baili-work.log` in File Explorer (if it involves a startup crash, also check `crash.log` in the same directory);
+2. Click the folder icon next to **"Runtime Log"** to locate `baili-desk.log` in File Explorer (if it involves a startup crash, also check `crash.log` in the same directory);
 3. Go to [GitHub Issues](https://github.com/bailicode/baili-desk/issues) and paste the diagnostic information and reproduction steps.

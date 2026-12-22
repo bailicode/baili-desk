@@ -14,7 +14,7 @@ import 'element-plus/es/components/table-column/style/css'
 import { Close, DataAnalysis, Grid, List, Refresh, Search, WarningFilled } from '@element-plus/icons-vue'
 
 import { loadSectorStocks } from '@/api/stockMarket'
-import EChart from '@/components/baili-work/EChart.vue'
+import EChart from '@/components/baili-desk/EChart.vue'
 import type { SectorItem, SectorOverview, SectorType, StockRow } from '@/types/stockMarket'
 import { useChartColors } from '@/utils/chartColors'
 import {

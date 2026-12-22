@@ -1,12 +1,12 @@
 // Package autostart 提供跨平台的「开机自动启动」注册能力（纯 Go，无需管理员权限）。
 //
 // 各平台落点：
-//   - Windows：注册表 HKCU\Software\Microsoft\Windows\CurrentVersion\Run（值名 BailiWork），
+//   - Windows：注册表 HKCU\Software\Microsoft\Windows\CurrentVersion\Run（值名 BailiDesk），
 //     同时在显式开启/关闭时清理 StartupApproved\Run 的覆盖标记；
 //   - macOS  ：~/Library/LaunchAgents/com.bailicode.desk.plist；
-//   - Linux  ：$XDG_CONFIG_HOME/autostart/bailiwork.desktop（回退 ~/.config/autostart/）。
+//   - Linux  ：$XDG_CONFIG_HOME/autostart/BailiDesk.desktop（回退 ~/.config/autostart/）。
 //
-// 安全护栏：开发态临时构建（go test / go run / bailiwork-dev）不会向系统启动项写入临时路径，
+// 安全护栏：开发态临时构建（go test / go run / BailiDesk-dev）不会向系统启动项写入临时路径，
 // 避免开发调试意外覆盖或污染已安装正式版的开机启动配置。
 package autostart
 
@@ -20,11 +20,13 @@ import (
 
 const (
 	// ValueName 是 Windows 注册表启动项名称。
-	ValueName = "BailiWork"
+	ValueName = "BailiDesk"
 	// MacLabel 是 macOS LaunchAgent 的反向域名标识。
 	MacLabel = "com.bailicode.desk"
 	// LinuxDesktopName 是 Linux XDG autostart 桌面项文件名。
-	LinuxDesktopName = "bailiwork.desktop"
+	LinuxDesktopName = "BailiDesk.desktop"
+	// legacyLinuxDesktopName 是更名前的旧 Linux autostart 桌面项文件名。
+	legacyLinuxDesktopName = "bailidesk.desktop"
 	// DisplayName 是系统启动项展示名称。
 	DisplayName = "百里工作台"
 )
@@ -82,7 +84,7 @@ func IsTestOrGoRunBinary(exePath string) bool {
 	return false
 }
 
-// IsEphemeralExecutable 判断 exePath 是否属于开发/临时构建（含 wails dev 的 bailiwork-dev）。
+// IsEphemeralExecutable 判断 exePath 是否属于开发/临时构建（含 wails dev 的 BailiDesk-dev）。
 // 开启开机启动时跳过这类二进制，以免把需要 dev server 或临时路径的程序写进系统启动项。
 func IsEphemeralExecutable(exePath string) bool {
 	if IsTestOrGoRunBinary(exePath) {
@@ -90,7 +92,7 @@ func IsEphemeralExecutable(exePath string) bool {
 	}
 	base := strings.ToLower(filepath.Base(strings.TrimSpace(exePath)))
 	stem := strings.TrimSuffix(base, ".exe")
-	return stem == "bailiwork-dev" || strings.HasSuffix(stem, "-dev")
+	return stem == "bailidesk-dev" || strings.HasSuffix(stem, "-dev")
 }
 
 // resolveExecutable 解析当前可执行文件的规范绝对路径。

@@ -51,11 +51,11 @@ import {
   type ValuationPoint,
 } from '@/types/stockMarket'
 
-const PREVIEW_KEY = 'bailiwork.stock-market-preview-v2'
-const PREVIEW_WATCH_KEY = 'bailiwork.stock-market-watchlist-v1'
-const PREVIEW_DIGESTS_KEY = 'bailiwork.stock-policy-digests-v1'
-const PREVIEW_ANALYSES_KEY = 'bailiwork.stock-ai-analyses-v1'
-const PREVIEW_FOLLOWUPS_KEY = 'bailiwork.stock-ai-followups-v1'
+const PREVIEW_KEY = 'bailidesk.stock-market-preview-v2'
+const PREVIEW_WATCH_KEY = 'bailidesk.stock-market-watchlist-v1'
+const PREVIEW_DIGESTS_KEY = 'bailidesk.stock-policy-digests-v1'
+const PREVIEW_ANALYSES_KEY = 'bailidesk.stock-ai-analyses-v1'
+const PREVIEW_FOLLOWUPS_KEY = 'bailidesk.stock-ai-followups-v1'
 const LEDGER_PREVIEW_KEY = 'invest-ledger-preview-v1'
 const AI_PROGRESS_EVENT = 'stock:ai-progress'
 // ---------------------------------------------------------------------------

@@ -9,7 +9,7 @@
 //	               再经 app 层暴露给前端
 //
 // 不再有任何 JSON 快照文件：读兜底、采集后导出、无库时的降级采集均已移除。
-// 工作台库为纯 Go 的 SQLite（modernc.org/sqlite，无 CGO），与工作台库 baili-work.db
+// 工作台库为纯 Go 的 SQLite（modernc.org/sqlite，无 CGO），与工作台库 baili-desk.db
 // 共用同一个连接；连接不可用（未打开）时所有读取都返回明确错误。
 package trendshift
 
@@ -127,13 +127,17 @@ type Service struct {
 	// 抽出成字段是为了让单测能注入假采集器（不依赖网络）。
 	fetcher func(ctx context.Context, onProgress func(src string, count int, err error)) []collector.SourceResult
 
-	mu         sync.RWMutex
-	snap       *Snapshot
-	byID       map[string]*Board // source -> board
-	load       error             // 最近一次加载错误，供前端提示
-	version    uint64
-	released   bool
-	cachedMeta *Meta
+	mu              sync.RWMutex
+	snap            *Snapshot
+	byID            map[string]*Board // source -> board
+	load            error             // 最近一次加载错误，供前端提示
+	empty           bool              // true 表示库已连接但 snapshots 暂无数据（非异常）
+	updating        bool              // true 表示正在采集榜单数据
+	lastSyncErr     string            // 最近一次采集失败的友好提示
+	lastSyncErrKind string            // 最近一次采集失败的分类（network/timeout/http/parse/db/...）
+	version         uint64
+	released        bool
+	cachedMeta      *Meta
 }
 
 // New 创建服务并从工作台库加载数据。
@@ -185,6 +189,31 @@ func (s *Service) profileZH(repo string) (ZhInterp, bool) {
 	return ZhInterp{DescriptionZh: desc, ProblemSolvedZh: problem}, true
 }
 
+// IsEmpty 报告工作台库是否已连接但尚无任何榜单快照。
+func (s *Service) IsEmpty() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.trendDB != nil && s.empty && s.snap == nil
+}
+
+// SetUpdating 设置当前采集状态并推进版本号（供启动首次抓取同步标记，避免竞态）。
+func (s *Service) SetUpdating(v bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.updating == v {
+		return
+	}
+	s.updating = v
+	s.version++
+}
+
+// SetFetcher 注入自定义采集函数（主要用于测试隔离网络）。
+func (s *Service) SetFetcher(fn func(ctx context.Context, onProgress func(src string, count int, err error)) []collector.SourceResult) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.fetcher = fn
+}
+
 func (s *Service) loadOnce() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -194,23 +223,28 @@ func (s *Service) loadOnce() error {
 // loadLocked 只从工作台库重建内存模型。任何失败都不做降级——
 // 没有数据库就没有榜单数据，静默展示过期数据比明确报错更危险。
 func (s *Service) loadLocked() error {
-	fail := func(err error) error {
+	fail := func(err error, isEmpty bool) error {
 		s.load = err
+		s.empty = isEmpty
 		s.snap = nil
 		s.byID = map[string]*Board{}
+		s.version++
 		return s.load
 	}
 
 	conn := s.trendDBConn()
 	if conn == nil {
-		return fail(fmt.Errorf("工作台库未连接：应用启动时未能打开工作台库，请检查数据目录是否可写"))
+		return fail(fmt.Errorf("工作台库未连接：应用启动时未能打开工作台库，请检查数据目录是否可写"), false)
 	}
 	snap, err := s.loadFromTrendStore()
 	if err != nil {
-		return fail(fmt.Errorf("从工作台库加载榜单失败: %w", err))
+		if errors.Is(err, ErrNoData) {
+			return fail(ErrNoData, true)
+		}
+		return fail(fmt.Errorf("从工作台库加载榜单失败: %w", err), false)
 	}
 	if snap == nil || len(snap.Boards) == 0 {
-		return fail(fmt.Errorf("工作台库已连接但暂无数据，请先点「更新数据」采集一次"))
+		return fail(ErrNoData, true)
 	}
 	s.applySnapshot(snap)
 	return nil
@@ -229,6 +263,7 @@ func (s *Service) applySnapshot(snap *Snapshot) {
 		s.byID[b.Source] = b
 	}
 	s.load = nil
+	s.empty = false
 	s.released = false
 	s.version++
 	meta := s.buildMetaLocked()
@@ -281,6 +316,12 @@ func normalizeItems(items []Item) {
 		if it.TimesListed == 0 {
 			it.TimesListed = 1
 		}
+		if it.Tags == nil {
+			it.Tags = []string{}
+		}
+		if it.MentionPlatforms == nil {
+			it.MentionPlatforms = []string{}
+		}
 		it.HasPrevRank = it.PrevRank > 0
 	}
 }
@@ -298,8 +339,10 @@ type UpdateResult struct {
 	Success bool `json:"success"`
 	// Output 采集过程的可读摘要（各榜条数、入库统计）
 	Output string `json:"output"`
-	// Error 若失败，记录错误信息
+	// Error 若失败，记录面向用户的错误信息
 	Error string `json:"error"`
+	// ErrorKind 若失败，记录结构化分类（network / timeout / http / parse / db / canceled）
+	ErrorKind string `json:"error_kind,omitempty"`
 	// Meta 更新后重新加载的元信息
 	Meta Meta `json:"meta"`
 }
@@ -325,9 +368,18 @@ func (s *Service) UpdateWithProgress(ctx context.Context, onLine func(string)) U
 
 	if s.trendDBConn() == nil {
 		res.Error = "工作台库未连接，无法采集入库（应用启动时未能打开工作台库）"
-		res.Meta = s.Meta()
+		res.ErrorKind = "db"
+		s.mu.Lock()
+		s.lastSyncErr = res.Error
+		s.lastSyncErrKind = res.ErrorKind
+		s.updating = false
+		s.version++
+		res.Meta = s.buildMetaLocked()
+		s.mu.Unlock()
 		return res
 	}
+
+	s.SetUpdating(true)
 
 	if onLine != nil {
 		onLine("开始采集 trendshift.io 榜单…")
@@ -336,32 +388,68 @@ func (s *Service) UpdateWithProgress(ctx context.Context, onLine func(string)) U
 	res.Output = formatSyncSummary(sync)
 
 	// 收集失败原因：单榜失败 + 整体性错误（入库失败等）。
+	var techParts []string
 	var failures []string
 	if len(sync.Failed) > 0 {
-		var parts []string
 		for _, src := range collector.SourceOrder {
 			if msg, ok := sync.Failed[src]; ok {
-				parts = append(parts, fmt.Sprintf("%s: %v", src, msg))
+				techParts = append(techParts, fmt.Sprintf("%s: %v", src, msg))
 			}
 		}
-		failures = append(failures, "部分榜单采集失败："+strings.Join(parts, "；"))
+		if len(techParts) > 0 {
+			res.Output += "\n失败明细：\n  " + strings.Join(techParts, "\n  ")
+		}
 	}
+
+	isConnErr := sync.ErrorKind == string(collector.ErrKindNetwork) || sync.ErrorKind == string(collector.ErrKindTimeout)
+	if isConnErr && sync.FriendlyError != "" {
+		res.ErrorKind = sync.ErrorKind
+		failures = append(failures, sync.FriendlyError)
+		if onLine != nil {
+			onLine(sync.FriendlyError)
+		}
+	} else if len(techParts) > 0 {
+		if sync.ErrorKind != "" {
+			res.ErrorKind = sync.ErrorKind
+		} else {
+			res.ErrorKind = string(collector.ErrKindUnknown)
+		}
+		if sync.FriendlyError != "" {
+			failures = append(failures, sync.FriendlyError)
+		} else {
+			failures = append(failures, "部分榜单采集失败："+strings.Join(techParts, "；"))
+		}
+	}
+
 	if err != nil {
+		if res.ErrorKind == "" {
+			res.ErrorKind = "db"
+		}
 		failures = append(failures, err.Error())
 	}
 
-	if reloadErr := s.Refresh(); reloadErr != nil {
-		failures = append(failures, fmt.Sprintf("重新加载失败：%v", reloadErr))
+	// 若本次有任何写入，或库里原本就不是空的，才重读刷新内存快照。
+	// 空库且本次网络失败 0 写入时，不再追加「重新加载失败：工作台库中暂无榜单数据」干扰排障。
+	if sync.Written > 0 || !s.IsEmpty() {
+		if reloadErr := s.Refresh(); reloadErr != nil {
+			failures = append(failures, fmt.Sprintf("重新加载失败：%v", reloadErr))
+		}
 	}
 
+	s.mu.Lock()
+	s.updating = false
 	if len(failures) > 0 {
 		res.Error = strings.Join(failures, "；")
-		res.Meta = s.Meta()
-		return res
+		s.lastSyncErr = res.Error
+		s.lastSyncErrKind = res.ErrorKind
+	} else {
+		res.Success = true
+		s.lastSyncErr = ""
+		s.lastSyncErrKind = ""
 	}
-
-	res.Success = true
-	res.Meta = s.Meta()
+	s.version++
+	res.Meta = s.buildMetaLocked()
+	s.mu.Unlock()
 	return res
 }
 
@@ -415,10 +503,14 @@ type Meta struct {
 	HasHistory   bool   `json:"has_history"`
 	TotalRepos   int    `json:"total_repos"`
 	TotalRows    int    `json:"total_rows"`
-	ProfiledZh   int    `json:"profiled_zh"`
-	LoadError    string `json:"load_error"`
-	RefreshAt    string `json:"refresh_at"`
-	// Boards 榜单清单，供前端渲染导航/切换器
+	ProfiledZh        int    `json:"profiled_zh"`
+	LoadError         string `json:"load_error"`
+	Empty             bool   `json:"empty"`
+	Updating          bool   `json:"updating"`
+	LastSyncError     string `json:"last_sync_error,omitempty"`
+	LastSyncErrorKind string `json:"last_sync_error_kind,omitempty"`
+	RefreshAt         string `json:"refresh_at"`
+	// Boards 榜单清单，供前端渲染导航/切换器（始终非 nil，避免 JSON 输出 null）
 	Boards []BoardBrief `json:"boards"`
 }
 
@@ -442,17 +534,28 @@ func (s *Service) Meta() Meta {
 
 func (s *Service) buildMetaLocked() Meta {
 	m := Meta{
-		RefreshAt: time.Now().Format("2006-01-02 15:04:05"),
+		RefreshAt:         time.Now().Format("2006-01-02 15:04:05"),
+		Empty:             s.empty,
+		Updating:          s.updating,
+		LastSyncError:     s.lastSyncErr,
+		LastSyncErrorKind: s.lastSyncErrKind,
+		Boards:            []BoardBrief{},
 	}
-	if s.load != nil {
+	if s.load != nil && !s.empty {
 		m.LoadError = s.load.Error()
 	}
 	if s.snap == nil {
 		if s.released && s.cachedMeta != nil {
 			cp := *s.cachedMeta
 			cp.RefreshAt = m.RefreshAt
+			cp.Empty = s.empty
+			cp.Updating = s.updating
+			cp.LastSyncError = s.lastSyncErr
+			cp.LastSyncErrorKind = s.lastSyncErrKind
 			if cp.Boards != nil {
 				cp.Boards = append([]BoardBrief(nil), cp.Boards...)
+			} else {
+				cp.Boards = []BoardBrief{}
 			}
 			return cp
 		}
