@@ -521,6 +521,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Get version from tag
         id: meta
@@ -542,39 +544,29 @@ jobs:
           node scripts/generate-sha256.mjs artifacts/SHA256SUMS.txt artifacts
           cat artifacts/SHA256SUMS.txt
 
+      - name: Render release notes
+        shell: bash
+        run: |
+          PREV_TAG="$(git tag --sort=-v:refname | grep -Fxv "$GITHUB_REF_NAME" | head -n 1 || true)"
+          node scripts/render-release-notes.mjs \
+            --tag "$GITHUB_REF_NAME" \
+            --changelog CHANGELOG.md \
+            --checksums artifacts/SHA256SUMS.txt \
+            --repo "${GITHUB_REPOSITORY}" \
+            --prev-tag "$PREV_TAG" \
+            --out release-notes.md
+          cat release-notes.md
+
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
           name: BailiDesk v${{ steps.meta.outputs.version }}
-          body: |
-            ## 百里工作台（BailiDesk）v${{ steps.meta.outputs.version }}
-
-            本地优先跨平台桌面工作台：AI 新闻、GitHub 榜单、TODO / 修行 / 打卡、健康管理、笔记、投资管理、音乐（含 DLNA 投屏）、系统监控、全局命令面板与数据备份恢复。
-
-            > 作者：**百里觅码（bailicode）** · 主页：[desk.bailicode.com](https://desk.bailicode.com) · 协议：Apache-2.0（含 NOTICE） · 使用前请阅读 [免责声明](https://github.com/bailicode/baili-desk/blob/main/DISCLAIMER.md) 与 [第三方许可声明](https://github.com/bailicode/baili-desk/blob/main/THIRD_PARTY_NOTICES.md)。
-
-            ### 下载矩阵
-
-            | 平台 | 架构 | 推荐安装包 | 免安装 / 压缩包 |
-            | --- | --- | --- | --- |
-            | **Windows** | x64 (`amd64`) | `BailiDesk-windows-amd64-Setup.exe` | `BailiDesk-windows-amd64.zip` |
-            | **Windows** | ARM64 (`arm64`) | `BailiDesk-windows-arm64-Setup.exe` | `BailiDesk-windows-arm64.zip` |
-            | **macOS** | Apple Silicon M1–M4 (`arm64`) | `BailiDesk-macos-arm64.dmg` | `BailiDesk-macos-arm64.zip` |
-            | **macOS** | Intel (`amd64`) | `BailiDesk-macos-amd64.dmg` | `BailiDesk-macos-amd64.zip` |
-            | **Linux** | x86_64 (`amd64`) | — | `BailiDesk-linux-amd64.tar.gz` |
-            | **Linux** | ARM64 / aarch64 (`arm64`) | — | `BailiDesk-linux-arm64.tar.gz` |
-
-            校验：每个 Release 附带 `SHA256SUMS.txt`，下载后可用 `sha256sum -c SHA256SUMS.txt` 校验完整性。
-
-            ### 运行说明
-            - **Windows**：Windows 10 / 11，依赖 WebView2 Runtime（Win11 自带）；数据保存在 `%USERPROFILE%\.bailidesk`。
-            - **macOS**：支持 Apple Silicon（M 系列芯片）与 Intel 芯片。未公证签名应用首次打开若提示“无法验证开发者”或“已损坏”，在终端执行 `xattr -cr /Applications/BailiDesk.app` 后打开；数据保存在 `~/.bailidesk`。
-            - **Linux**：依赖 GTK3 与 WebKit2GTK 4.1（Ubuntu/Debian：`sudo apt install libwebkit2gtk-4.1-0`）；数据保存在 `~/.bailidesk`。
-            - **自动配置初始化**：所有平台均内嵌默认配置模板，首次启动自动生成 `~/.bailidesk/config.yaml`，无需手动复制。
+          body_path: release-notes.md
+          prerelease: ${{ contains(github.ref_name, '-') }}
           files: |
             artifacts/BailiDesk-*
             artifacts/SHA256SUMS.txt
           fail_on_unmatched_files: true
-          generate_release_notes: true
+          generate_release_notes: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
