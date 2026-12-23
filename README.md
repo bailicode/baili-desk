@@ -7,7 +7,7 @@
 <p>
   <strong><a href="https://github.com/bailicode/baili-desk/releases">下载安装包</a></strong> ·
   <strong><a href="https://desk.bailicode.com">产品官网</a></strong> ·
-  <strong><a href="https://bailicode.github.io/baili-desk/">在线使用手册</a></strong> ·
+  <strong><a href="https://docs.bailicode.com/">在线使用手册</a></strong> ·
   <strong><a href="https://github.com/bailicode/baili-desk/issues">问题反馈</a></strong>
 </p>
 
@@ -45,7 +45,7 @@
 | **跨工具联动** | 手动复制粘贴链接 | 孤岛应用难互通 | **`Ctrl+K` 全局中枢**，资讯 / 榜单一键转笔记与转待办 |
 | **费用与备份** | 多项按月订阅 | 免费版限制重重 | **Apache-2.0 免费开源**，内置不停机热备份 |
 
-> 在线使用手册：[https://bailicode.github.io/baili-desk/](https://bailicode.github.io/baili-desk/)（含全模块图文指南、快捷键速查与高清实机截图；应用内状态栏、`Ctrl+K` 命令面板与「关于」页均可一键直达）。
+> 在线使用手册：[https://docs.bailicode.com/](https://docs.bailicode.com/)（含全模块图文指南、快捷键速查与高清实机截图；应用内状态栏、`Ctrl+K` 命令面板与「关于」页均可一键直达）。
 
 ---
 
@@ -56,48 +56,48 @@
 <table>
   <tr>
     <td width="50%" valign="top">
-      <b><a href="https://bailicode.github.io/baili-desk/modules/dashboard">全局命令面板（Ctrl+K）</a></b><br />
+      <b><a href="https://docs.bailicode.com/modules/dashboard">全局命令面板（Ctrl+K）</a></b><br />
       <sub>跨页面跳转、新建笔记与待办、一站检索笔记 / TODO / 收藏 / AI 新闻 / 持仓。</sub><br /><br />
       <img src="./manual/public/images/command-palette.webp" alt="全局命令面板" />
     </td>
     <td width="50%" valign="top">
-      <b><a href="https://bailicode.github.io/baili-desk/modules/ai-news">AI 新闻与额度重置监控</a></b><br />
+      <b><a href="https://docs.bailicode.com/modules/ai-news">AI 新闻与额度重置监控</a></b><br />
       <sub>直连 AIHOT 编辑精选、Top 10 热点脉络、日报/周报/月报与主流 AI 编码服务额度提醒。</sub><br /><br />
       <img src="./manual/public/images/ainews-hot.webp" alt="AI 新闻热点" />
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <b><a href="https://bailicode.github.io/baili-desk/modules/github-trends">GitHub 榜单与仓库星图</a></b><br />
+      <b><a href="https://docs.bailicode.com/modules/github-trends">GitHub 榜单与仓库星图</a></b><br />
       <sub>TrendShift 六周期榜单内置采集、历史排名变化、多模型 AI 中文解读、星图与仓库收藏。</sub><br /><br />
       <img src="./manual/public/images/trend-atlas.webp" alt="GitHub 仓库星图" />
     </td>
     <td width="50%" valign="top">
-      <b><a href="https://bailicode.github.io/baili-desk/modules/todo">TODO、打卡、倒计时与修行</a></b><br />
+      <b><a href="https://docs.bailicode.com/modules/todo">TODO、打卡、倒计时与修行</a></b><br />
       <sub>列表/看板/树形任务、专注计时、公农历倒计时、习惯热力图、灵石修为流水账与徽章墙。</sub><br /><br />
       <img src="./manual/public/images/todo-board.webp" alt="TODO 看板" />
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <b><a href="https://bailicode.github.io/baili-desk/modules/notes">Markdown 自由笔记</a></b><br />
+      <b><a href="https://docs.bailicode.com/modules/notes">Markdown 自由笔记</a></b><br />
       <sub>实时预览、自动目录、标签全文检索、本地笔记图片独立归档，支持资讯与榜单一键转笔记。</sub><br /><br />
       <img src="./manual/public/images/notes-editor.webp" alt="Markdown 笔记编辑器" />
     </td>
     <td width="50%" valign="top">
-      <b><a href="https://bailicode.github.io/baili-desk/modules/investment">投资管理与个股研究台</a></b><br />
+      <b><a href="https://docs.bailicode.com/modules/investment">投资管理与个股研究台</a></b><br />
       <sub>跨平台持仓与净值快照、股市晴雨表、市场板块热力图、全市场选股与带收益回溯的 AI 投研记录。</sub><br /><br />
       <img src="./manual/public/images/stock-detail.webp" alt="个股研究台" />
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <b><a href="https://bailicode.github.io/baili-desk/modules/health">健康管理与多屏强制休息</a></b><br />
+      <b><a href="https://docs.bailicode.com/modules/health">健康管理与多屏强制休息</a></b><br />
       <sub>久坐/补水/护眼多任务错峰排程、多显示器强制锁屏与全局键锁、空闲检测重置与 7 日统计。</sub><br /><br />
       <img src="./manual/public/images/health-overview.webp" alt="健康管理总览" />
     </td>
     <td width="50%" valign="top">
-      <b><a href="https://bailicode.github.io/baili-desk/modules/music">音乐模块与 DLNA 投屏</a></b><br />
+      <b><a href="https://docs.bailicode.com/modules/music">音乐模块与 DLNA 投屏</a></b><br />
       <sub>发现音乐、沉浸逐字歌词、跨重启播放续播、底部常驻隐藏播放器条，一键投屏局域网音箱。</sub><br /><br />
       <img src="./manual/public/images/music-player.webp" alt="音乐播放页" />
     </td>
@@ -344,7 +344,7 @@ BailiDesk version                # 打印版本信息
 
 ### 在线使用手册与正式打包发布
 
-- **在线使用手册**：手册源码位于 `manual/`（VitePress），推送 `main` 时由 [pages.yml](./.github/workflows/pages.yml) 自动部署至 GitHub Pages。
+- **在线使用手册**：手册源码位于 `manual/`（VitePress），推送 `main` 时分别由 [cf-pages-manual.yml](./.github/workflows/cf-pages-manual.yml) 自动部署至 Cloudflare Pages（[docs.bailicode.com](https://docs.bailicode.com)），并保留 [pages.yml](./.github/workflows/pages.yml) 支持 GitHub Pages 双发。
 - **CI 正式打包**：由 GitHub Actions（[.github/workflows/build.yml](./.github/workflows/build.yml)）自动执行，覆盖 Windows / macOS / Linux 三大平台 × 双架构（共 6 个目标、10 份产物）。
 - **打标签发布**：`git tag v1.1.0 && git push origin v1.1.0`，自动构建全部 6 个目标并创建 GitHub Release 上传 10 份资产。
 - **本机生成 Windows 安装包**：执行 `scripts\dev.cmd build installer`（或 `make package`），需安装 Inno Setup 6（`iscc`），脚本位于 `build/installer.iss`。构建产物目录会同步生成 `SHA256SUMS.txt`（程序在 `build/bin/`，安装包在 `build/Output/`）。

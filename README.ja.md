@@ -26,7 +26,7 @@
 
 **Go + Wails v2 + Vue 3** ベースのローカルファースト・デスクトップワークベンチです。**AIニュース、GitHubランキング、TODO／修練／チェックイン／カウントダウン、健康管理、ノート、投資管理と株式投研、音楽とDLNAキャスト、ローカルシステム監視（プロセス／GPU／ポート／通信量）** を一か所に集約し、`Ctrl+K` グローバルコマンドパレットとワンクリックのホットバックアップ／起動時復元を備えています。すべての個人データはこの端末にのみ保存されます。
 
-📖 **オンライン使用マニュアル（GitHub Pages）**：[https://bailicode.github.io/baili-desk/](https://bailicode.github.io/baili-desk/)（全モジュールの機能紹介、ショートカット早見表、高解像度の実機スクリーンショットを収録。ワークベンチのステータスバー、`Ctrl+K` コマンドパレット、「このアプリについて」ページからワンクリックでアクセスできます）
+📖 **オンライン使用マニュアル**：[https://docs.bailicode.com/ja/](https://docs.bailicode.com/ja/)（全モジュールの機能紹介、ショートカット早見表、高解像度の実機スクリーンショットを収録。ワークベンチのステータスバー、`Ctrl+K` コマンドパレット、「このアプリについて」ページからワンクリックでアクセスできます）
 
 ---
 
@@ -108,7 +108,7 @@ npm run dev        # ブラウザのみのプレビューモード（api/preview
 
 ### オンライン使用マニュアル
 
-使用マニュアルのソースは `manual/`（VitePress ベース）にあり、`main` へのプッシュ時に [pages.yml](./.github/workflows/pages.yml) により GitHub Pages へ自動デプロイされます。
+使用マニュアルのソースは `manual/`（VitePress ベース）にあり、`main` へのプッシュ時に Cloudflare Pages（[cf-pages-manual.yml](./.github/workflows/cf-pages-manual.yml) → [docs.bailicode.com](https://docs.bailicode.com)）および GitHub Pages（[pages.yml](./.github/workflows/pages.yml)）へ自動デプロイされます。
 
 ### パッケージングとリリース
 

@@ -1,0 +1,80 @@
+name: Deploy User Manual (Cloudflare Pages)
+
+# 把 manual/ 下的 VitePress 使用手册构建并以根路径 (DOCS_BASE=/) 部署到 Cloudflare Pages：
+#   - 推送 main 且 manual/ 或本工作流变动时自动部署
+#   - 支持在 Actions 页面手动 workflow_dispatch 触发
+#   - 与 pages.yml 互不干扰：GitHub Pages 仍走 /baili-desk/，Cloudflare Pages 走 docs.bailicode.com 根路径
+#
+# 复用仓库已配置的 Secrets：
+#   CLOUDFLARE_API_TOKEN   Token 权限建议：Account -> Cloudflare Pages -> Edit
+#   CLOUDFLARE_ACCOUNT_ID  CF 控制台右下角「账户 ID」
+# 项目名为 bailidesk-docs；部署前由 Ensure 步骤幂等创建。
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'manual/**'
+      - '.github/workflows/cf-pages-manual.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cf-pages-manual
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: Deploy Manual to Cloudflare Pages
+    runs-on: ubuntu-latest
+    environment:
+      name: cloudflare-pages-manual
+      url: https://docs.bailicode.com
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: manual/package-lock.json
+
+      - name: Install manual dependencies
+        working-directory: manual
+        run: npm ci
+
+      - name: Build VitePress manual
+        working-directory: manual
+        env:
+          DOCS_BASE: '/'
+        run: npm run build
+
+      - name: Ensure Cloudflare Pages project exists
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          base="https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/pages/projects"
+          auth="Authorization: Bearer ${CLOUDFLARE_API_TOKEN}"
+          if curl -fsS -H "$auth" "${base}/bailidesk-docs" >/dev/null 2>&1; then
+            echo "Pages project bailidesk-docs already exists"
+          else
+            echo "Creating Pages project bailidesk-docs..."
+            curl -fsS -X POST -H "$auth" -H "Content-Type: application/json" \
+              -d '{"name":"bailidesk-docs","production_branch":"main"}' "$base"
+          fi
+
+      - name: Deploy manual/.vitepress/dist to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy manual/.vitepress/dist --project-name=bailidesk-docs --branch=main
