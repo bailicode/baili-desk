@@ -276,7 +276,7 @@ export const PREVIEW_BOOTSTRAP: Bootstrap = {
 export const PREVIEW_APP_INFO: AppInfo = {
   appName: 'BailiDesk',
   appTitle: '百里工作台',
-  version: '0.1.0-pre.2',
+  version: '0.1.0-pre.3',
   commit: 'preview',
   buildTime: 'unknown',
   goVersion: 'go1.26.12',
