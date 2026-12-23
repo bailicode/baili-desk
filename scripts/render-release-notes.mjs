@@ -143,7 +143,7 @@ export function renderReleaseNotes({
     '',
     '---',
     '',
-    `> 作者：**百里觅码 (bailicode)** · 主页：[desk.bailicode.com](https://desk.bailicode.com) · 手册：[bailicode.github.io/baili-desk](https://bailicode.github.io/baili-desk/) · 协议：Apache-2.0（含 [NOTICE](https://github.com/${repo}/blob/${cleanTag}/NOTICE)） · [免责声明](https://github.com/${repo}/blob/${cleanTag}/DISCLAIMER.md) · [第三方许可声明](https://github.com/${repo}/blob/${cleanTag}/THIRD_PARTY_NOTICES.md)`,
+    `> 作者：**百里觅码 (bailicode)** · 主页：[desk.bailicode.com](https://desk.bailicode.com) · 手册：[docs.bailicode.com](https://docs.bailicode.com/) · 协议：Apache-2.0（含 [NOTICE](https://github.com/${repo}/blob/${cleanTag}/NOTICE)） · [免责声明](https://github.com/${repo}/blob/${cleanTag}/DISCLAIMER.md) · [第三方许可声明](https://github.com/${repo}/blob/${cleanTag}/THIRD_PARTY_NOTICES.md)`,
   )
 
   return `${parts.join('\n')}\n`
