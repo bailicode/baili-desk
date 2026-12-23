@@ -32,7 +32,8 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: cloudflare-pages-manual
-      url: https://docs.bailicode.com
+      # url: https://docs.bailicode.com
+      url: https://desk-docs.bailicode.com
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
