@@ -11,3 +11,7 @@
 
 # Wails CLI always writes LF on all platforms; pin to LF to prevent CRLF/LF noise on Windows
 frontend/wailsjs/** text eol=lf
+
+# Go tooling always writes go.mod/go.sum with LF; pin to LF to prevent CRLF/LF noise on Windows
+go.mod text eol=lf
+go.sum text eol=lf
