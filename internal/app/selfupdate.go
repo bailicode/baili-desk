@@ -305,6 +305,9 @@ func (a *App) InstallUpdate() UpdateInstallResult {
 
 	executable, err := currentExecutablePath()
 	if err != nil {
+		status.State = selfupdate.StateDownloaded
+		status.Message = err.Error()
+		a.setUpdateState(status, false)
 		return UpdateInstallResult{Message: err.Error()}
 	}
 	result, err := selfupdate.Install(a.backgroundContext(), selfupdate.InstallRequest{
@@ -314,6 +317,9 @@ func (a *App) InstallUpdate() UpdateInstallResult {
 		UpdatesDir:     userdir.UpdatesDir(),
 	})
 	if err != nil {
+		status.State = selfupdate.StateDownloaded
+		status.Message = err.Error()
+		a.setUpdateState(status, false)
 		return UpdateInstallResult{Message: err.Error()}
 	}
 

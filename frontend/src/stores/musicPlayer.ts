@@ -999,6 +999,23 @@ export const useMusicPlayerStore = defineStore('musicPlayer', () => {
     }
   }
 
+  /** 音乐登录态变更序号：扫码登录成功或退出后递增，供 KeepAlive 缓存页面自动刷新。 */
+  const authRevision = ref(0)
+  /** 全局音乐扫码登录弹窗显隐状态（各音乐入口共用，原地扫码不跳转设置页）。 */
+  const qrDialogOpen = ref(false)
+
+  function notifyAuthChanged(): void {
+    authRevision.value += 1
+  }
+
+  function openLoginDialog(): void {
+    qrDialogOpen.value = true
+  }
+
+  function closeLoginDialog(): void {
+    qrDialogOpen.value = false
+  }
+
   /** 清空红心提示（供界面在展示后收起）。 */
   function clearLikeMessage(): void {
     likeMessage.value = ''
@@ -1020,6 +1037,11 @@ export const useMusicPlayerStore = defineStore('musicPlayer', () => {
     sessionTracks,
     queue,
     audioActive,
+    authRevision,
+    qrDialogOpen,
+    notifyAuthChanged,
+    openLoginDialog,
+    closeLoginDialog,
     // 曲目红心
     likedIDs,
     likeMessage,

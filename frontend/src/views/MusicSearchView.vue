@@ -6,14 +6,14 @@
  * 逐字歌词在播放页呈现。骨架屏 / 空状态 / 错误状态分开呈现，失败文案来自
  * Go 绑定边界，前端不上抛原始错误、不白屏。
  */
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { Box, Headset, List, Refresh, Search, VideoPlay, WarningFilled } from '@element-plus/icons-vue'
 
 import { musicSearch } from '@/api/backend'
+import { useTabActive } from '@/composables/useTabActive'
 import { useI18n } from '@/i18n'
 import { useMusicPlayerStore } from '@/stores/musicPlayer'
 import MusicLikeButton from '@/components/MusicLikeButton.vue'
-import { useTabsStore } from '@/stores/tabs'
 import {
   MUSIC_REASON,
   isMusicErrorReason,
@@ -26,10 +26,10 @@ import { formatDuration } from '@/utils/musicFormat'
 
 const { t } = useI18n()
 const player = useMusicPlayerStore()
-const tabs = useTabsStore()
 
 const keyword = ref('')
 const loading = ref(false)
+let loadedAuthRevision = player.authRevision
 const searched = ref(false)
 const errorText = ref('')
 const result = shallowRef<MusicSearchResult>({
@@ -60,6 +60,7 @@ async function doSearch(value: string = keyword.value): Promise<void> {
   loading.value = true
   searched.value = true
   errorText.value = ''
+  loadedAuthRevision = player.authRevision
   try {
     const res = await musicSearch(q)
     result.value = res
@@ -90,9 +91,30 @@ function playTrack(track: MusicTrack): void {
   void player.play(track)
 }
 
-function openSettings(): void {
-  tabs.open({ key: 'settings', viewKey: 'settings', title: t('nav.view.settings'), icon: 'Tools' })
+function openLogin(): void {
+  player.openLoginDialog()
 }
+
+function retryAfterAuthChange(): void {
+  if (searched.value && needLogin() && keyword.value.trim()) {
+    void doSearch()
+  }
+}
+
+const tabActive = useTabActive((active) => {
+  if (active && player.authRevision !== loadedAuthRevision && !loading.value) {
+    retryAfterAuthChange()
+  }
+})
+
+watch(
+  () => player.authRevision,
+  () => {
+    if (tabActive.value && !loading.value) {
+      retryAfterAuthChange()
+    }
+  },
+)
 </script>
 
 <template>
@@ -158,8 +180,8 @@ function openSettings(): void {
         <p class="mt-3 text-sm text-c-strong">{{ errorText }}</p>
         <div class="state-actions">
           <el-button size="small" :icon="Refresh" @click="doSearch()">{{ t('common.retry') }}</el-button>
-          <el-button v-if="needLogin()" size="small" type="primary" @click="openSettings">
-            {{ t('music.common.goLogin') }}
+          <el-button v-if="needLogin()" size="small" type="primary" @click="openLogin">
+            {{ result.reason === MUSIC_REASON.CREDENTIAL_INVALID ? t('music.common.rescan') : t('music.login.scanLogin') }}
           </el-button>
         </div>
       </div>

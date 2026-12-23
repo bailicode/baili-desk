@@ -1,31 +1,26 @@
 <script setup lang="ts">
 /**
- * 音乐凭证登录面板（设置页内的最小入口）。
+ * 音乐凭证登录面板（设置页内的登录状态与退出入口）。
  *
- * 本 ticket 只覆盖扫码登录与登录状态展示：二维码、倒计时、801/802/803/800
- * 状态提示与过期重新生成。搜索、歌单与播放器由后续 ticket 提供。
+ * 扫码弹窗已抽为全局共享的 MusicQRDialog，点击「扫码登录 / 重新扫码」直接原地弹出；
+ * 登录成功或退出后通过 player.authRevision 同步刷新本面板状态。
  */
-import { onMounted, onUnmounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Loading, SuccessFilled, WarningFilled, Refresh } from '@element-plus/icons-vue'
+import { Loading, SuccessFilled, WarningFilled } from '@element-plus/icons-vue'
 
-import {
-  musicQRStart,
-  musicQRCheck,
-  musicLoginState,
-  musicClearCredential,
-} from '@/api/backend'
+import { musicLoginState, musicClearCredential } from '@/api/backend'
 import { useI18n } from '@/i18n'
+import { useMusicPlayerStore } from '@/stores/musicPlayer'
 import {
   MUSIC_REASON,
-  MUSIC_QR_STATUS,
   isMusicProblemReason,
   needsMusicLogin,
-  type MusicQRSession,
   type MusicCredentialState,
 } from '@/types/music'
 
 const { t } = useI18n()
+const player = useMusicPlayerStore()
 
 const state = ref<MusicCredentialState>({
   logged_in: false,
@@ -35,24 +30,6 @@ const state = ref<MusicCredentialState>({
   user_id: '',
 })
 const loadingState = ref(false)
-const dialogVisible = ref(false)
-const session = ref<MusicQRSession | null>(null)
-const statusText = ref('')
-const countdown = ref(0)
-
-let pollTimer: ReturnType<typeof setInterval> | null = null
-let tickTimer: ReturnType<typeof setInterval> | null = null
-
-function stopTimers(): void {
-  if (pollTimer !== null) {
-    clearInterval(pollTimer)
-    pollTimer = null
-  }
-  if (tickTimer !== null) {
-    clearInterval(tickTimer)
-    tickTimer = null
-  }
-}
 
 function errText(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
@@ -75,50 +52,8 @@ async function refreshState(): Promise<void> {
   }
 }
 
-async function startLogin(): Promise<void> {
-  stopTimers()
-  loadingState.value = true
-  try {
-    session.value = await musicQRStart()
-    dialogVisible.value = true
-    statusText.value = session.value.message
-    countdown.value = session.value.expires_in
-    // 2 秒轮询扫码状态；1 秒递减倒计时，过期后停止轮询并引导重新生成。
-    pollTimer = setInterval(() => { void poll() }, 2000)
-    tickTimer = setInterval(() => {
-      if (countdown.value > 0) countdown.value--
-    }, 1000)
-  } catch (err) {
-    ElMessage.error(t('music.login.startFailed', { error: errText(err) }))
-  } finally {
-    loadingState.value = false
-  }
-}
-
-async function poll(): Promise<void> {
-  if (!session.value) return
-  try {
-    const progress = await musicQRCheck(session.value.key)
-    statusText.value = progress.message
-    if (progress.status === MUSIC_QR_STATUS.SUCCESS) {
-      stopTimers()
-      dialogVisible.value = false
-      await refreshState()
-      ElMessage.success(t('music.login.success'))
-      return
-    }
-    if (progress.status === MUSIC_QR_STATUS.EXPIRED) {
-      stopTimers()
-      statusText.value = t('music.login.qrExpired')
-    }
-  } catch (err) {
-    stopTimers()
-    statusText.value = t('music.login.pollFailed', { error: errText(err) })
-  }
-}
-
-async function regenerate(): Promise<void> {
-  await startLogin()
+function startLogin(): void {
+  player.openLoginDialog()
 }
 
 async function logout(): Promise<void> {
@@ -126,6 +61,7 @@ async function logout(): Promise<void> {
   try {
     await musicClearCredential()
     await refreshState()
+    player.notifyAuthChanged()
     ElMessage.success(t('music.login.logoutSuccess'))
   } catch (err) {
     ElMessage.error(t('music.login.logoutFailed', { error: errText(err) }))
@@ -134,8 +70,16 @@ async function logout(): Promise<void> {
   }
 }
 
-onMounted(() => { void refreshState() })
-onUnmounted(stopTimers)
+watch(
+  () => player.authRevision,
+  () => {
+    void refreshState()
+  },
+)
+
+onMounted(() => {
+  void refreshState()
+})
 </script>
 
 <template>
@@ -183,33 +127,5 @@ onUnmounted(stopTimers)
         @click="startLogin"
       >{{ t('music.common.rescan') }}</el-button>
     </div>
-
-    <el-dialog v-model="dialogVisible" :title="t('music.login.dialogTitle')" width="380px" align-center destroy-on-close>
-      <div class="flex flex-col items-center gap-3">
-        <div class="qr-frame">
-          <img
-            v-if="session?.qr_image"
-            :src="session.qr_image"
-            :alt="t('music.login.qrAlt')"
-            class="h-48 w-48"
-          />
-        </div>
-        <p class="text-xs text-c-strong" role="status" aria-live="polite">{{ statusText }}</p>
-        <p class="text-xs text-c-muted">{{ t('music.login.countdown', { sec: countdown }) }}</p>
-        <el-button size="small" :icon="Refresh" @click="regenerate">{{ t('music.login.regenerate') }}</el-button>
-      </div>
-    </el-dialog>
   </section>
 </template>
-
-<style scoped>
-.qr-frame {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 208px;
-  border-radius: 12px;
-  background: rgba(127, 127, 127, 0.08);
-  padding: 8px;
-}
-</style>

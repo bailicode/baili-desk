@@ -25,6 +25,7 @@ import { useLocaleStore } from '@/stores/locale'
 import { useNavigationStore } from '@/stores/navigation'
 import { useTabsStore } from '@/stores/tabs'
 import { useThemeStore, type ThemeMode } from '@/stores/theme'
+import { useWorkbenchHandoffStore } from '@/stores/workbenchHandoff'
 import type { LocaleMode } from '@/utils/locale'
 
 import {
@@ -289,6 +290,21 @@ const inspectedBackup = ref<BackupInspectResult | null>(null)
 const appStore = useAppStore()
 const navStore = useNavigationStore()
 const tabsStore = useTabsStore()
+const handoff = useWorkbenchHandoffStore()
+
+function consumePendingSettingsTab(): void {
+  const pending = handoff.takePendingSettingsTab()
+  if (!pending) return
+  selectTab(normalizeSettingsTab(pending))
+}
+
+watch(
+  () => handoff.pendingSettingsTab,
+  (pending) => {
+    if (!pending || tabsStore.activeTab?.viewKey !== 'settings') return
+    consumePendingSettingsTab()
+  },
+)
 
 watch(
   () => appStore.modulesRevision,
@@ -761,6 +777,7 @@ let offAIHealthStatus: (() => void) | null = null
 
 onMounted(() => {
   bindSaveShortcut()
+  consumePendingSettingsTab()
   offAIHealthStatus = subscribeAIHealthStatus((ev) => {
     autoChecking.value = Boolean(ev.checking)
     if (Array.isArray(ev.statuses) && !dirtyState.value.tabs.ai) {
@@ -793,6 +810,7 @@ onMounted(() => {
 })
 onActivated(() => {
   bindSaveShortcut()
+  consumePendingSettingsTab()
   if (!loading.value && !dirtyState.value.tabs.ai) {
     void refreshStatus()
   }

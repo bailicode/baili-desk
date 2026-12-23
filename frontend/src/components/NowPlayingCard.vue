@@ -6,7 +6,7 @@
  * 独立播放状态；本地只保留登录态视图数据，用于决定展示「播放快照 /
  * 登录引导 / 凭证失效」三种视图之一（口径见 GLOSSARY「正在播放卡」）。
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   ArrowRight,
   DArrowRight,
@@ -109,12 +109,17 @@ function openMusicModule(): void {
   tabsStore.openFromNode(node, navStore.parentOf(node.id)?.label)
 }
 
-/** 去登录 / 重新扫码：设置页内的「音乐凭证」面板是扫码入口 */
+/** 去登录 / 重新扫码：原地弹出全局音乐扫码登录弹窗 */
 function openLogin(): void {
-  const node = navStore.findByViewKey('settings')
-  if (!node) return
-  tabsStore.openFromNode(node, navStore.parentOf(node.id)?.label)
+  player.openLoginDialog()
 }
+
+watch(
+  () => player.authRevision,
+  () => {
+    void refreshCredential()
+  },
+)
 
 /** 页面重新可见时刷新登录态，避免他处登录后仪表盘仍停留在旧态 */
 function onVisibility(): void {

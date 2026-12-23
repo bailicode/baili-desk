@@ -340,6 +340,21 @@ export const musicMessages: MessageDict = {
     en: 'Regenerate QR Code',
     ja: 'QRコードを再生成',
   },
+  'music.login.generating': {
+    'zh-CN': '正在获取官方二维码…',
+    en: 'Generating official QR code…',
+    ja: '公式QRコードを生成中…',
+  },
+  'music.login.privacyTitle': {
+    'zh-CN': '官方接口直连 · 数据仅存本地',
+    en: 'Official Direct Connection · Local Storage Only',
+    ja: '公式インターフェース直結・ローカル保存のみ',
+  },
+  'music.login.privacyNote': {
+    'zh-CN': '此二维码直接调用官方接口生成，登录凭证仅加密保存在本机，不会上传或泄露任何数据，请放心扫码。',
+    en: 'This QR code is generated directly via the official service. Your credentials are encrypted and saved locally on this device only—nothing is uploaded or leaked.',
+    ja: 'このQRコードは公式インターフェースから直接生成されます。認証情報はローカル端末のみに暗号化保存され、外部へ送信・漏えいすることはありませんので安心してスキャンしてください。',
+  },
   'music.login.readStateFailed': {
     'zh-CN': '音乐登录状态读取失败：{error}',
     en: 'Failed to read music sign-in status: {error}',
@@ -478,6 +493,16 @@ export const musicMessages: MessageDict = {
     ja: '検索画面で曲を選んで再生すると、ここにジャケットと単語同期歌詞が表示されます。',
   },
   'music.playerView.goSearch': { 'zh-CN': '去搜索', en: 'Go to Search', ja: '検索へ' },
+  'music.playerView.loggedOutTitle': {
+    'zh-CN': '登录后开始聆听',
+    en: 'Sign In to Start Listening',
+    ja: 'ログインして再生を開始',
+  },
+  'music.playerView.loggedOutDesc': {
+    'zh-CN': '尚未登录曲库服务，扫码登录后即可播放曲目并同步查看封面与逐字歌词。',
+    en: 'Sign in to the Music Catalog Service via QR code to play tracks with cover art and synced Word Lyrics.',
+    ja: '音楽カタログサービスにQRログインすると、ジャケットや単語同期歌詞付きで曲を再生できます。',
+  },
   'music.playerView.lyricsPaneAria': { 'zh-CN': '逐字歌词面板', en: 'Word Lyrics panel', ja: '単語同期歌詞パネル' },
 
   // 发现音乐页（MusicDiscoverView.vue）
@@ -488,6 +513,36 @@ export const musicMessages: MessageDict = {
     ja: '人気プレイリスト・おすすめ・ランキングを一覧表示。カードで曲を確認し、再生ボタンでローカルキューに追加します。',
   },
   'music.discover.refreshAria': { 'zh-CN': '刷新发现音乐', en: 'Refresh Discover', ja: '音楽を発見を更新' },
+  'music.discover.loggedOutTitle': {
+    'zh-CN': '登录后发现更多音乐',
+    en: 'Sign In to Discover Music',
+    ja: 'ログインして音楽を発見',
+  },
+  'music.discover.loggedOutDesc': {
+    'zh-CN': '尚未登录曲库服务，点击下方按钮扫码登录后，即可浏览热门推荐、每日推荐、个性化歌单与各大榜单。',
+    en: 'You are not signed in to the Music Catalog Service yet. Click below to sign in via QR code and browse trending playlists, daily picks, personalized mixes, and charts.',
+    ja: '音楽カタログサービスに未ログインです。下のボタンからQRコードでログインすると、人気プレイリスト・デイリーおすすめ・ランキングを閲覧できます。',
+  },
+  'music.discover.expiredTitle': {
+    'zh-CN': '音乐凭证已失效',
+    en: 'Music Credential Expired',
+    ja: '音楽認証の有効期限切れ',
+  },
+  'music.discover.unavailableTitle': {
+    'zh-CN': '发现音乐暂不可用',
+    en: 'Discover Music Unavailable',
+    ja: '音楽を発見を利用できません',
+  },
+  'music.discover.emptyTitle': {
+    'zh-CN': '暂时没有推荐内容',
+    en: 'No Recommendations Yet',
+    ja: 'おすすめの音楽がまだありません',
+  },
+  'music.discover.emptyDesc': {
+    'zh-CN': '曲库服务当前未返回发现内容，请稍后刷新重试。',
+    en: 'The Music Catalog Service returned no items right now. Please refresh and try again shortly.',
+    ja: '現在、音楽カタログサービスからおすすめを取得できませんでした。しばらくしてから再読み込みしてください。',
+  },
   'music.discover.loadFailed': {
     'zh-CN': '发现音乐加载失败，请稍后重试',
     en: 'Failed to load Discover Music. Please try again later.',

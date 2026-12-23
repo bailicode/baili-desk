@@ -6,13 +6,13 @@
  * 复用歌单详情入口播放；每日推荐曲目直接填入本地播放队列。失败只展示可理解
  * 文案与恢复动作，不白屏、不上抛原始错误。
  */
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { ArrowLeft, Box, Headset, Refresh, VideoPlay, WarningFilled } from '@element-plus/icons-vue'
 
 import { musicDiscover, musicPlayAll, musicPlaylistDetail } from '@/api/backend'
+import { useTabActive } from '@/composables/useTabActive'
 import { useI18n } from '@/i18n'
 import { useMusicPlayerStore } from '@/stores/musicPlayer'
-import { useTabsStore } from '@/stores/tabs'
 import MusicLikeButton from '@/components/MusicLikeButton.vue'
 import {
   MUSIC_REASON,
@@ -22,13 +22,14 @@ import {
   type MusicPlaylistDetailResult,
 } from '@/types/music'
 import { musicCoverThumb } from '@/utils/music-cover'
+import { normalizeMusicDiscoveryResult, resolveDiscoverViewState } from '@/utils/musicDiscover'
 import { formatDuration } from '@/utils/musicFormat'
 
 const { t, locale } = useI18n()
 const player = useMusicPlayerStore()
-const tabs = useTabsStore()
 
 const loading = ref(false)
+let loadedAuthRevision = player.authRevision
 const result = shallowRef<MusicDiscoveryResult>({
   hot_playlists: [],
   personal_playlists: [],
@@ -45,7 +46,7 @@ const detailLoading = ref(false)
 const detailError = ref('')
 const playAllLoading = ref(false)
 
-const hasError = computed(() => isMusicErrorReason(result.value.reason))
+const viewState = computed(() => resolveDiscoverViewState(result.value, loading.value))
 const needLogin = computed(() => needsMusicLogin(result.value.reason))
 const dailyDate = computed(() => {
   const now = new Date()
@@ -71,16 +72,17 @@ async function load(): Promise<void> {
   loading.value = true
   errorText.value = ''
   notice.value = ''
+  loadedAuthRevision = player.authRevision
   try {
-    const res = await musicDiscover()
+    const res = normalizeMusicDiscoveryResult(await musicDiscover())
     result.value = res
-    if (hasError.value) errorText.value = res.message || t('music.discover.loadFailed')
+    if (isMusicErrorReason(res.reason)) errorText.value = res.message || t('music.discover.loadFailed')
   } catch {
     errorText.value = t('music.discover.networkFailed')
-    result.value = {
-      hot_playlists: [], personal_playlists: [], daily_tracks: [], charts: [],
-      reason: MUSIC_REASON.UNAVAILABLE, message: '',
-    }
+    result.value = normalizeMusicDiscoveryResult({
+      reason: MUSIC_REASON.UNAVAILABLE,
+      message: '',
+    })
   } finally {
     loading.value = false
   }
@@ -135,9 +137,26 @@ function isCurrent(id: string): boolean {
   return player.currentTrack?.id === id
 }
 
-function openSettings(): void {
-  tabs.open({ key: 'settings', viewKey: 'settings', title: t('nav.view.settings'), icon: 'Tools' })
+function openLogin(): void {
+  player.openLoginDialog()
 }
+
+const tabActive = useTabActive((active) => {
+  if (active && player.authRevision !== loadedAuthRevision && !loading.value) {
+    backToSections()
+    void load()
+  }
+})
+
+watch(
+  () => player.authRevision,
+  () => {
+    if (tabActive.value && !loading.value) {
+      backToSections()
+      void load()
+    }
+  },
+)
 
 void load()
 </script>
@@ -154,15 +173,7 @@ void load()
       </button>
     </header>
 
-    <div v-if="hasError" class="notice-card" role="alert" aria-live="polite">
-      <el-icon :size="19" class="text-c-warning"><WarningFilled /></el-icon>
-      <span>{{ errorText || result.message }}</span>
-      <div class="notice-actions">
-        <el-button size="small" :icon="Refresh" @click="load">{{ t('common.retry') }}</el-button>
-        <el-button v-if="needLogin" size="small" type="primary" @click="openSettings">{{ t('music.common.goLogin') }}</el-button>
-      </div>
-    </div>
-    <div v-else-if="notice" class="notice-card" role="alert" aria-live="polite">
+    <div v-if="notice" class="notice-card" role="alert" aria-live="polite">
       <el-icon :size="19" class="text-c-warning"><WarningFilled /></el-icon>
       <span>{{ notice }}</span>
     </div>
@@ -201,7 +212,10 @@ void load()
         <div v-if="detailError" class="notice-card" role="alert" aria-live="polite">
           <el-icon :size="19" class="text-c-warning"><WarningFilled /></el-icon>
           <span>{{ detailError }}</span>
-          <el-button size="small" :icon="Refresh" @click="openPlaylist(detail.playlist)">{{ t('common.retry') }}</el-button>
+          <div class="notice-actions">
+            <el-button size="small" :icon="Refresh" @click="openPlaylist(detail.playlist)">{{ t('common.retry') }}</el-button>
+            <el-button v-if="needsMusicLogin(detail.reason)" size="small" type="primary" @click="openLogin">{{ t('music.login.scanLogin') }}</el-button>
+          </div>
         </div>
 
         <div v-if="detail.tracks.length" class="music-track-list detail-tracks" aria-live="polite">
@@ -246,13 +260,60 @@ void load()
     </section>
 
     <div v-else aria-live="polite">
-      <div v-if="loading" class="grid-section">
+      <div v-if="viewState === 'loading'" class="grid-section" aria-busy="true">
         <div v-for="i in 8" :key="i" class="skeleton-card">
           <div class="skeleton-cover" />
           <div class="skeleton-line w-3/4" />
           <div class="skeleton-line w-1/3" />
         </div>
       </div>
+
+      <section v-else-if="viewState === 'logged-out'" class="discover-empty music-glass" role="status">
+        <div class="empty-art" aria-hidden="true">
+          <el-icon :size="30"><Headset /></el-icon>
+        </div>
+        <h2 class="empty-title">{{ t('music.discover.loggedOutTitle') }}</h2>
+        <p class="empty-desc">{{ t('music.discover.loggedOutDesc') }}</p>
+        <div class="empty-actions">
+          <button class="music-primary-btn" type="button" @click="openLogin">
+            <el-icon :size="15"><Headset /></el-icon>
+            <span>{{ t('music.login.scanLogin') }}</span>
+          </button>
+          <el-button size="small" :icon="Refresh" @click="load">{{ t('common.refresh') }}</el-button>
+        </div>
+      </section>
+
+      <section
+        v-else-if="viewState === 'credential-invalid' || viewState === 'unavailable'"
+        class="discover-empty music-glass"
+        role="alert"
+      >
+        <div class="empty-art is-warning" aria-hidden="true">
+          <el-icon :size="30"><WarningFilled /></el-icon>
+        </div>
+        <h2 class="empty-title">
+          {{ viewState === 'credential-invalid' ? t('music.discover.expiredTitle') : t('music.discover.unavailableTitle') }}
+        </h2>
+        <p class="empty-desc">{{ errorText || result.message || t('music.discover.loadFailed') }}</p>
+        <div class="empty-actions">
+          <button v-if="needLogin" class="music-primary-btn" type="button" @click="openLogin">
+            <el-icon :size="15"><Refresh /></el-icon>
+            <span>{{ t('music.common.rescan') }}</span>
+          </button>
+          <el-button size="small" :icon="Refresh" @click="load">{{ t('common.retry') }}</el-button>
+        </div>
+      </section>
+
+      <section v-else-if="viewState === 'empty'" class="discover-empty music-glass" role="status">
+        <div class="empty-art" aria-hidden="true">
+          <el-icon :size="30"><Box /></el-icon>
+        </div>
+        <h2 class="empty-title">{{ t('music.discover.emptyTitle') }}</h2>
+        <p class="empty-desc">{{ t('music.discover.emptyDesc') }}</p>
+        <div class="empty-actions">
+          <el-button size="small" :icon="Refresh" @click="load">{{ t('common.retry') }}</el-button>
+        </div>
+      </section>
 
       <template v-else>
         <!-- 热门推荐 -->
@@ -776,6 +837,67 @@ void load()
 }
 .state-card.small {
   min-height: 92px;
+}
+.discover-empty {
+  position: relative;
+  display: flex;
+  min-height: 320px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 40px 24px;
+  border-radius: var(--music-radius-panel);
+  text-align: center;
+}
+.discover-empty::before {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(460px 240px at 50% 0%, var(--music-accent-wash), transparent 72%);
+  content: '';
+  pointer-events: none;
+}
+.empty-art {
+  position: relative;
+  display: inline-flex;
+  width: 68px;
+  height: 68px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--music-glass-border);
+  border-radius: 20px;
+  background: var(--music-accent-tint);
+  color: var(--music-accent);
+}
+.empty-art.is-warning {
+  border-color: rgb(var(--ac-amber-400) / 0.28);
+  background: rgb(var(--ac-amber-400) / 0.12);
+  color: rgb(var(--ac-amber-400));
+}
+.empty-title {
+  position: relative;
+  margin-top: 18px;
+  color: var(--c-strong);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.empty-desc {
+  position: relative;
+  max-width: 420px;
+  margin-top: 8px;
+  color: var(--c-muted);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+.empty-actions {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 22px;
 }
 .skeleton-card {
   padding: 12px 12px 15px;

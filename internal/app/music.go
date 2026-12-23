@@ -332,15 +332,26 @@ func (a *App) loadMusicCredentialForBinding() (*music.Credential, string) {
 	return c, ""
 }
 
+// emptyMusicSearchResult 返回所有切片均非 nil 的空搜索结果，避免 JSON 序列化为 null。
+func emptyMusicSearchResult(reason, message string) MusicSearchResult {
+	return MusicSearchResult{
+		Tracks:    make([]MusicTrack, 0),
+		Playlists: make([]MusicPlaylist, 0),
+		Artists:   make([]MusicArtist, 0),
+		Reason:    reason,
+		Message:   message,
+	}
+}
+
 // MusicSearch 关键词搜索，返回曲目、歌单与歌手三类可直接渲染的视图。
 func (a *App) MusicSearch(keyword string) MusicSearchResult {
 	cat := a.ensureMusicCatalog()
 	if cat == nil {
-		return MusicSearchResult{Reason: musicReasonUnavailable, Message: musicMessageFromReason(musicReasonUnavailable)}
+		return emptyMusicSearchResult(musicReasonUnavailable, musicMessageFromReason(musicReasonUnavailable))
 	}
 	credential, reason := a.loadMusicCredentialForBinding()
 	if reason != "" {
-		return MusicSearchResult{Reason: reason, Message: musicMessageFromReason(reason)}
+		return emptyMusicSearchResult(reason, musicMessageFromReason(reason))
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), musicRequestTimeout)
 	defer cancel()
@@ -348,7 +359,7 @@ func (a *App) MusicSearch(keyword string) MusicSearchResult {
 	if err != nil {
 		r := musicReasonFromErr(err)
 		a.log.Warn().Err(err).Str("keyword", keyword).Msg("搜索失败")
-		return MusicSearchResult{Reason: r, Message: musicMessageFromReason(r)}
+		return emptyMusicSearchResult(r, musicMessageFromReason(r))
 	}
 
 	out := MusicSearchResult{
@@ -465,15 +476,15 @@ type MusicPlaylistsResult struct {
 // 读取失败与凭证失效都通过 Reason + Message 给出可理解文案，不阻断其他模块。
 func (a *App) MusicPlaylists(kind string) MusicPlaylistsResult {
 	if kind != music.PlaylistKindCreated && kind != music.PlaylistKindCollected {
-		return MusicPlaylistsResult{Reason: musicReasonUnavailable, Message: "歌单分类无效，请重新选择"}
+		return MusicPlaylistsResult{Playlists: make([]MusicPlaylist, 0), Reason: musicReasonUnavailable, Message: "歌单分类无效，请重新选择"}
 	}
 	cat := a.ensureMusicCatalog()
 	if cat == nil {
-		return MusicPlaylistsResult{Reason: musicReasonUnavailable, Message: musicMessageFromReason(musicReasonUnavailable)}
+		return MusicPlaylistsResult{Playlists: make([]MusicPlaylist, 0), Reason: musicReasonUnavailable, Message: musicMessageFromReason(musicReasonUnavailable)}
 	}
 	credential, reason := a.loadMusicCredentialForBinding()
 	if reason != "" {
-		return MusicPlaylistsResult{Reason: reason, Message: musicMessageFromReason(reason)}
+		return MusicPlaylistsResult{Playlists: make([]MusicPlaylist, 0), Reason: reason, Message: musicMessageFromReason(reason)}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), musicRequestTimeout)
 	defer cancel()
@@ -481,7 +492,7 @@ func (a *App) MusicPlaylists(kind string) MusicPlaylistsResult {
 	if err != nil {
 		reason := musicReasonFromErr(err)
 		a.log.Warn().Err(err).Str("kind", kind).Msg("读取歌单列表失败")
-		return MusicPlaylistsResult{Reason: reason, Message: musicMessageFromReason(reason)}
+		return MusicPlaylistsResult{Playlists: make([]MusicPlaylist, 0), Reason: reason, Message: musicMessageFromReason(reason)}
 	}
 	out := make([]MusicPlaylist, 0, len(list))
 	for _, p := range list {
@@ -491,7 +502,7 @@ func (a *App) MusicPlaylists(kind string) MusicPlaylistsResult {
 		out = append(out, toMusicPlaylist(p))
 	}
 	if len(out) == 0 {
-		return MusicPlaylistsResult{Reason: musicReasonEmpty, Message: "这里还没有歌单，去曲库服务里创建或收藏一张吧"}
+		return MusicPlaylistsResult{Playlists: make([]MusicPlaylist, 0), Reason: musicReasonEmpty, Message: "这里还没有歌单，去曲库服务里创建或收藏一张吧"}
 	}
 	return MusicPlaylistsResult{
 		Playlists: out,
@@ -512,15 +523,15 @@ type MusicPlaylistDetailResult struct {
 // MusicPlaylistDetail 读取歌单详情与曲目列表。
 func (a *App) MusicPlaylistDetail(playlistID string) MusicPlaylistDetailResult {
 	if strings.TrimSpace(playlistID) == "" {
-		return MusicPlaylistDetailResult{Reason: musicReasonPlaylistUnavailable, Message: "未选择歌单，请重新选择"}
+		return MusicPlaylistDetailResult{Tracks: make([]MusicTrack, 0), Reason: musicReasonPlaylistUnavailable, Message: "未选择歌单，请重新选择"}
 	}
 	cat := a.ensureMusicCatalog()
 	if cat == nil {
-		return MusicPlaylistDetailResult{Reason: musicReasonUnavailable, Message: musicMessageFromReason(musicReasonUnavailable)}
+		return MusicPlaylistDetailResult{Tracks: make([]MusicTrack, 0), Reason: musicReasonUnavailable, Message: musicMessageFromReason(musicReasonUnavailable)}
 	}
 	credential, reason := a.loadMusicCredentialForBinding()
 	if reason != "" {
-		return MusicPlaylistDetailResult{Reason: reason, Message: musicMessageFromReason(reason)}
+		return MusicPlaylistDetailResult{Tracks: make([]MusicTrack, 0), Reason: reason, Message: musicMessageFromReason(reason)}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), musicRequestTimeout)
 	defer cancel()
@@ -528,10 +539,10 @@ func (a *App) MusicPlaylistDetail(playlistID string) MusicPlaylistDetailResult {
 	if err != nil {
 		reason := musicReasonFromErr(err)
 		a.log.Warn().Err(err).Str("playlist_id", playlistID).Msg("读取歌单详情失败")
-		return MusicPlaylistDetailResult{Reason: reason, Message: musicMessageFromReason(reason)}
+		return MusicPlaylistDetailResult{Tracks: make([]MusicTrack, 0), Reason: reason, Message: musicMessageFromReason(reason)}
 	}
 	if detail == nil || detail.Playlist == nil {
-		return MusicPlaylistDetailResult{Reason: musicReasonPlaylistUnavailable, Message: musicMessageFromReason(musicReasonPlaylistUnavailable)}
+		return MusicPlaylistDetailResult{Tracks: make([]MusicTrack, 0), Reason: musicReasonPlaylistUnavailable, Message: musicMessageFromReason(musicReasonPlaylistUnavailable)}
 	}
 	playlist := detail.Playlist
 	out := make([]MusicTrack, 0, len(detail.Tracks))
@@ -571,19 +582,19 @@ type MusicPlayAllResult struct {
 func (a *App) MusicPlayAll(playlistID string) MusicPlayAllResult {
 	detail := a.MusicPlaylistDetail(playlistID)
 	if detail.Reason != musicReasonOK {
-		return MusicPlayAllResult{Reason: detail.Reason, Message: detail.Message}
+		return MusicPlayAllResult{Tracks: make([]MusicTrack, 0), Reason: detail.Reason, Message: detail.Message}
 	}
 	if len(detail.Tracks) == 0 {
-		return MusicPlayAllResult{PlaylistID: playlistID, Reason: musicReasonEmpty, Message: "这张歌单还没有曲目"}
+		return MusicPlayAllResult{PlaylistID: playlistID, Tracks: make([]MusicTrack, 0), Reason: musicReasonEmpty, Message: "这张歌单还没有曲目"}
 	}
 
 	credential, reason := a.loadMusicCredentialForBinding()
 	if reason != "" {
-		return MusicPlayAllResult{PlaylistID: playlistID, Reason: reason, Message: musicMessageFromReason(reason)}
+		return MusicPlayAllResult{PlaylistID: playlistID, Tracks: make([]MusicTrack, 0), Reason: reason, Message: musicMessageFromReason(reason)}
 	}
 	cat := a.ensureMusicCatalog()
 	if cat == nil {
-		return MusicPlayAllResult{PlaylistID: playlistID, Reason: musicReasonUnavailable, Message: musicMessageFromReason(musicReasonUnavailable)}
+		return MusicPlayAllResult{PlaylistID: playlistID, Tracks: make([]MusicTrack, 0), Reason: musicReasonUnavailable, Message: musicMessageFromReason(musicReasonUnavailable)}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), musicRequestTimeout)
 	defer cancel()
@@ -591,7 +602,7 @@ func (a *App) MusicPlayAll(playlistID string) MusicPlayAllResult {
 	if err != nil {
 		playReason := musicReasonFromErr(err)
 		a.log.Warn().Err(err).Str("track_id", detail.Tracks[0].ID).Msg("解析歌单首曲播放地址失败")
-		return MusicPlayAllResult{PlaylistID: playlistID, Reason: playReason, Message: musicMessageFromReason(playReason)}
+		return MusicPlayAllResult{PlaylistID: playlistID, Tracks: make([]MusicTrack, 0), Reason: playReason, Message: musicMessageFromReason(playReason)}
 	}
 
 	first := MusicPlayback{
@@ -659,16 +670,28 @@ func toMusicDiscoveryPlaylist(p *music.DiscoveryPlaylist) MusicDiscoveryPlaylist
 	return out
 }
 
+// emptyMusicDiscoveryResult 返回所有切片均非 nil 的空发现结果，避免 JSON 序列化为 null。
+func emptyMusicDiscoveryResult(reason, message string) MusicDiscoveryResult {
+	return MusicDiscoveryResult{
+		HotPlaylists:      make([]MusicDiscoveryPlaylist, 0),
+		PersonalPlaylists: make([]MusicDiscoveryPlaylist, 0),
+		DailyTracks:       make([]MusicTrack, 0),
+		Charts:            make([]MusicDiscoveryPlaylist, 0),
+		Reason:            reason,
+		Message:           message,
+	}
+}
+
 // MusicDiscover 读取发现音乐数据：热门推荐、个性化推荐、每日推荐与榜单。
 // 失败统一返回 Reason + Message，不把曲库服务的原始错误抛给前端。
 func (a *App) MusicDiscover() MusicDiscoveryResult {
 	cat := a.ensureMusicCatalog()
 	if cat == nil {
-		return MusicDiscoveryResult{Reason: musicReasonUnavailable, Message: musicMessageFromReason(musicReasonUnavailable)}
+		return emptyMusicDiscoveryResult(musicReasonUnavailable, musicMessageFromReason(musicReasonUnavailable))
 	}
 	credential, reason := a.loadMusicCredentialForBinding()
 	if reason != "" {
-		return MusicDiscoveryResult{Reason: reason, Message: musicMessageFromReason(reason)}
+		return emptyMusicDiscoveryResult(reason, musicMessageFromReason(reason))
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), musicRequestTimeout)
 	defer cancel()
@@ -676,20 +699,11 @@ func (a *App) MusicDiscover() MusicDiscoveryResult {
 	if err != nil {
 		r := musicReasonFromErr(err)
 		a.log.Warn().Err(err).Msg("读取发现音乐数据失败")
-		return MusicDiscoveryResult{Reason: r, Message: musicMessageFromReason(r)}
+		return emptyMusicDiscoveryResult(r, musicMessageFromReason(r))
 	}
-	out := MusicDiscoveryResult{
-		HotPlaylists:      make([]MusicDiscoveryPlaylist, 0),
-		PersonalPlaylists: make([]MusicDiscoveryPlaylist, 0),
-		DailyTracks:       make([]MusicTrack, 0),
-		Charts:            make([]MusicDiscoveryPlaylist, 0),
-	}
+	out := emptyMusicDiscoveryResult("", "")
 	if discovery == nil {
-		return MusicDiscoveryResult{
-			HotPlaylists: out.HotPlaylists, PersonalPlaylists: out.PersonalPlaylists,
-			DailyTracks: out.DailyTracks, Charts: out.Charts,
-			Reason: musicReasonEmpty, Message: "发现音乐暂不可用，请稍后重试",
-		}
+		return emptyMusicDiscoveryResult(musicReasonEmpty, "发现音乐暂不可用，请稍后重试")
 	}
 	for _, p := range discovery.HotPlaylists {
 		if p != nil {
@@ -713,11 +727,7 @@ func (a *App) MusicDiscover() MusicDiscoveryResult {
 	}
 	count := len(out.HotPlaylists) + len(out.PersonalPlaylists) + len(out.DailyTracks) + len(out.Charts)
 	if count == 0 {
-		return MusicDiscoveryResult{
-			HotPlaylists: out.HotPlaylists, PersonalPlaylists: out.PersonalPlaylists,
-			DailyTracks: out.DailyTracks, Charts: out.Charts,
-			Reason: musicReasonEmpty, Message: "发现音乐暂不可用，请稍后重试",
-		}
+		return emptyMusicDiscoveryResult(musicReasonEmpty, "发现音乐暂不可用，请稍后重试")
 	}
 	out.Reason = musicReasonOK
 	out.Message = fmt.Sprintf("已加载 %d 条发现内容", count)

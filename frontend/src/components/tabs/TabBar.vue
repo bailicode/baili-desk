@@ -2,6 +2,7 @@
 import { ArrowDown, ArrowLeft, ArrowRight, Delete } from '@element-plus/icons-vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
+import UpdatePillButton from '@/components/layout/UpdatePillButton.vue'
 import TabContextMenu from '@/components/tabs/TabContextMenu.vue'
 import TabStripItem from '@/components/tabs/TabItem.vue'
 import { useI18n } from '@/i18n'
@@ -246,6 +247,7 @@ function onDragOver(key: string): void {
     </button>
 
     <div class="wb-tabbar__actions">
+      <UpdatePillButton />
       <button
         type="button"
         class="wb-tabbar__action"
@@ -339,7 +341,7 @@ function onDragOver(key: string): void {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   padding: 0 6px;
   border-left: 1px solid var(--c-border-soft);
 }

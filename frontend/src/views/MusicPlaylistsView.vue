@@ -10,10 +10,10 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import { ArrowLeft, Box, Headset, Refresh, VideoPlay, WarningFilled } from '@element-plus/icons-vue'
 
 import { musicPlayAll, musicPlaylistDetail, musicPlaylists } from '@/api/backend'
+import { useTabActive } from '@/composables/useTabActive'
 import { useI18n } from '@/i18n'
 import { useMusicPlayerStore } from '@/stores/musicPlayer'
 import MusicLikeButton from '@/components/MusicLikeButton.vue'
-import { useTabsStore } from '@/stores/tabs'
 import { musicCoverThumb } from '@/utils/music-cover'
 import { useThemeStore } from '@/stores/theme'
 import {
@@ -30,7 +30,6 @@ import { formatDuration } from '@/utils/musicFormat'
 
 const { t } = useI18n()
 const player = useMusicPlayerStore()
-const tabs = useTabsStore()
 const theme = useThemeStore()
 
 const kinds = computed(() => [
@@ -40,6 +39,7 @@ const kinds = computed(() => [
 
 const kind = ref<string>(MUSIC_PLAYLIST_KIND.CREATED)
 const loading = ref(false)
+let loadedAuthRevision = player.authRevision
 const errorText = ref('')
 const listResult = shallowRef<MusicPlaylistsResult>({ playlists: [], reason: '', message: '' })
 const detail = shallowRef<MusicPlaylistDetailResult | null>(null)
@@ -71,6 +71,7 @@ async function loadPlaylists(): Promise<void> {
   detailError.value = ''
   loading.value = true
   errorText.value = ''
+  loadedAuthRevision = player.authRevision
   try {
     const res = await musicPlaylists(kind.value)
     listResult.value = res
@@ -140,9 +141,33 @@ function isCurrent(id: string): boolean {
   return player.currentTrack?.id === id
 }
 
-function openSettings(): void {
-  tabs.open({ key: 'settings', viewKey: 'settings', title: t('nav.view.settings'), icon: 'Tools' })
+function openLogin(): void {
+  player.openLoginDialog()
 }
+
+function reloadAfterAuthChange(): void {
+  if (detail.value && showDetailError.value) {
+    loadedAuthRevision = player.authRevision
+    void openPlaylist(detail.value.playlist)
+    return
+  }
+  void loadPlaylists()
+}
+
+const tabActive = useTabActive((active) => {
+  if (active && player.authRevision !== loadedAuthRevision && !loading.value && !detailLoading.value) {
+    reloadAfterAuthChange()
+  }
+})
+
+watch(
+  () => player.authRevision,
+  () => {
+    if (tabActive.value && !loading.value && !detailLoading.value) {
+      reloadAfterAuthChange()
+    }
+  },
+)
 
 void loadPlaylists()
 </script>
@@ -210,7 +235,7 @@ void loadPlaylists()
           <span>{{ detailError }}</span>
           <div class="notice-actions">
             <el-button size="small" :icon="Refresh" @click="openPlaylist(detail.playlist)">{{ t('common.retry') }}</el-button>
-            <el-button v-if="needLogin" size="small" type="primary" @click="openSettings">{{ t('music.common.goLogin') }}</el-button>
+            <el-button v-if="needLogin" size="small" type="primary" @click="openLogin">{{ detail.reason === MUSIC_REASON.CREDENTIAL_INVALID ? t('music.common.rescan') : t('music.login.scanLogin') }}</el-button>
           </div>
         </div>
 
@@ -270,7 +295,7 @@ void loadPlaylists()
         <p class="mt-3 text-sm text-c-strong">{{ errorText }}</p>
         <div class="notice-actions centered">
           <el-button size="small" :icon="Refresh" @click="loadPlaylists">{{ t('common.retry') }}</el-button>
-          <el-button v-if="needLogin" size="small" type="primary" @click="openSettings">{{ t('music.common.goLogin') }}</el-button>
+          <el-button v-if="needLogin" size="small" type="primary" @click="openLogin">{{ listResult.reason === MUSIC_REASON.CREDENTIAL_INVALID ? t('music.common.rescan') : t('music.login.scanLogin') }}</el-button>
         </div>
       </div>
 

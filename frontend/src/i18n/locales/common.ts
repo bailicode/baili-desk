@@ -598,8 +598,41 @@ export const commonMessages: MessageDict = {
 
   // 主布局通知
   'layout.updateAvailableTitle': { 'zh-CN': '发现新版本', en: 'Update Available', ja: '新しいバージョンがあります' },
+  'layout.downloadNowAction': { 'zh-CN': '立即下载', en: 'Download Now', ja: '今すぐダウンロード' },
   'layout.openAboutAction': { 'zh-CN': '前往关于页查看', en: 'View in About', ja: '情報ページを開く' },
   'update.previewUnsupported': { 'zh-CN': '浏览器预览模式不支持应用更新', en: 'App updates are unavailable in browser preview', ja: 'ブラウザプレビューではアプリ更新を利用できません' },
+  'update.pill.available': { 'zh-CN': '更新 {version}', en: 'Update {version}', ja: '{version} に更新' },
+  'update.pill.availablePlain': { 'zh-CN': '发现新版本', en: 'Update Available', ja: '更新あり' },
+  'update.pill.downloading': { 'zh-CN': '下载中 {percent}%', en: 'Downloading {percent}%', ja: 'ダウンロード中 {percent}%' },
+  'update.pill.restart': { 'zh-CN': '重启以更新', en: 'Restart to Update', ja: '再起動して更新' },
+  'update.pill.openInstaller': { 'zh-CN': '打开安装包', en: 'Open Installer', ja: 'インストーラを開く' },
+  'update.pill.installing': { 'zh-CN': '正在安装…', en: 'Installing…', ja: 'インストール中…' },
+  'update.pill.retry': { 'zh-CN': '重试更新', en: 'Retry Update', ja: '更新を再試行' },
+  'update.pill.tipAvailable': {
+    'zh-CN': '发现新版本 {version}，点击下载对应安装包（{asset}）',
+    en: 'New version {version} available. Click to download matching package ({asset}).',
+    ja: '新バージョン {version} が利用可能です。クリックして対応パッケージ（{asset}）をダウンロードします。',
+  },
+  'update.pill.tipDownloading': {
+    'zh-CN': '正在下载 {asset}（{percent}%），点击前往「关于」查看详情',
+    en: 'Downloading {asset} ({percent}%). Click to view details in About.',
+    ja: '{asset} をダウンロード中（{percent}%）。クリックして「このアプリについて」で詳細を表示します。',
+  },
+  'update.pill.tipRestart': {
+    'zh-CN': '新版本 {version} 已下载并通过 SHA256 校验，点击立即安装并重启',
+    en: 'Version {version} is downloaded and SHA256-verified. Click to install and restart.',
+    ja: 'バージョン {version} のダウンロードと SHA256 検証が完了しました。クリックしてインストールおよび再起動します。',
+  },
+  'update.pill.tipManual': {
+    'zh-CN': '安装包已下载并校验完成，点击在文件管理器中打开以完成安装',
+    en: 'Installer downloaded and verified. Click to reveal it in your file manager.',
+    ja: 'インストーラのダウンロードと検証が完了しました。クリックしてファイルマネージャで開きます。',
+  },
+  'update.pill.tipRetry': {
+    'zh-CN': '上次更新失败：{error}。点击重新下载安装包',
+    en: 'Previous update failed: {error}. Click to retry downloading.',
+    ja: '前回の更新に失敗しました：{error}。クリックして再ダウンロードします。',
+  },
   'layout.openResetsAction': {
     'zh-CN': '前往额度重置页查看',
     en: 'View Quota Resets',

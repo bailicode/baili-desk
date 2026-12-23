@@ -138,6 +138,20 @@ export function openWorkbenchView(viewKey: string): boolean {
   return true
 }
 
+/** 打开「基础设置」并切换到指定分组（如 'data' 对应「备份与音乐」）。 */
+export function openSettingsTab(tab: string): void {
+  const handoff = useWorkbenchHandoffStore()
+  handoff.setPendingSettingsTab(tab)
+  if (!openWorkbenchView('settings')) {
+    useTabsStore().open({
+      key: 'settings',
+      viewKey: 'settings',
+      title: t('nav.view.settings'),
+      icon: 'Tools',
+    })
+  }
+}
+
 /**
  * 静默将外部条目转存为笔记，并弹出带「立即查看」入口的通知，不打断当前阅读。
  */

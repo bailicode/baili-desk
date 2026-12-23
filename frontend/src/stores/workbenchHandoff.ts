@@ -12,6 +12,8 @@ export const useWorkbenchHandoffStore = defineStore('workbenchHandoff', () => {
   const pendingNoteId = ref<number>(0)
   /** 跳转到「最新 AI 资讯」页后自动带入搜索的关键词 */
   const pendingNewsQuery = ref<string>('')
+  /** 跳转到「基础设置」页后自动切换的目标分组键 */
+  const pendingSettingsTab = ref<string>('')
 
   function setPendingNoteId(id: number): void {
     pendingNoteId.value = id > 0 ? id : 0
@@ -33,12 +35,25 @@ export const useWorkbenchHandoffStore = defineStore('workbenchHandoff', () => {
     return q
   }
 
+  function setPendingSettingsTab(tab: string): void {
+    pendingSettingsTab.value = tab.trim()
+  }
+
+  function takePendingSettingsTab(): string {
+    const tab = pendingSettingsTab.value
+    pendingSettingsTab.value = ''
+    return tab
+  }
+
   return {
     pendingNoteId,
     pendingNewsQuery,
+    pendingSettingsTab,
     setPendingNoteId,
     takePendingNoteId,
     setPendingNewsQuery,
     takePendingNewsQuery,
+    setPendingSettingsTab,
+    takePendingSettingsTab,
   }
 })

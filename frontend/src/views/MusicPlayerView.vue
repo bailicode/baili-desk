@@ -7,15 +7,18 @@
  * 底部全局播放器条由外壳常驻，本页只做「所见即当前」的完整展示。
  * 视觉采用 iOS「正在播放」式沉浸封面与取色氛围光，不改变任何播放逻辑。
  */
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { DArrowLeft, DArrowRight, Headset, List, Search, VideoPause, VideoPlay } from '@element-plus/icons-vue'
 
+import { musicLoginState } from '@/api/backend'
 import MusicQueuePanel from '@/components/MusicQueuePanel.vue'
 import WordLyrics from '@/components/WordLyrics.vue'
+import { useTabActive } from '@/composables/useTabActive'
 import { useI18n } from '@/i18n'
 import { useMusicPlayerStore } from '@/stores/musicPlayer'
 import { useNavigationStore } from '@/stores/navigation'
 import { useTabsStore } from '@/stores/tabs'
+import { MUSIC_REASON, needsMusicLogin } from '@/types/music'
 import { musicCoverThumb } from '@/utils/music-cover'
 import { formatTime } from '@/utils/musicFormat'
 import { playModeMeta } from '@/utils/musicPlayMode'
@@ -30,6 +33,43 @@ const queueOpen = ref(false)
 const modeMeta = computed(() => playModeMeta(player.playMode))
 
 const track = computed(() => player.currentTrack)
+const loginReason = ref('')
+let checkedAuthRevision = player.authRevision
+const needLogin = computed(() => !track.value && needsMusicLogin(loginReason.value))
+
+async function refreshLoginState(): Promise<void> {
+  if (track.value) return
+  checkedAuthRevision = player.authRevision
+  try {
+    const res = await musicLoginState()
+    loginReason.value = res.reason
+  } catch {
+    loginReason.value = ''
+  }
+}
+
+function openLogin(): void {
+  player.openLoginDialog()
+}
+
+const tabActive = useTabActive((active) => {
+  if (active && !track.value && player.authRevision !== checkedAuthRevision) {
+    void refreshLoginState()
+  }
+})
+
+watch(
+  () => player.authRevision,
+  () => {
+    if (tabActive.value && !track.value) {
+      void refreshLoginState()
+    }
+  },
+)
+
+onMounted(() => {
+  if (!track.value) void refreshLoginState()
+})
 const subtitle = computed(() => {
   const tr = track.value
   if (!tr) return ''
@@ -143,12 +183,25 @@ function openSearch(): void {
         <div class="empty-art" aria-hidden="true">
           <el-icon :size="30"><Headset /></el-icon>
         </div>
-        <p class="empty-title">{{ t('music.playerView.emptyTitle') }}</p>
-        <p class="empty-desc">{{ t('music.playerView.emptyDesc') }}</p>
-        <button type="button" class="music-primary-btn" @click="openSearch">
-          <el-icon :size="14"><Search /></el-icon>
-          <span>{{ t('music.playerView.goSearch') }}</span>
-        </button>
+        <template v-if="needLogin">
+          <p class="empty-title">{{ loginReason === MUSIC_REASON.CREDENTIAL_INVALID ? t('music.discover.expiredTitle') : t('music.playerView.loggedOutTitle') }}</p>
+          <p class="empty-desc">{{ t('music.playerView.loggedOutDesc') }}</p>
+          <div class="empty-actions">
+            <button type="button" class="music-primary-btn" @click="openLogin">
+              <el-icon :size="14"><Headset /></el-icon>
+              <span>{{ loginReason === MUSIC_REASON.CREDENTIAL_INVALID ? t('music.common.rescan') : t('music.login.scanLogin') }}</span>
+            </button>
+            <el-button size="small" :icon="Search" @click="openSearch">{{ t('music.playerView.goSearch') }}</el-button>
+          </div>
+        </template>
+        <template v-else>
+          <p class="empty-title">{{ t('music.playerView.emptyTitle') }}</p>
+          <p class="empty-desc">{{ t('music.playerView.emptyDesc') }}</p>
+          <button type="button" class="music-primary-btn" @click="openSearch">
+            <el-icon :size="14"><Search /></el-icon>
+            <span>{{ t('music.playerView.goSearch') }}</span>
+          </button>
+        </template>
       </div>
     </section>
 
@@ -336,6 +389,17 @@ function openSearch(): void {
 }
 .stage-empty .music-primary-btn {
   margin-top: 18px;
+}
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 18px;
+}
+.empty-actions .music-primary-btn {
+  margin-top: 0;
 }
 .lyrics-pane {
   min-width: 0;

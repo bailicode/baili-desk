@@ -11,34 +11,29 @@
  * 信息来自后端 GetAppInfo（internal/app/app_info.go）；浏览器预览下走
  * api/preview.ts 的演示数据，保证脱离 Wails 也能完整渲染。
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElProgress } from 'element-plus'
 import 'element-plus/es/components/progress/style/css'
 import { CopyDocument, Document, FolderOpened, Reading } from '@element-plus/icons-vue'
 
 import logoUrl from '@/assets/images/bl-work-mark.svg'
 import {
-  checkForUpdate,
   copyText,
-  downloadUpdate,
   fetchAppInfo,
-  fetchUpdateStatus,
-  installUpdate,
   openAppPath,
   openExternal,
-  openUpdateAsset,
-  subscribeAppUpdateStatus,
 } from '@/api/backend'
 import { localizedAppTitle, useI18n } from '@/i18n'
 import { useAppStore } from '@/stores/app'
+import { useUpdateStore } from '@/stores/update'
 import { getManualUrl, WORKBENCH_REPO_URL } from '@/utils/links'
 import type { AppInfo, AppPathKey } from '@/types/baili-desk'
-import { emptyUpdateStatus, type UpdateStatus } from '@/types/update'
 import type { TabItem } from '@/types/tab'
 
 defineProps<{ tab?: TabItem }>()
 
 const appStore = useAppStore()
+const updateStore = useUpdateStore()
 const { t, locale } = useI18n()
 
 const manualUrl = computed(() => getManualUrl(locale.value))
@@ -46,8 +41,7 @@ const manualUrl = computed(() => getManualUrl(locale.value))
 const info = ref<AppInfo | null>(null)
 const loading = ref(true)
 const disclaimerOpen = ref(false)
-const updateStatus = ref<UpdateStatus>(emptyUpdateStatus())
-let offUpdateStatus: (() => void) | null = null
+const updateStatus = computed(() => updateStore.status)
 
 const updateBusy = computed(() =>
   ['checking', 'downloading', 'installing'].includes(updateStatus.value.state),
@@ -222,14 +216,7 @@ const fileRows = computed<{ key: AppPathKey; label: string; hint: string; path: 
 ])
 
 onMounted(async () => {
-  offUpdateStatus = subscribeAppUpdateStatus((ev) => {
-    updateStatus.value = ev
-  })
-  try {
-    updateStatus.value = await fetchUpdateStatus()
-  } catch {
-    // 更新状态属于附加信息，取不到时保留 idle，不影响关于页主体。
-  }
+  void updateStore.syncStatus()
   try {
     info.value = await fetchAppInfo()
   } catch (e) {
@@ -241,52 +228,20 @@ onMounted(async () => {
   }
 })
 
-onBeforeUnmount(() => {
-  offUpdateStatus?.()
-  offUpdateStatus = null
-})
-
-function updateError(e: unknown): void {
-  ElMessage.error(e instanceof Error ? e.message : String(e))
-}
-
 async function onCheckUpdate(): Promise<void> {
-  try {
-    updateStatus.value = await checkForUpdate()
-  } catch (e) {
-    updateError(e)
-  }
+  await updateStore.check()
 }
 
 async function onDownloadUpdate(): Promise<void> {
-  try {
-    updateStatus.value = await downloadUpdate()
-  } catch (e) {
-    updateError(e)
-  }
+  await updateStore.download()
 }
 
 async function onInstallUpdate(): Promise<void> {
-  try {
-    const result = await installUpdate()
-    if (result.message) {
-      if (result.manualInstall) ElMessage.warning(result.message)
-      else ElMessage.success(result.message)
-    }
-    if (result.manualInstall || !result.restarting) {
-      updateStatus.value = await fetchUpdateStatus()
-    }
-  } catch (e) {
-    updateError(e)
-  }
+  await updateStore.install()
 }
 
 async function onOpenUpdateAsset(): Promise<void> {
-  try {
-    await openUpdateAsset()
-  } catch (e) {
-    updateError(e)
-  }
+  await updateStore.openAsset()
 }
 
 function buildDiagnostics(): string {

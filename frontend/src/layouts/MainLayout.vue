@@ -2,7 +2,6 @@
 import { computed, defineAsyncComponent, h, onBeforeUnmount, onMounted, watch } from 'vue'
 import { ElNotification } from 'element-plus'
 
-import { subscribeAppUpdateStatus } from '@/api/backend'
 import { subscribeCountdownEvents } from '@/api/countdown'
 import { subscribeBadgeEarned } from '@/api/game'
 import {
@@ -25,6 +24,7 @@ import { useMusicPlayerStore } from '@/stores/musicPlayer'
 import { useNavigationStore } from '@/stores/navigation'
 import { useTabsStore } from '@/stores/tabs'
 import { useThemeStore, type ThemeMode } from '@/stores/theme'
+import { useUpdateStore } from '@/stores/update'
 import { BADGE_CATALOG } from '@/utils/badge-rules'
 import { resolveGlobalShortcut } from '@/utils/shortcuts'
 
@@ -47,11 +47,15 @@ const appStore = useAppStore()
 const OnboardingModal = defineAsyncComponent(
   () => import('@/components/layout/OnboardingModal.vue'),
 )
+const MusicQRDialog = defineAsyncComponent(
+  () => import('@/components/MusicQRDialog.vue'),
+)
 const navStore = useNavigationStore()
 const tabsStore = useTabsStore()
 const player = useMusicPlayerStore()
 const themeStore = useThemeStore()
 const healthStore = useHealthStore()
+const updateStore = useUpdateStore()
 const showMusicModule = computed(() => !!navStore.findByViewKey('music-discover'))
 
 watch(showMusicModule, (enabled) => {
@@ -65,7 +69,6 @@ let offCountdownRemind: (() => void) | null = null
 let offTrayNavigate: (() => void) | null = null
 let offTrayTheme: (() => void) | null = null
 let offBadgeEarned: (() => void) | null = null
-let offUpdateStatus: (() => void) | null = null
 
 function onKeydown(event: KeyboardEvent): void {
   // 健康休息锁屏或新用户引导向导期间禁止工作台全局快捷键穿透触发
@@ -161,23 +164,35 @@ onMounted(() => {
       themeStore.setMode(theme as ThemeMode)
     }
   })
-  offUpdateStatus = subscribeAppUpdateStatus((ev) => {
-    if (ev.state !== 'available' || !ev.notify) return
+  updateStore.init((ev) => {
     ElNotification({
       title: t('layout.updateAvailableTitle'),
       type: 'info',
       duration: 8000,
       message: h('div', { class: 'space-y-1 text-xs' }, [
         h('div', ev.message),
-        h(
-          'button',
-          {
-            type: 'button',
-            class: 'font-medium text-brand-400 hover:underline',
-            onClick: () => openWorkbenchView('about'),
-          },
-          t('layout.openAboutAction'),
-        ),
+        h('div', { class: 'flex items-center gap-3 pt-0.5' }, [
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'font-medium text-brand-400 hover:underline',
+              onClick: () => {
+                void updateStore.download()
+              },
+            },
+            t('layout.downloadNowAction'),
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'text-c-secondary hover:underline',
+              onClick: () => openWorkbenchView('about'),
+            },
+            t('layout.openAboutAction'),
+          ),
+        ]),
       ]),
     })
   })
@@ -224,8 +239,7 @@ onBeforeUnmount(() => {
   offTrayTheme = null
   offBadgeEarned?.()
   offBadgeEarned = null
-  offUpdateStatus?.()
-  offUpdateStatus = null
+  updateStore.dispose()
   healthStore.dispose()
 })
 </script>
@@ -249,6 +263,7 @@ onBeforeUnmount(() => {
     <AppStatusBar />
     <CommandPalette />
     <OnboardingModal v-if="appStore.onboardingOpen" />
+    <MusicQRDialog v-if="player.qrDialogOpen" />
     <HealthLockOverlay />
   </div>
 </template>

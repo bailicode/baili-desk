@@ -106,6 +106,7 @@ import {
 import { ClipboardSetText, EventsOn } from '../../wailsjs/runtime/runtime'
 
 import { getCurrentLocale, t } from '@/i18n'
+import { normalizeMusicDiscoveryResult } from '@/utils/musicDiscover'
 import { normalizeTrendMeta } from '@/utils/trend-meta'
 import { resolveWorkspaceNameOrDefault, sanitizeWorkspaceName } from '@/utils/workspace-name'
 
@@ -555,16 +556,26 @@ export function subscribeAppUpdateStatus(handler: (ev: UpdateStatus) => void): (
 
 /** 读取发现音乐：热门推荐、个性化推荐、每日推荐与榜单。 */
 export async function musicDiscover(): Promise<MusicDiscoveryResult> {
-  return (await MusicDiscover()) as unknown as MusicDiscoveryResult
+  if (!isWailsRuntime()) {
+    return normalizeMusicDiscoveryResult({ reason: 'logged_out', message: '' })
+  }
+  const raw = await MusicDiscover()
+  return normalizeMusicDiscoveryResult(raw)
 }
 
 /** 发起音乐模块扫码登录，返回二维码与倒计时。 */
 export async function musicQRStart(): Promise<MusicQRSession> {
+  if (!isWailsRuntime()) {
+    throw new Error(t('common.previewUnsupported'))
+  }
   return (await MusicQRStart()) as unknown as MusicQRSession
 }
 
 /** 查询扫码状态（801 等待扫码 / 802 待确认 / 803 成功 / 800 过期）。 */
 export async function musicQRCheck(key: string): Promise<MusicQRProgress> {
+  if (!isWailsRuntime()) {
+    throw new Error(t('common.previewUnsupported'))
+  }
   return (await MusicQRCheck(key)) as unknown as MusicQRProgress
 }
 
@@ -589,7 +600,17 @@ export async function musicClearCredential(): Promise<void> {
 
 /** 按关键词搜索曲目、歌单与歌手，失败原因由 reason/message 给出可理解文案。 */
 export async function musicSearch(keyword: string): Promise<MusicSearchResult> {
-  return (await MusicSearch(keyword)) as unknown as MusicSearchResult
+  if (!isWailsRuntime()) {
+    return { tracks: [], playlists: [], artists: [], reason: 'logged_out', message: '' }
+  }
+  const raw = (await MusicSearch(keyword)) as unknown as MusicSearchResult | null
+  return {
+    tracks: Array.isArray(raw?.tracks) ? raw.tracks : [],
+    playlists: Array.isArray(raw?.playlists) ? raw.playlists : [],
+    artists: Array.isArray(raw?.artists) ? raw.artists : [],
+    reason: typeof raw?.reason === 'string' ? raw.reason : '',
+    message: typeof raw?.message === 'string' ? raw.message : '',
+  }
 }
 
 /** 解析曲目播放地址，真实音频流由本地转发端点提供。 */
@@ -637,17 +658,33 @@ export async function musicAudioProxyBase(): Promise<string> {
 
 /** 读取账号下「我创建的 / 我收藏的」歌单列表。 */
 export async function musicPlaylists(kind: string): Promise<MusicPlaylistsResult> {
-  return (await MusicPlaylists(kind)) as unknown as MusicPlaylistsResult
+  if (!isWailsRuntime()) {
+    return { playlists: [], reason: 'logged_out', message: '' }
+  }
+  const raw = (await MusicPlaylists(kind)) as unknown as MusicPlaylistsResult | null
+  return {
+    playlists: Array.isArray(raw?.playlists) ? raw.playlists : [],
+    reason: typeof raw?.reason === 'string' ? raw.reason : '',
+    message: typeof raw?.message === 'string' ? raw.message : '',
+  }
 }
 
 /** 读取歌单详情与有序曲目列表。 */
 export async function musicPlaylistDetail(playlistID: string): Promise<MusicPlaylistDetailResult> {
-  return (await MusicPlaylistDetail(playlistID)) as unknown as MusicPlaylistDetailResult
+  const raw = (await MusicPlaylistDetail(playlistID)) as unknown as MusicPlaylistDetailResult
+  return {
+    ...raw,
+    tracks: Array.isArray(raw?.tracks) ? raw.tracks : [],
+  }
 }
 
 /** 播放整张歌单：曲目按云端顺序下发，由前端填入本地播放队列。 */
 export async function musicPlayAll(playlistID: string): Promise<MusicPlayAllResult> {
-  return (await MusicPlayAll(playlistID)) as unknown as MusicPlayAllResult
+  const raw = (await MusicPlayAll(playlistID)) as unknown as MusicPlayAllResult
+  return {
+    ...raw,
+    tracks: Array.isArray(raw?.tracks) ? raw.tracks : [],
+  }
 }
 
 /** 读取当前曲目的逐字歌词；无歌词或加载失败由 reason/message 给出空状态文案。 */

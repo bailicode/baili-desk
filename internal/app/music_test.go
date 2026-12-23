@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -342,7 +343,7 @@ func TestMusicDiscoverReturnsAllSections(t *testing.T) {
 	}
 }
 
-// 用户视角：未登录访问发现音乐只给出原因码与文案，不抛原始错误。
+// 用户视角：未登录访问发现音乐只给出原因码与文案，不抛原始错误，且所有数组字段序列化为 [] 而非 null。
 func TestMusicDiscoverRequiresLogin(t *testing.T) {
 	a, _ := newMusicTestApp(t, &fakeCatalog{})
 	res := a.MusicDiscover()
@@ -352,4 +353,103 @@ func TestMusicDiscoverRequiresLogin(t *testing.T) {
 	if res.Message == "" || len(res.DailyTracks) != 0 {
 		t.Fatalf("未登录时应给出空状态与文案: %+v", res)
 	}
+	if res.HotPlaylists == nil || res.PersonalPlaylists == nil || res.DailyTracks == nil || res.Charts == nil {
+		t.Fatalf("未登录时切片不应为 nil: %+v", res)
+	}
+	raw, err := json.Marshal(res)
+	if err != nil {
+		t.Fatalf("序列化发现结果失败: %v", err)
+	}
+	text := string(raw)
+	for _, want := range []string{
+		`"hot_playlists":[]`,
+		`"personal_playlists":[]`,
+		`"daily_tracks":[]`,
+		`"charts":[]`,
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("未登录 JSON 应包含 %s: %s", want, text)
+		}
+	}
+	if strings.Contains(text, ":null") {
+		t.Fatalf("未登录 JSON 不得包含 null 字段: %s", text)
+	}
+}
+
+// 回归护栏：发现音乐 / 搜索 / 歌单 / 详情 / 播放全部在未登录、凭证失效、不可用与空结果下
+// 都必须返回非 nil 空切片，避免前端渲染期读取 .length 崩溃白屏。
+func TestMusicBindingsNeverReturnNilSlicesJSON(t *testing.T) {
+	t.Run("discover states", func(t *testing.T) {
+		cases := []struct {
+			name       string
+			cat        *fakeCatalog
+			loggedIn   bool
+			wantReason string
+		}{
+			{name: "logged_out", cat: &fakeCatalog{}, loggedIn: false, wantReason: musicReasonLoggedOut},
+			{name: "credential_invalid", cat: &fakeCatalog{discoveryErr: music.ErrCredentialInvalid}, loggedIn: true, wantReason: musicReasonCredentialInvalid},
+			{name: "unavailable", cat: &fakeCatalog{discoveryErr: music.ErrCatalogUnavailable}, loggedIn: true, wantReason: musicReasonUnavailable},
+			{name: "empty", cat: &fakeCatalog{discovery: &music.Discovery{}}, loggedIn: true, wantReason: musicReasonEmpty},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				a, _ := newMusicTestApp(t, tc.cat)
+				if tc.loggedIn {
+					if err := a.saveMusicCredential(&music.Credential{UserID: "u-disc", Cookie: "cookie"}); err != nil {
+						t.Fatalf("写入测试凭证失败: %v", err)
+					}
+				}
+				res := a.MusicDiscover()
+				if res.Reason != tc.wantReason {
+					t.Fatalf("原因码不符: got=%q want=%q", res.Reason, tc.wantReason)
+				}
+				raw, err := json.Marshal(res)
+				if err != nil {
+					t.Fatalf("序列化失败: %v", err)
+				}
+				text := string(raw)
+				for _, want := range []string{`"hot_playlists":[]`, `"personal_playlists":[]`, `"daily_tracks":[]`, `"charts":[]`} {
+					if !strings.Contains(text, want) {
+						t.Fatalf("JSON 缺少 %s: %s", want, text)
+					}
+				}
+				if strings.Contains(text, ":null") {
+					t.Fatalf("JSON 不得包含 null: %s", text)
+				}
+			})
+		}
+	})
+
+	t.Run("search playlists detail playAll", func(t *testing.T) {
+		a, _ := newMusicTestApp(t, &fakeCatalog{})
+		assertNoNull := func(label string, v any, wants ...string) {
+			t.Helper()
+			raw, err := json.Marshal(v)
+			if err != nil {
+				t.Fatalf("%s 序列化失败: %v", label, err)
+			}
+			text := string(raw)
+			for _, want := range wants {
+				if !strings.Contains(text, want) {
+					t.Fatalf("%s JSON 缺少 %s: %s", label, want, text)
+				}
+			}
+			if strings.Contains(text, ":null") {
+				t.Fatalf("%s JSON 不得包含 null: %s", label, text)
+			}
+		}
+
+		assertNoNull("MusicSearch logged_out", a.MusicSearch("test"), `"tracks":[]`, `"playlists":[]`, `"artists":[]`)
+		assertNoNull("MusicPlaylists logged_out", a.MusicPlaylists(music.PlaylistKindCreated), `"playlists":[]`)
+		assertNoNull("MusicPlaylistDetail logged_out", a.MusicPlaylistDetail("1"), `"tracks":[]`)
+		assertNoNull("MusicPlayAll logged_out", a.MusicPlayAll("1"), `"tracks":[]`)
+
+		if err := a.saveMusicCredential(&music.Credential{UserID: "u-empty", Cookie: "cookie"}); err != nil {
+			t.Fatalf("写入测试凭证失败: %v", err)
+		}
+		assertNoNull("MusicPlaylists empty", a.MusicPlaylists(music.PlaylistKindCreated), `"playlists":[]`)
+		assertNoNull("MusicSearch empty", a.MusicSearch("nothing"), `"tracks":[]`, `"playlists":[]`, `"artists":[]`)
+		assertNoNull("MusicPlaylistDetail empty id", a.MusicPlaylistDetail(""), `"tracks":[]`)
+		assertNoNull("MusicPlayAll empty id", a.MusicPlayAll(""), `"tracks":[]`)
+	})
 }
