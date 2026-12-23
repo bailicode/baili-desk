@@ -3,7 +3,7 @@ name: Deploy User Manual (Cloudflare Pages)
 # 把 manual/ 下的 VitePress 使用手册构建并以根路径 (DOCS_BASE=/) 部署到 Cloudflare Pages：
 #   - 推送 main 且 manual/ 或本工作流变动时自动部署
 #   - 支持在 Actions 页面手动 workflow_dispatch 触发
-#   - 与 pages.yml 互不干扰：GitHub Pages 仍走 /baili-desk/，Cloudflare Pages 走 docs.bailicode.com 根路径
+#   - 与 pages.yml 互不干扰：GitHub Pages 仍走 /baili-desk/，Cloudflare Pages 走 desk-docs.bailicode.com 根路径
 #
 # 复用仓库已配置的 Secrets：
 #   CLOUDFLARE_API_TOKEN   Token 权限建议：Account -> Cloudflare Pages -> Edit
@@ -32,7 +32,6 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: cloudflare-pages-manual
-      # url: https://docs.bailicode.com
       url: https://desk-docs.bailicode.com
     steps:
       - name: Checkout code

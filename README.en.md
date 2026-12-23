@@ -26,7 +26,7 @@
 
 A local-first desktop workbench built on **Go + Wails v2 + Vue 3**: it brings **AI news, GitHub Boards, TODO / Cultivation / check-ins / Countdowns, Health Management, Notes, Investment Management and stock research, music and DLNA casting, and local system monitoring (processes / GPU / ports / traffic)** together in one place, with a global `Ctrl+K` Command Palette and one-click hot backup / startup restore. All personal data stays on your machine.
 
-📖 **Online user manual**: [https://docs.bailicode.com/en/](https://docs.bailicode.com/en/) (covers every module, a shortcut cheat sheet and high-resolution real-app screenshots; the workbench Status Bar, `Ctrl+K` Command Palette and "About" page all provide direct links)
+📖 **Online user manual**: [https://desk-docs.bailicode.com/en/](https://desk-docs.bailicode.com/en/) (covers every module, a shortcut cheat sheet and high-resolution real-app screenshots; the workbench Status Bar, `Ctrl+K` Command Palette and "About" page all provide direct links)
 
 ---
 
@@ -108,7 +108,7 @@ npm run dev        # pure browser preview mode (automatically enables api/previe
 
 ### Online Manual
 
-The manual source lives in `manual/` (VitePress) and is auto-deployed on every push to `main` to Cloudflare Pages ([cf-pages-manual.yml](./.github/workflows/cf-pages-manual.yml) → [docs.bailicode.com](https://docs.bailicode.com)) as well as GitHub Pages ([pages.yml](./.github/workflows/pages.yml)).
+The manual source lives in `manual/` (VitePress) and is auto-deployed on every push to `main` to Cloudflare Pages ([cf-pages-manual.yml](./.github/workflows/cf-pages-manual.yml) → [desk-docs.bailicode.com](https://desk-docs.bailicode.com)) as well as GitHub Pages ([pages.yml](./.github/workflows/pages.yml)).
 
 ### Packaging and Release
 

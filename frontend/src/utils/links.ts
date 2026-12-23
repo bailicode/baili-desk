@@ -6,7 +6,7 @@
  */
 import type { SupportedLocale } from './locale'
 
-export const WORKBENCH_MANUAL_URL = 'https://docs.bailicode.com/'
+export const WORKBENCH_MANUAL_URL = 'https://desk-docs.bailicode.com/'
 
 /**
  * 按界面语言返回手册地址：中文位于站点根，英文/日文分别位于 /en/、/ja/。

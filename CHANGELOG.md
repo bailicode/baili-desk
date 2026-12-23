@@ -3,6 +3,15 @@
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 规范与[语义化版本](https://semver.org/lang/zh-CN/)。
 每次发布新版本前，请在文件顶部新增对应版本章节（简介 / 新增功能 / 修复与改进 / 性能优化 / 文档与发布），GitHub Actions 会自动读取并拼装为 Release 说明、下载矩阵与 SHA-256 校验表。
 
+## [v0.1.0-pre.2] - 2026-12-23
+
+> **预览迭代版（Pre-release）**：优化 macOS 自动化发版流水线以规避 CI 队列超时，刷新官网与使用手册品牌视觉素材，并将在线使用手册部署至 Cloudflare Pages（`desk-docs.bailicode.com`）。
+
+### 📚 文档与发布
+
+- **macOS 构建流水线优化**：合并 `darwin/arm64` 与 `darwin/amd64` 至单台 `macos-15-intel` 托管机串行构建并支持手动切换 runner，同时移除 `push main` 重复打包触发，解决发版时 macOS 队列长时间排队超时问题。
+- **手册与主页视觉更新及 Cloudflare Pages 部署**：刷新官网宣传页（`landing/`）与三语使用手册（`manual/`）界面截图素材；新增 `cf-pages-manual.yml` 自动部署使用手册至 `https://desk-docs.bailicode.com`，并统一应用内入口、README 与 Release 说明链接。
+
 ## [v0.1.0-pre.1] - 2026-12-23
 
 > **预览迭代版（Pre-release）**：新增首次启动 3 步引导与自定义工作台命名、修复模块插拔「极简专注」模式下的仪表盘降级提示与底部状态栏常驻采集、精简关于页，并补齐多项安全加固与文档更新。
