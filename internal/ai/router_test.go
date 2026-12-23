@@ -375,3 +375,47 @@ func TestRouterFreezeAndUnfreeze(t *testing.T) {
 		t.Fatalf("解冻后应重新使用一号，used=%q err=%v", used, err)
 	}
 }
+
+func TestNewEndpointInfoScopeGroupingAndNoSecretLeak(t *testing.T) {
+	const secretKey = "sk-test-secret-123456"
+	a := newEndpointInfo(config.AI{
+		Protocol: config.ProtocolOpenAI,
+		BaseURL:  "https://openrouter.ai/api/v1",
+		APIKey:   secretKey,
+		Model:    "model-a",
+	})
+	b := newEndpointInfo(config.AI{
+		Protocol: config.ProtocolOpenAI,
+		BaseURL:  "https://openrouter.ai/api/v1",
+		APIKey:   secretKey,
+		Model:    "model-b",
+	})
+	diffKey := newEndpointInfo(config.AI{
+		Protocol: config.ProtocolOpenAI,
+		BaseURL:  "https://openrouter.ai/api/v1",
+		APIKey:   "sk-other-key-789012",
+		Model:    "model-a",
+	})
+	diffURL := newEndpointInfo(config.AI{
+		Protocol: config.ProtocolOpenAI,
+		BaseURL:  "https://api.openai.com/v1",
+		APIKey:   secretKey,
+		Model:    "model-a",
+	})
+
+	if a.Scope == "" || a.Scope != b.Scope {
+		t.Fatalf("同 BaseURL + 同 APIKey 应共享 Scope，实际 a=%q b=%q", a.Scope, b.Scope)
+	}
+	if a.Key == b.Key {
+		t.Fatalf("不同模型应生成不同 Key，实际均为 %q", a.Key)
+	}
+	if a.Scope == diffKey.Scope {
+		t.Fatal("不同 APIKey 应生成不同 Scope")
+	}
+	if a.Scope == diffURL.Scope {
+		t.Fatal("不同 BaseURL 应生成不同 Scope")
+	}
+	if strings.Contains(a.Scope, secretKey) || strings.Contains(a.Key, secretKey) {
+		t.Fatalf("Scope/Key 不应包含明文密钥: scope=%q key=%q", a.Scope, a.Key)
+	}
+}

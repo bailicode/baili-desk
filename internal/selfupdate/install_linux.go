@@ -70,6 +70,15 @@ func install(_ context.Context, req InstallRequest) (InstallResult, error) {
 
 // extractArchive 把归档安全解压到 destDir：拒绝绝对路径、上级目录跳转与非普通文件。
 func extractArchive(archive, destDir string) error {
+	cleanDest, err := filepath.Abs(destDir)
+	if err != nil {
+		return fmt.Errorf("解析解压目录失败: %w", err)
+	}
+	destPrefix := cleanDest
+	if !strings.HasSuffix(destPrefix, string(filepath.Separator)) {
+		destPrefix += string(filepath.Separator)
+	}
+
 	f, err := os.Open(archive)
 	if err != nil {
 		return fmt.Errorf("打开更新归档失败: %w", err)
@@ -91,12 +100,14 @@ func extractArchive(archive, destDir string) error {
 			return fmt.Errorf("读取更新归档失败: %w", err)
 		}
 		name := filepath.Clean(header.Name)
-		if filepath.IsAbs(name) || name == "." || strings.HasPrefix(name, ".."+string(filepath.Separator)) || name == ".." {
+		if !filepath.IsLocal(name) {
 			return fmt.Errorf("更新归档包含非法路径: %s", header.Name)
 		}
-		target := filepath.Join(destDir, name)
-		rel, err := filepath.Rel(destDir, target)
-		if err != nil || strings.HasPrefix(rel, "..") {
+		if name == "." {
+			return fmt.Errorf("更新归档包含非法路径: %s", header.Name)
+		}
+		target := filepath.Join(cleanDest, name)
+		if !strings.HasPrefix(target, destPrefix) {
 			return fmt.Errorf("更新归档路径越界: %s", header.Name)
 		}
 		switch header.Typeflag {

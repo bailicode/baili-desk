@@ -34,6 +34,74 @@ test('extractProviderBadge identifies major providers and localhost', () => {
   })
 })
 
+test('extractProviderBadge uses strict host matching and rejects lookalike domains', () => {
+  assert.deepEqual(extractProviderBadge('https://api.openai.com/v1', 'openai'), {
+    label: 'OpenAI',
+    tone: 'emerald',
+  })
+  assert.deepEqual(extractProviderBadge('https://api.deepseek.com/v1', 'openai'), {
+    label: 'DeepSeek',
+    tone: 'sky',
+  })
+  assert.deepEqual(extractProviderBadge('https://api.anthropic.com', 'anthropic'), {
+    label: 'Anthropic',
+    tone: 'amber',
+  })
+  assert.deepEqual(extractProviderBadge('https://generativelanguage.googleapis.com/v1beta', 'gemini'), {
+    label: 'Gemini',
+    tone: 'sky',
+  })
+  assert.deepEqual(extractProviderBadge('https://dashscope.aliyuncs.com/compatible-mode/v1', 'openai'), {
+    label: '通义千问',
+    tone: 'blue',
+  })
+  assert.deepEqual(extractProviderBadge('https://dashscope-intl.aliyuncs.com/compatible-mode/v1', 'openai'), {
+    label: '通义千问',
+    tone: 'blue',
+  })
+  assert.deepEqual(extractProviderBadge('https://open.bigmodel.cn/api/paas/v4', 'openai'), {
+    label: '智谱 AI',
+    tone: 'blue',
+  })
+  assert.deepEqual(extractProviderBadge('https://api.moonshot.cn/v1', 'openai'), {
+    label: 'Kimi',
+    tone: 'slate',
+  })
+  assert.deepEqual(extractProviderBadge('https://api.siliconflow.cn/v1', 'openai'), {
+    label: '硅基流动',
+    tone: 'indigo',
+  })
+  assert.deepEqual(extractProviderBadge('http://[::1]:8008/v1', 'openai'), {
+    label: '本地模型',
+    tone: 'violet',
+  })
+  assert.deepEqual(extractProviderBadge('', 'openai'), {
+    label: 'OpenAI',
+    tone: 'emerald',
+  })
+
+  assert.deepEqual(extractProviderBadge('https://evil-openai.com/v1', 'openai'), {
+    label: 'evil-openai.com',
+    tone: 'slate',
+  })
+  assert.deepEqual(extractProviderBadge('https://openai.com.evil.net/v1', 'openai'), {
+    label: 'openai.com.evil.net',
+    tone: 'slate',
+  })
+  assert.deepEqual(extractProviderBadge('https://evil.example/https://api.deepseek.com/v1', 'openai'), {
+    label: 'evil.example',
+    tone: 'slate',
+  })
+  assert.deepEqual(extractProviderBadge('https://evil.example/?ref=anthropic.com', 'openai'), {
+    label: 'evil.example',
+    tone: 'slate',
+  })
+  assert.deepEqual(extractProviderBadge('https://googleapis.com.attacker.test/v1', 'openai'), {
+    label: 'googleapis.com.attacker.test',
+    tone: 'slate',
+  })
+})
+
 test('shortModelTitle and maskKeyFingerprint produce distinct compact labels', () => {
   assert.equal(
     shortModelTitle({ name: '', model: 'recursive/flint-v1.0:free' }, 0),

@@ -8,10 +8,10 @@ package app
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"hash/maphash"
 	"net/url"
 	"strings"
 	"sync"
@@ -1457,17 +1457,44 @@ func (a *App) aiEndpoints(s AISettings) []ai.Endpoint {
 	return out
 }
 
+// aiFingerprintSeeds 为进程内随机种子：aiFingerprint 仅用于内存中的配置变更比对
+// （SaveSettings / ensureAIRouter），不落盘、不外传；双种子 128-bit maphash 既避免
+// 把明文密钥拼入缓存字符串，也满足进程内极低碰撞率。
+var aiFingerprintSeeds = [2]maphash.Seed{
+	maphash.MakeSeed(),
+	maphash.MakeSeed(),
+}
+
 // aiFingerprint 用于判断配置是否变化；变化即重建 Router 并清空冷却，
 // 这样用户在设置页改完保存后可以立刻重试刚被限速的模型。
 func aiFingerprint(s AISettings, eps []ai.Endpoint) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "%t|%d|", s.Enabled, s.TimeoutSec)
-	for _, e := range eps {
-		fmt.Fprintf(&b, "%s|%s|%s|%s|%s|", e.Name, e.Config.Protocol,
-			e.Config.BaseURL, e.Config.APIKey, e.Config.Model)
+	hashOne := func(seed maphash.Seed) uint64 {
+		var h maphash.Hash
+		h.SetSeed(seed)
+		writeField := func(v string) {
+			var lenBuf [8]byte
+			binary.LittleEndian.PutUint64(lenBuf[:], uint64(len(v)))
+			_, _ = h.Write(lenBuf[:])
+			_, _ = h.WriteString(v)
+		}
+		if s.Enabled {
+			_ = h.WriteByte(1)
+		} else {
+			_ = h.WriteByte(0)
+		}
+		var timeoutBuf [8]byte
+		binary.LittleEndian.PutUint64(timeoutBuf[:], uint64(s.TimeoutSec))
+		_, _ = h.Write(timeoutBuf[:])
+		for _, e := range eps {
+			writeField(e.Name)
+			writeField(e.Config.Protocol)
+			writeField(e.Config.BaseURL)
+			writeField(e.Config.APIKey)
+			writeField(e.Config.Model)
+		}
+		return h.Sum64()
 	}
-	sum := sha256.Sum256([]byte(b.String()))
-	return hex.EncodeToString(sum[:8])
+	return fmt.Sprintf("%016x%016x", hashOne(aiFingerprintSeeds[0]), hashOne(aiFingerprintSeeds[1]))
 }
 
 // candidateTestBackoff 是设置页「测试连接」失败后的退避冻结状态。

@@ -31,6 +31,21 @@ export function shortModelTitle(c, index) {
 }
 
 /**
+ * 按 DNS 标签段精确匹配主域或其子域，避免子串匹配被伪造域名绕过。
+ */
+function matchesDomain(host, domain) {
+  if (host === domain) return true
+  const hostLabels = host.split('.')
+  const domainLabels = domain.split('.')
+  if (hostLabels.length <= domainLabels.length) return false
+  const offset = hostLabels.length - domainLabels.length
+  for (let i = 0; i < domainLabels.length; i++) {
+    if (hostLabels[offset + i] !== domainLabels[i]) return false
+  }
+  return true
+}
+
+/**
  * 提取服务商 / 网关标识及色系令牌，让不同平台（OpenRouter / Gemini / Anthropic / 本地等）一眼可辨。
  */
 export function extractProviderBadge(baseURL, protocol) {
@@ -40,31 +55,41 @@ export function extractProviderBadge(baseURL, protocol) {
   if (raw) {
     try {
       const parsed = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`)
-      host = parsed.hostname.toLowerCase()
+      host = parsed.hostname.toLowerCase().replace(/\.$/, '')
     } catch {
-      host = raw.toLowerCase()
+      host = ''
     }
   }
 
-  if (host.includes('openrouter.ai')) return { label: 'OpenRouter', tone: 'indigo' }
-  if (host === '127.0.0.1' || host === 'localhost' || host === '::1' || host.endsWith('.local')) {
-    return { label: '本地模型', tone: 'violet' }
+  if (host) {
+    if (matchesDomain(host, 'openrouter.ai')) return { label: 'OpenRouter', tone: 'indigo' }
+    if (host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]' || host.endsWith('.local')) {
+      return { label: '本地模型', tone: 'violet' }
+    }
+    if (matchesDomain(host, 'deepseek.com')) return { label: 'DeepSeek', tone: 'sky' }
+    if (matchesDomain(host, 'anthropic.com')) return { label: 'Anthropic', tone: 'amber' }
+    if (matchesDomain(host, 'googleapis.com')) return { label: 'Gemini', tone: 'sky' }
+    if (matchesDomain(host, 'openai.com')) return { label: 'OpenAI', tone: 'emerald' }
+    if (
+      matchesDomain(host, 'dashscope.aliyuncs.com') ||
+      (matchesDomain(host, 'aliyuncs.com') && /^dashscope(?:-[a-z0-9-]+)?\.aliyuncs\.com$/.test(host))
+    ) {
+      return { label: '通义千问', tone: 'blue' }
+    }
+    if (matchesDomain(host, 'bigmodel.cn')) return { label: '智谱 AI', tone: 'blue' }
+    if (matchesDomain(host, 'moonshot.cn') || matchesDomain(host, 'moonshot.ai')) {
+      return { label: 'Kimi', tone: 'slate' }
+    }
+    if (matchesDomain(host, 'siliconflow.cn') || matchesDomain(host, 'siliconflow.com')) {
+      return { label: '硅基流动', tone: 'indigo' }
+    }
+    return { label: host.replace(/^api\./, ''), tone: 'slate' }
   }
-  if (host.includes('deepseek.com')) return { label: 'DeepSeek', tone: 'sky' }
-  if (host.includes('anthropic.com') || (!host && proto === 'anthropic')) {
-    return { label: 'Anthropic', tone: 'amber' }
-  }
-  if (host.includes('googleapis.com') || (!host && proto === 'gemini')) {
-    return { label: 'Gemini', tone: 'sky' }
-  }
-  if (host.includes('openai.com') || (!host && proto === 'openai')) {
-    return { label: 'OpenAI', tone: 'emerald' }
-  }
-  if (host.includes('dashscope')) return { label: '通义千问', tone: 'blue' }
-  if (host.includes('bigmodel.cn')) return { label: '智谱 AI', tone: 'blue' }
-  if (host.includes('moonshot.cn')) return { label: 'Kimi', tone: 'slate' }
-  if (host.includes('siliconflow')) return { label: '硅基流动', tone: 'indigo' }
-  if (host) return { label: host.replace(/^api\./, ''), tone: 'slate' }
+
+  if (raw) return { label: raw.toLowerCase(), tone: 'slate' }
+  if (proto === 'anthropic') return { label: 'Anthropic', tone: 'amber' }
+  if (proto === 'gemini') return { label: 'Gemini', tone: 'sky' }
+  if (proto === 'openai') return { label: 'OpenAI', tone: 'emerald' }
   return { label: proto.toUpperCase() || 'AI', tone: 'slate' }
 }
 

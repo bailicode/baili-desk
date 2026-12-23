@@ -249,3 +249,42 @@ func TestClearAICooldownsClearsTestBackoff(t *testing.T) {
 		t.Fatal("清除冷却后应清空测试退避状态")
 	}
 }
+
+func TestAIFingerprintDeterministicSensitiveAndOpaque(t *testing.T) {
+	const secretKey = "sk-fp-secret-abcdef"
+	makeSettings := func(timeout int, key, model string) (AISettings, []ai.Endpoint) {
+		s := AISettings{
+			Enabled:    true,
+			TimeoutSec: timeout,
+			Candidates: []AICandidate{
+				{Name: "主模型", Protocol: "openai", BaseURL: "https://api.example/v1", APIKey: key, Model: model},
+			},
+		}
+		a := &App{cfg: config.Default()}
+		return s, a.aiEndpoints(s)
+	}
+
+	s1, e1 := makeSettings(60, secretKey, "m1")
+	s2, e2 := makeSettings(60, secretKey, "m1")
+	fp1 := aiFingerprint(s1, e1)
+	fp2 := aiFingerprint(s2, e2)
+	if fp1 == "" || fp1 != fp2 {
+		t.Fatalf("相同配置应得到相同指纹，实际 fp1=%q fp2=%q", fp1, fp2)
+	}
+	if strings.Contains(fp1, secretKey) {
+		t.Fatalf("指纹不应包含明文密钥: %q", fp1)
+	}
+
+	sKey, eKey := makeSettings(60, "sk-fp-secret-other", "m1")
+	if aiFingerprint(sKey, eKey) == fp1 {
+		t.Fatal("变更 APIKey 应产生不同指纹")
+	}
+	sModel, eModel := makeSettings(60, secretKey, "m2")
+	if aiFingerprint(sModel, eModel) == fp1 {
+		t.Fatal("变更 Model 应产生不同指纹")
+	}
+	sTimeout, eTimeout := makeSettings(120, secretKey, "m1")
+	if aiFingerprint(sTimeout, eTimeout) == fp1 {
+		t.Fatal("变更 TimeoutSec 应产生不同指纹")
+	}
+}

@@ -1,11 +1,10 @@
 package ai
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/maphash"
 	"net/http"
 	"strconv"
 	"strings"
@@ -100,14 +99,33 @@ type endpointInfo struct {
 	Key      string
 }
 
+// endpointScopeSeeds 为进程内随机种子：Scope 仅用于进程内存冷却表的分组键，
+// 不落盘、不外传；双独立随机种子生成的 128-bit 摘要避免明文密钥进入 map 键，
+// 同时无法跨进程预计算或反推原始 API Key。
+var endpointScopeSeeds = [2]maphash.Seed{
+	maphash.MakeSeed(),
+	maphash.MakeSeed(),
+}
+
+func endpointScopeDigest(baseURL, apiKey string) string {
+	hashOne := func(seed maphash.Seed) uint64 {
+		var h maphash.Hash
+		h.SetSeed(seed)
+		_, _ = h.WriteString(baseURL)
+		_ = h.WriteByte(0)
+		_, _ = h.WriteString(apiKey)
+		return h.Sum64()
+	}
+	return fmt.Sprintf("%016x%016x", hashOne(endpointScopeSeeds[0]), hashOne(endpointScopeSeeds[1]))
+}
+
 func newEndpointInfo(cfg config.AI) endpointInfo {
 	protocol := strings.ToLower(strings.TrimSpace(cfg.Protocol))
 	if protocol == "" {
 		protocol = config.ProtocolOpenAI
 	}
 	baseURL, model := resolveDefaults(cfg)
-	sum := sha256.Sum256([]byte(baseURL + "\x00" + cfg.APIKey))
-	scope := hex.EncodeToString(sum[:6])
+	scope := endpointScopeDigest(baseURL, cfg.APIKey)
 	return endpointInfo{
 		Model:    model,
 		Protocol: protocol,
