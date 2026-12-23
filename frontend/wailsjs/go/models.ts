@@ -1749,6 +1749,7 @@ export namespace app {
 	    }
 	}
 	export class AppSettings {
+	    workspaceName: string;
 	    ai: AISettings;
 	    autoRefreshMinutes: number;
 	    autoInterpretOnFetch: boolean;
@@ -1765,6 +1766,7 @@ export namespace app {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.workspaceName = source["workspaceName"];
 	        this.ai = this.convertValues(source["ai"], AISettings);
 	        this.autoRefreshMinutes = source["autoRefreshMinutes"];
 	        this.autoInterpretOnFetch = source["autoInterpretOnFetch"];

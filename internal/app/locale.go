@@ -19,6 +19,11 @@ const (
 	legacyDefaultAppTitleZh = "百里觅码工作台"
 	defaultAppTitleEn       = "Baili Workbench"
 	defaultAppTitleJa       = "百里ワークベンチ"
+
+	defaultPersonalTitleZh = "我的工作台"
+	defaultPersonalTitleEn = "My Workbench"
+	defaultPersonalTitleJa = "マイワークベンチ"
+	maxWorkspaceNameRunes  = 32
 )
 
 // systemLocaleTagsFn 抽成包级变量以便单元测试注入模拟系统语言。
@@ -118,6 +123,83 @@ func localizedAppTitle(locale, configuredTitle string) string {
 	}
 }
 
+// defaultPersonalAppTitle 返回当前语言下的个人工作台默认名称。
+func defaultPersonalAppTitle(locale string) string {
+	switch locale {
+	case LocaleEn:
+		return defaultPersonalTitleEn
+	case LocaleJa:
+		return defaultPersonalTitleJa
+	default:
+		return defaultPersonalTitleZh
+	}
+}
+
+// sanitizeWorkspaceName 规范化工作台名称：合并空白字符并按 rune 限制最大长度。
+func sanitizeWorkspaceName(raw string) string {
+	cleaned := strings.Join(strings.Fields(raw), " ")
+	runes := []rune(cleaned)
+	if len(runes) > maxWorkspaceNameRunes {
+		return strings.TrimSpace(string(runes[:maxWorkspaceNameRunes]))
+	}
+	return cleaned
+}
+
+// localizedPersonalAppTitle 将默认个人工作台名按当前语言本地化；自定义名称原样保留。
+func localizedPersonalAppTitle(locale, stored string) string {
+	name := sanitizeWorkspaceName(stored)
+	if name == "" ||
+		name == defaultPersonalTitleZh ||
+		name == defaultPersonalTitleEn ||
+		name == defaultPersonalTitleJa {
+		return defaultPersonalAppTitle(locale)
+	}
+	return name
+}
+
+// ResolveInitialTitle 返回应用启动阶段应使用的主窗口/托盘标题（非 App 方法，避免额外导出 Wails 绑定）。
+func ResolveInitialTitle(a *App) string {
+	if a == nil {
+		return defaultAppTitleZh
+	}
+	return a.currentAppTitle()
+}
+
+func (a *App) getWorkspaceName() string {
+	if a.store == nil {
+		return ""
+	}
+	v, ok, err := a.store.GetSetting(store.SettingWorkspaceName)
+	if err != nil || !ok {
+		return ""
+	}
+	return sanitizeWorkspaceName(v)
+}
+
+func (a *App) saveWorkspaceName(name string) error {
+	if a.store == nil {
+		return nil
+	}
+	return a.store.PutSetting(store.SettingWorkspaceName, sanitizeWorkspaceName(name))
+}
+
+func (a *App) applyWorkspaceTitle() {
+	a.titleMu.Lock()
+	suffix := a.windowTitleSuffix
+	a.titleMu.Unlock()
+	a.syncWindowTitle(suffix)
+
+	title := a.currentAppTitle()
+	tray.SetAppTitle(title)
+
+	a.resourceCacheMu.RLock()
+	r := a.resourceCache
+	a.resourceCacheMu.RUnlock()
+	if r.GeneratedAt != "" {
+		tray.SetTooltip(formatResourceTooltipWithTitle(r, a.currentLocale(), title))
+	}
+}
+
 // localizedHealthPreNotify 按当前界面语言生成健康提醒的预告系统通知文案。
 func localizedHealthPreNotify(locale, title string, seconds int) (string, string) {
 	switch locale {
@@ -170,17 +252,20 @@ func (a *App) applyLocale(mode string) {
 
 	tray.SetLocale(resolved)
 
-	// 立即刷新窗口标题与托盘悬浮提示，无需等待下一轮 2 秒采样。
+	// 立即刷新窗口标题、托盘菜单标题与托盘悬浮提示，无需等待下一轮 2 秒采样。
 	a.titleMu.Lock()
 	suffix := a.windowTitleSuffix
 	a.titleMu.Unlock()
 	a.syncWindowTitle(suffix)
 
+	title := a.currentAppTitle()
+	tray.SetAppTitle(title)
+
 	a.resourceCacheMu.RLock()
 	r := a.resourceCache
 	a.resourceCacheMu.RUnlock()
 	if r.GeneratedAt != "" {
-		tray.SetTooltip(formatResourceTooltip(r, resolved))
+		tray.SetTooltip(formatResourceTooltipWithTitle(r, resolved, title))
 		tray.SetStatusSummary(formatTrayStatus(r, resolved))
 	}
 }
@@ -196,9 +281,13 @@ func (a *App) currentLocale() string {
 }
 
 func (a *App) currentAppTitle() string {
+	loc := a.currentLocale()
+	if ws := a.getWorkspaceName(); ws != "" {
+		return localizedPersonalAppTitle(loc, ws)
+	}
 	configured := ""
 	if a.cfg != nil {
 		configured = a.cfg.App.Title
 	}
-	return localizedAppTitle(a.currentLocale(), configured)
+	return localizedAppTitle(loc, configured)
 }

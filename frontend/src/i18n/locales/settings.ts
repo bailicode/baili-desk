@@ -23,6 +23,19 @@ export const settingsMessages: MessageDict = {
     en: 'Configure interface language, AI models, pluggable modules, status bar, and GitHub trend sync. AI keys are encrypted in local SQLite.',
     ja: '表示言語・AIモデル・モジュール・ステータスバー・ランキング自動更新を設定します。AIキーはローカルSQLiteに暗号化保存されます。',
   },
+  'settings.workspaceName.title': { 'zh-CN': '工作台名称', en: 'Workspace Name', ja: 'ワークスペース名' },
+  'settings.workspaceName.desc': {
+    'zh-CN': '显示在窗口标题栏、任务栏、系统托盘与关于页，随时可以修改或随机生成。',
+    en: 'Shown in the window title bar, taskbar, system tray, and About page. Rename or randomize anytime.',
+    ja: 'ウィンドウタイトル・タスクバー・システムトレイ・このアプリについてに表示されます。いつでも変更できます。',
+  },
+  'settings.workspaceName.placeholder': { 'zh-CN': '如：小李工作台', en: 'e.g. Alex Workspace', ja: '例：たなかのワークベンチ' },
+  'settings.workspaceName.randomBtn': { 'zh-CN': '随机一个', en: 'Randomize', ja: 'ランダム' },
+  'settings.workspaceName.hint': {
+    'zh-CN': '留空保存将默认使用「{defaultName}」。',
+    en: 'Leaving this blank defaults to "{defaultName}".',
+    ja: '空欄のまま保存すると「{defaultName}」になります。',
+  },
   'settings.lang.title': { 'zh-CN': '界面语言', en: 'Interface Language', ja: '表示言語' },
   'settings.lang.desc': {
     'zh-CN': '默认自动匹配操作系统语言；也可随时在此处、底部状态栏或命令面板手动切换中 / 英 / 日，切换后立即生效。',
@@ -202,17 +215,49 @@ export const settingsMessages: MessageDict = {
 
   // 新用户首次引导向导
   'onboarding.title': { 'zh-CN': '欢迎使用百里工作台', en: 'Welcome to Baili Workbench', ja: '百里ワークベンチへようこそ' },
-  'onboarding.step1Label': { 'zh-CN': '1/2 欢迎使用', en: '1/2 Welcome', ja: '1/2 ようこそ' },
-  'onboarding.step2Label': { 'zh-CN': '2/2 角色与模块', en: '2/2 Role & Modules', ja: '2/2 ロールとモジュール' },
-  'onboarding.heroTitle': {
-    'zh-CN': '你的本地优先全能桌面工作台',
-    en: 'Your local-first desktop workbench',
-    ja: 'ローカルファーストの万能デスクトップ環境',
+  'onboarding.step1Label': { 'zh-CN': '1/3 命名工作台', en: '1/3 Name', ja: '1/3 名前設定' },
+  'onboarding.step2Label': { 'zh-CN': '2/3 欢迎与偏好', en: '2/3 Welcome', ja: '2/3 ようこそ' },
+  'onboarding.step3Label': { 'zh-CN': '3/3 角色与模块', en: '3/3 Modules', ja: '3/3 モジュール' },
+  'onboarding.nameStepTitle': {
+    'zh-CN': '第一步：给你的工作台起个名字',
+    en: 'Step 1: Name Your Workbench',
+    ja: 'ステップ 1：ワークベンチに名前をつける',
+  },
+  'onboarding.nameStepDesc': {
+    'zh-CN': '它会显示在窗口标题、任务栏和关于页中，也可以点右侧随机挑一个，后续随时能在设置里修改。',
+    en: 'Shown in the window title, taskbar, and About page. Pick a random name or change it anytime in Settings.',
+    ja: 'ウィンドウタイトル・タスクバー・概要ページに表示されます。ランダム生成や設定からの後日変更も可能です。',
+  },
+  'onboarding.namePlaceholder': {
+    'zh-CN': '如：小李工作台',
+    en: 'e.g. Alex Workspace',
+    ja: '例：たなかのワークベンチ',
+  },
+  'onboarding.randomNameBtn': { 'zh-CN': '随机一个', en: 'Randomize', ja: 'ランダム' },
+  'onboarding.nameEmptyHint': {
+    'zh-CN': '未填写将默认使用：{defaultName}',
+    en: 'Leave blank to use default: {defaultName}',
+    ja: '未入力の場合は既定名を使用します：{defaultName}',
+  },
+  'onboarding.namePreviewHint': {
+    'zh-CN': '当前名称预览：{name}',
+    en: 'Preview: {name}',
+    ja: 'プレビュー：{name}',
+  },
+  'onboarding.nextToWelcome': {
+    'zh-CN': '下一步：欢迎与偏好',
+    en: 'Next: Welcome & Preferences',
+    ja: '次へ：ようこそと設定',
+  },
+  'onboarding.heroWelcomeNamed': {
+    'zh-CN': '欢迎来到「{name}」',
+    en: 'Welcome to "{name}"',
+    ja: '「{name}」へようこそ',
   },
   'onboarding.heroDesc': {
-    'zh-CN': '只需两步完成个性化设置，按你的角色开启真正用得上的功能，随时可在「基础设置」里调整。',
-    en: 'Personalize your workspace in two quick steps. Enable only what you need and adjust anytime in Settings.',
-    ja: '2つのステップで環境を最適化できます。必要な機能だけを有効にし、いつでも設定から変更できます。',
+    'zh-CN': '三步完成个性化设置，按你的角色开启真正用得上的功能，随时可在「基础设置」里调整。',
+    en: 'Personalize your workspace in three quick steps. Enable only what you need and adjust anytime in Settings.',
+    ja: '3つのステップで環境を最適化できます。必要な機能だけを有効にし、いつでも設定から変更できます。',
   },
   'onboarding.feat.localTitle': { 'zh-CN': '数据全在本地', en: 'Local & Private', ja: 'ローカル保存で安心' },
   'onboarding.feat.localDesc': {
@@ -518,10 +563,8 @@ export const settingsMessages: MessageDict = {
 
   // AboutView
   'about.userManual': { 'zh-CN': '使用手册', en: 'User Manual', ja: '使用マニュアル' },
-  'about.homepage': { 'zh-CN': '个人主页', en: 'Homepage', ja: 'ホームページ' },
+  'about.officialSite': { 'zh-CN': '官网', en: 'Website', ja: '公式サイト' },
   'about.githubRepo': { 'zh-CN': 'GitHub 仓库', en: 'GitHub Repository', ja: 'GitHub リポジトリ' },
-  'about.feedback': { 'zh-CN': '问题反馈', en: 'Report Issue', ja: '不具合を報告' },
-  'about.thirdPartyNotices': { 'zh-CN': '第三方许可声明', en: 'Third-Party Notices', ja: 'サードパーティ通知' },
   'about.localDevBuild': { 'zh-CN': '未记录（本地开发构建）', en: 'Not recorded (local dev build)', ja: '未記録（ローカル開発ビルド）' },
   'about.debugTag': { 'zh-CN': '调试构建', en: 'Debug Build', ja: 'デバッグビルド' },
   'about.tagline': {
@@ -582,10 +625,4 @@ export const settingsMessages: MessageDict = {
   'about.oss.title': { 'zh-CN': '开源组件', en: 'Open Source Licenses', ja: 'オープンソースライセンス' },
   'about.oss.sub': { 'zh-CN': '本软件基于以下开源项目构建', en: 'Built with these open-source projects', ja: '以下のオープンソースプロジェクトを使用しています' },
   'about.footer.build': { 'zh-CN': '{title} · v{version} · 构建 {commit}', en: '{title} · v{version} · Build {commit}', ja: '{title} · v{version} · ビルド {commit}' },
-  'about.footer.licensePre': { 'zh-CN': '本项目自研源码以', en: 'First-party source licensed under', ja: '自社開発ソースは' },
-  'about.footer.licensePost': {
-    'zh-CN': '许可开源（须保留 NOTICE，不含第三方在线数据与服务）',
-    en: '(retain NOTICE; excludes third-party online data/services)',
-    ja: 'ライセンスで公開（NOTICE保持必須・外部データ除外）',
-  },
 }

@@ -689,7 +689,7 @@ func (a *App) GetBootstrap() Bootstrap {
 	return Bootstrap{
 		Runtime: RuntimeInfo{
 			AppName:  a.cfg.App.Name,
-			AppTitle: a.cfg.App.Title,
+			AppTitle: a.currentAppTitle(),
 			Version:  info.Version,
 			Commit:   info.Commit,
 			Go:       info.GoVersion,
@@ -1075,6 +1075,7 @@ type AISettings struct {
 
 // AppSettings 设置页所需的全部配置。
 type AppSettings struct {
+	WorkspaceName        string               `json:"workspaceName"`
 	AI                   AISettings           `json:"ai"`
 	AutoRefreshMinutes   int                  `json:"autoRefreshMinutes"`
 	AutoInterpretOnFetch bool                 `json:"autoInterpretOnFetch"`
@@ -1092,6 +1093,7 @@ type AppSettings struct {
 // config.yaml。榜单相关字段始终来自 config.yaml。
 func (a *App) GetSettings() AppSettings {
 	return AppSettings{
+		WorkspaceName:        a.getWorkspaceName(),
 		AI:                   a.getAISettings(),
 		AutoRefreshMinutes:   a.cfg.TrendShift.AutoRefreshMinutes,
 		AutoInterpretOnFetch: a.cfg.TrendShift.AutoInterpretOnFetch,
@@ -1109,7 +1111,21 @@ func (a *App) GetSettings() AppSettings {
 // AI 配置（含 API Key 加密）写入 SQLite；榜单自动更新间隔仍写入 config.yaml。
 // 保存后 AI 配置即时生效（内存 cfg.AI 同步更新），自动更新间隔变化会重启后台定时器。
 func (a *App) SaveSettings(s AppSettings) error {
-	// 1) AI 配置 → SQLite（apiKey 加密落库，明文不落盘）。store 不可用时降级：
+	// 1) 工作台名称 → SQLite（仅当用户实际修改或清空已有自定义名称时写入，避免影响未设置过的老用户）
+	prevName := a.getWorkspaceName()
+	nextName := sanitizeWorkspaceName(s.WorkspaceName)
+	if nextName != prevName {
+		if nextName == "" {
+			nextName = defaultPersonalAppTitle(a.currentLocale())
+		}
+		if err := a.saveWorkspaceName(nextName); err != nil {
+			a.log.Warn().Err(err).Msg("保存工作台名称失败（已跳过，不影响其他设置）")
+		} else {
+			a.applyWorkspaceTitle()
+		}
+	}
+
+	// 2) AI 配置 → SQLite（apiKey 加密落库，明文不落盘）。store 不可用时降级：
 	//    仅记录告警，不阻断后面的「榜单自动更新间隔 → config.yaml」等设置。
 	prevAI := a.getAISettings()
 	prevFP := aiFingerprint(prevAI, a.aiEndpoints(prevAI))

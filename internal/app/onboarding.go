@@ -18,9 +18,9 @@ func (a *App) needsOnboarding() bool {
 	return err == nil && ok && v == "false"
 }
 
-// CompleteOnboarding 应用用户在首次引导向导（或设置页重开引导）中选定的模块开关，
+// CompleteOnboarding 应用用户在首次引导向导（或设置页重开引导）中选定的模块开关与工作台名称，
 // 并标记引导已完成。遵循 ADR-0009：导航即时按新开关过滤，后端服务卸载于下次启动生效。
-func (a *App) CompleteOnboarding(mods modules.Config) error {
+func (a *App) CompleteOnboarding(mods modules.Config, workspaceName string) error {
 	snapshot := modules.Normalize(mods)
 	a.modulesMu.Lock()
 	a.modules = snapshot
@@ -31,11 +31,19 @@ func (a *App) CompleteOnboarding(mods modules.Config) error {
 	}
 	tray.SetEnabledModules(ModuleEnabledMap(snapshot))
 
+	name := sanitizeWorkspaceName(workspaceName)
+	if name == "" {
+		name = defaultPersonalAppTitle(a.currentLocale())
+	}
 	if a.store != nil {
+		if err := a.saveWorkspaceName(name); err != nil {
+			return err
+		}
 		if err := a.store.PutSetting(store.SettingOnboardingDone, "true"); err != nil {
 			return err
 		}
 	}
+	a.applyWorkspaceTitle()
 	if snapshot.Enabled(modules.TrendShift) {
 		a.maybeStartInitialTrendFetch()
 	}

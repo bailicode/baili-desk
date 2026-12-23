@@ -116,6 +116,13 @@ export function t(key: string, params?: MessageParams): string {
 export function localizedAppTitle(rawTitle?: string): string {
   const trimmed = (rawTitle ?? '').trim()
   if (
+    trimmed === '我的工作台' ||
+    trimmed === 'My Workbench' ||
+    trimmed === 'マイワークベンチ'
+  ) {
+    return t('app.personalDefaultTitle')
+  }
+  if (
     !trimmed ||
     trimmed === '百里工作台' ||
     trimmed === '百里觅码工作台' ||

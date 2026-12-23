@@ -4,6 +4,7 @@ package tray
 
 import (
 	_ "embed"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -35,11 +36,14 @@ var (
 	pendingTip       string
 	pendingStatus    string
 	lastStatus       string
+	pendingAppTitle  string
+	pendingVersion   string
 	pendingAutoStart bool
 	pendingTheme     string
 	pendingModules   map[string]bool
 	trayLocale       = "zh-CN"
 
+	headerMenuItem *systray.MenuItem
 	statusItem     *systray.MenuItem
 	showMenuItem   *systray.MenuItem
 	quitMenuItem   *systray.MenuItem
@@ -111,6 +115,8 @@ func Start(opts Options) {
 	trayMu.Unlock()
 
 	stateMu.Lock()
+	pendingAppTitle = strings.TrimSpace(opts.AppTitle)
+	pendingVersion = opts.Version
 	pendingAutoStart = opts.AutoStartEnabled
 	pendingTheme = NormalizeTheme(opts.Theme)
 	pendingModules = cloneModules(opts.EnabledModules)
@@ -151,7 +157,12 @@ func onReady(stopCh <-chan struct{}) {
 
 	stateMu.Lock()
 	locale := trayLocale
+	appTitle := pendingAppTitle
+	ver := pendingVersion
 	stateMu.Unlock()
+	if appTitle == "" {
+		appTitle = opts.AppTitle
+	}
 	txt := textsForLocale(locale)
 
 	systray.SetIcon(iconICO)
@@ -159,7 +170,7 @@ func onReady(stopCh <-chan struct{}) {
 	systray.SetTooltip(txt.tooltip)
 
 	// 1. 顶部信息区（只读展示：应用版本 + 实时资源概览）
-	headerItem := systray.AddMenuItem(FormatHeader(opts.AppTitle, opts.Version), "当前运行的百里工作台版本")
+	headerItem := systray.AddMenuItem(FormatHeader(appTitle, ver), "当前运行的百里工作台版本")
 	headerItem.Disable()
 
 	stItem := systray.AddMenuItem("资源监控：采样中…", "后台实时采样的本机资源概览")
@@ -204,6 +215,7 @@ func onReady(stopCh <-chan struct{}) {
 
 	// 绑定菜单引用并一次性补写就绪前暂存的动态状态。
 	stateMu.Lock()
+	headerMenuItem = headerItem
 	statusItem = stItem
 	showMenuItem = showItem
 	quitMenuItem = quitItem
@@ -391,6 +403,22 @@ func applyQuickNavVisibility(items []quickNavMenuItem, enabled map[string]bool) 
 		} else {
 			qi.item.Hide()
 		}
+	}
+}
+
+// SetAppTitle 更新托盘右键菜单顶部的应用名称与版本信息行。
+func SetAppTitle(title string) {
+	trimmed := strings.TrimSpace(title)
+	stateMu.Lock()
+	pendingAppTitle = trimmed
+	ready := trayReady.Load()
+	item := headerMenuItem
+	ver := pendingVersion
+	stateMu.Unlock()
+	if ready && item != nil {
+		menuMu.Lock()
+		item.SetTitle(FormatHeader(trimmed, ver))
+		menuMu.Unlock()
 	}
 }
 

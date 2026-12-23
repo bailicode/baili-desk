@@ -91,6 +91,7 @@ export function snapshotSettingsSections(settings) {
       candidates,
     }),
     workspace: JSON.stringify({
+      workspaceName: String(settings?.workspaceName ?? '').trim(),
       autoStart: settings?.autoStart === undefined ? true : Boolean(settings.autoStart),
       autoUpdate: normalizeAutoUpdate(settings?.autoUpdate),
       modules: normalizeModules(settings?.modules),

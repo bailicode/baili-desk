@@ -3,7 +3,7 @@ import { computed, ref, shallowRef } from 'vue'
 import type { Language } from 'element-plus/es/locale'
 
 import { GetLocale, GetSystemLocale, SetLocale, isWailsRuntime } from '@/api/backend'
-import { loadLocale, setActiveLocale, t } from '@/i18n'
+import { loadLocale, setActiveLocale } from '@/i18n'
 import {
   LOCALE_MODES,
   browserLanguageCandidates,
@@ -57,7 +57,6 @@ function writeStorage(key: string, value: string): void {
 function applyDocumentLocale(loc: SupportedLocale): void {
   if (typeof document === 'undefined') return
   document.documentElement.lang = loc
-  document.title = t('app.title')
 }
 
 /**

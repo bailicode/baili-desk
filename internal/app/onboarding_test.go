@@ -3,6 +3,7 @@ package app
 import (
 	"database/sql"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/rs/zerolog"
@@ -61,13 +62,22 @@ func TestOnboardingFreshDBTriggersEvenAfterDefaultsWritten(t *testing.T) {
 		AINews:     false,
 		Tools:      false,
 	}
-	if err := a.CompleteOnboarding(general); err != nil {
+	if err := a.CompleteOnboarding(general, "小李工作台"); err != nil {
 		t.Fatalf("complete onboarding: %v", err)
 	}
 
 	after := a.GetBootstrap()
 	if after.NeedsOnboarding {
 		t.Fatal("完成引导后 NeedsOnboarding 应为 false")
+	}
+	if after.Runtime.AppTitle != "小李工作台" {
+		t.Fatalf("Bootstrap AppTitle = %q, want %q", after.Runtime.AppTitle, "小李工作台")
+	}
+	if info := a.GetAppInfo(); info.AppTitle != "小李工作台" {
+		t.Fatalf("AppInfo AppTitle = %q, want %q", info.AppTitle, "小李工作台")
+	}
+	if s := a.GetSettings(); s.WorkspaceName != "小李工作台" {
+		t.Fatalf("Settings WorkspaceName = %q, want %q", s.WorkspaceName, "小李工作台")
 	}
 	visible := map[string]bool{}
 	for _, n := range after.Menu {
@@ -114,5 +124,108 @@ func TestOnboardingLegacyDBSkipsWizard(t *testing.T) {
 	a := newOnboardingTestApp(t, st)
 	if a.GetBootstrap().NeedsOnboarding {
 		t.Fatal("升级老库（缺少 onboarding.completed 键）不应弹出首次引导")
+	}
+}
+
+func TestOnboardingEmptyWorkspaceNameDefaultsToPersonalTitle(t *testing.T) {
+	origFn := systemLocaleTagsFn
+	systemLocaleTagsFn = func() []string { return []string{"zh-CN"} }
+	t.Cleanup(func() { systemLocaleTagsFn = origFn })
+
+	st, err := store.Open(filepath.Join(t.TempDir(), "fresh-empty.db"), nil)
+	if err != nil {
+		t.Fatalf("open fresh store: %v", err)
+	}
+	defer func() { _ = st.Close() }()
+
+	a := newOnboardingTestApp(t, st)
+	if err := a.CompleteOnboarding(modules.Default(), "   \t\n  "); err != nil {
+		t.Fatalf("complete onboarding blank name: %v", err)
+	}
+	if got := a.GetSettings().WorkspaceName; got != "我的工作台" {
+		t.Fatalf("blank WorkspaceName = %q, want %q", got, "我的工作台")
+	}
+	if got := a.GetBootstrap().Runtime.AppTitle; got != "我的工作台" {
+		t.Fatalf("zh-CN AppTitle = %q, want %q", got, "我的工作台")
+	}
+
+	// 默认个人名称随语言切换自动本地化
+	_ = a.SetLocale(LocaleEn)
+	if got := a.GetBootstrap().Runtime.AppTitle; got != "My Workbench" {
+		t.Fatalf("en AppTitle = %q, want %q", got, "My Workbench")
+	}
+	_ = a.SetLocale(LocaleJa)
+	if got := a.GetBootstrap().Runtime.AppTitle; got != "マイワークベンチ" {
+		t.Fatalf("ja AppTitle = %q, want %q", got, "マイワークベンチ")
+	}
+
+	// 自定义名称在切换语言后应保持原样不被覆盖
+	if err := a.CompleteOnboarding(modules.Default(), "小李工作台"); err != nil {
+		t.Fatalf("complete onboarding custom name: %v", err)
+	}
+	if got := a.GetBootstrap().Runtime.AppTitle; got != "小李工作台" {
+		t.Fatalf("custom AppTitle under ja = %q, want %q", got, "小李工作台")
+	}
+}
+
+func TestSaveSettingsWorkspaceNameUpdatesAndPreservesLegacy(t *testing.T) {
+	origFn := systemLocaleTagsFn
+	systemLocaleTagsFn = func() []string { return []string{"zh-CN"} }
+	t.Cleanup(func() { systemLocaleTagsFn = origFn })
+
+	st, err := store.Open(filepath.Join(t.TempDir(), "settings.db"), nil)
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer func() { _ = st.Close() }()
+
+	cfg := config.Default()
+	cfg.ConfigFilePath = filepath.Join(t.TempDir(), "config.yaml")
+	a := newOnboardingTestApp(t, st)
+	a.cfg = cfg
+	t.Cleanup(func() { a.stopUpdateCheck() })
+
+	// 老用户未设置过 workspace.name，保存其他设置时应保留默认标题且不写入 workspace.name
+	s := a.GetSettings()
+	if s.WorkspaceName != "" {
+		t.Fatalf("initial WorkspaceName = %q, want empty", s.WorkspaceName)
+	}
+	s.ResourceBar.ShowCPU = false
+	if err := a.SaveSettings(s); err != nil {
+		t.Fatalf("SaveSettings legacy: %v", err)
+	}
+	if got := a.GetBootstrap().Runtime.AppTitle; got != "百里工作台" {
+		t.Fatalf("legacy AppTitle changed unexpectedly to %q", got)
+	}
+	if _, ok, _ := st.GetSetting(store.SettingWorkspaceName); ok {
+		t.Fatal("未修改名称时不应写入 workspace.name")
+	}
+
+	// 写入带换行/多余空白/超长名称时应规范化并截断至 32 runes
+	longName := "  " + strings.Repeat("云", 40) + "\n\t  "
+	s = a.GetSettings()
+	s.WorkspaceName = longName
+	if err := a.SaveSettings(s); err != nil {
+		t.Fatalf("SaveSettings long name: %v", err)
+	}
+	wantTrunc := strings.Repeat("云", 32)
+	if got := a.GetSettings().WorkspaceName; got != wantTrunc {
+		t.Fatalf("sanitized WorkspaceName len=%d (%q), want len=32", len([]rune(got)), got)
+	}
+	if got := a.GetBootstrap().Runtime.AppTitle; got != wantTrunc {
+		t.Fatalf("Bootstrap AppTitle = %q, want %q", got, wantTrunc)
+	}
+	if got := a.GetAppInfo().AppTitle; got != wantTrunc {
+		t.Fatalf("AppInfo AppTitle = %q, want %q", got, wantTrunc)
+	}
+
+	// 清空已有自定义名称应回退默认「我的工作台」
+	s = a.GetSettings()
+	s.WorkspaceName = "   "
+	if err := a.SaveSettings(s); err != nil {
+		t.Fatalf("SaveSettings clear name: %v", err)
+	}
+	if got := a.GetSettings().WorkspaceName; got != "我的工作台" {
+		t.Fatalf("cleared WorkspaceName = %q, want %q", got, "我的工作台")
 	}
 }

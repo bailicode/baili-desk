@@ -605,8 +605,9 @@ func run(_ context.Context, f *flags) error {
 			application.NotifyWindowVisible(true)
 		}
 	}
+	initialTitle := app.ResolveInitialTitle(application)
 	tray.Start(tray.Options{
-		AppTitle:           cfg.App.Title,
+		AppTitle:           initialTitle,
 		Version:            version.Get().Version,
 		AutoStartEnabled:   application.GetAutoStart(),
 		AutoStartSupported: autostart.Supported(),
@@ -679,7 +680,7 @@ func run(_ context.Context, f *flags) error {
 	}
 
 	return wails.Run(&options.App{
-		Title:     cfg.App.Title,
+		Title:     initialTitle,
 		Width:     cfg.App.Width,
 		Height:    cfg.App.Height,
 		MinWidth:  cfg.App.MinWidth,
@@ -722,7 +723,7 @@ func run(_ context.Context, f *flags) error {
 			WindowIsTranslucent:          false,
 			DisableEscapeExitsFullscreen: true,
 			About: &mac.AboutInfo{
-				Title:   cfg.App.Title,
+				Title:   initialTitle,
 				Message: fmt.Sprintf("版本 %s\n本地优先桌面工作台", version.Get().Version),
 				Icon:    appIcon,
 			},

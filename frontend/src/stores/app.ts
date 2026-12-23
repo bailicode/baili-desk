@@ -6,6 +6,7 @@ import {
   isWailsRuntime,
   logger,
   readPreviewModules,
+  readPreviewWorkspaceName,
 } from '@/api/backend'
 import { localizedAppTitle } from '@/i18n'
 import { useNavigationStore } from '@/stores/navigation'
@@ -98,7 +99,12 @@ export const useAppStore = defineStore('app', () => {
             onboardingOpen.value = true
           }
         }
-        data = { ...data, menu: filterMenuByModules(data.menu ?? [], readPreviewModules()) }
+        const previewName = readPreviewWorkspaceName()
+        data = {
+          ...data,
+          runtime: previewName ? { ...data.runtime, appTitle: previewName } : data.runtime,
+          menu: filterMenuByModules(data.menu ?? [], readPreviewModules()),
+        }
         logger.warn('未检测到 Wails 运行时，已启用浏览器预览数据')
       } else {
         data = await fetchBootstrap()
@@ -132,6 +138,10 @@ export const useAppStore = defineStore('app', () => {
   async function refreshBootstrap(): Promise<void> {
     if (!isWailsRuntime()) {
       const { PREVIEW_BOOTSTRAP } = await import('@/api/preview')
+      const previewName = readPreviewWorkspaceName()
+      runtime.value = previewName
+        ? { ...PREVIEW_BOOTSTRAP.runtime, appTitle: previewName }
+        : { ...PREVIEW_BOOTSTRAP.runtime }
       useNavigationStore().setTree(
         filterMenuByModules(PREVIEW_BOOTSTRAP.menu ?? [], readPreviewModules()),
       )

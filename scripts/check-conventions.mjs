@@ -297,16 +297,24 @@ if (!/<audio\b[^>]*\bv-if="player\.audioActive"/s.test(playerBarVue)) {
 // 14. Brand & About identity anti-regression guardrails (/baili-fix strict permanent gates).
 const aboutVue = read('frontend/src/views/AboutView.vue')
 if (
-  !/const\s+AUTHOR_HANDLE\s*=\s*'bailicode'/.test(aboutVue) ||
-  !/const\s+AUTHOR_HOMEPAGE\s*=\s*'https:\/\/desk\.bailicode\.com'/.test(aboutVue) ||
-  !/const\s+AUTHOR_EMAIL\s*=\s*'hi@bailicode\.com'/.test(aboutVue) ||
-  !/const\s+AUTHOR_HOMEPAGE_LABEL\s*=\s*new URL\(AUTHOR_HOMEPAGE\)\.host/.test(aboutVue)
+  !/const\s+OFFICIAL_SITE_URL\s*=\s*'https:\/\/desk\.bailicode\.com'/.test(aboutVue) ||
+  !/const\s+OFFICIAL_SITE_LABEL\s*=\s*new URL\(OFFICIAL_SITE_URL\)\.host/.test(aboutVue) ||
+  !/const\s+REPO_URL\s*=\s*WORKBENCH_REPO_URL/.test(aboutVue)
 ) {
-  note('brand: AboutView.vue must define canonical bailicode / https://desk.bailicode.com / hi@bailicode.com and derive AUTHOR_HOMEPAGE_LABEL')
+  note('brand: AboutView.vue must define canonical OFFICIAL_SITE_URL / OFFICIAL_SITE_LABEL / REPO_URL single-source constants')
 }
 const aboutTemplate = aboutVue.slice(aboutVue.indexOf('<template>'))
 if (/desk\.bailicode\.com|7778880\.xyz/.test(aboutTemplate)) {
-  note('brand: AboutView.vue template must render {{ AUTHOR_HOMEPAGE_LABEL }} instead of hardcoding domain')
+  note('brand: AboutView.vue template must render {{ OFFICIAL_SITE_LABEL }} instead of hardcoding domain')
+}
+const aboutLocale = read('frontend/src/i18n/locales/about.ts')
+for (const banned of ['hi@bailicode.com', 'AUTHOR_EMAIL', 'AUTHOR_NAME', 'AUTHOR_HANDLE', '百里觅码', 'Baili Mima']) {
+  if (aboutVue.includes(banned)) {
+    note(`brand: AboutView.vue must keep developer info minimized (forbidden token '${banned}')`)
+  }
+  if (aboutLocale.includes(banned)) {
+    note(`brand: frontend/src/i18n/locales/about.ts must keep developer info minimized (forbidden token '${banned}')`)
+  }
 }
 const settingsLocale = read('frontend/src/i18n/locales/settings.ts')
 if (

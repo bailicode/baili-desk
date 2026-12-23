@@ -65,25 +65,11 @@ const publishedText = computed(() => {
   return Number.isNaN(d.getTime()) ? raw : d.toLocaleString()
 })
 
-/** 作者与个人 IP 信息（与根目录 NOTICE / DISCLAIMER.md 保持一致）。 */
-const AUTHOR_NAME = '百里觅码'
-const AUTHOR_HANDLE = 'bailicode'
-const AUTHOR_HOMEPAGE = 'https://desk.bailicode.com'
-const AUTHOR_HOMEPAGE_LABEL = new URL(AUTHOR_HOMEPAGE).host
-const AUTHOR_EMAIL = 'hi@bailicode.com'
+/** 项目官方站点与源码仓库（单源维护）。 */
+const OFFICIAL_SITE_URL = 'https://desk.bailicode.com'
+const OFFICIAL_SITE_LABEL = new URL(OFFICIAL_SITE_URL).host
 const REPO_URL = WORKBENCH_REPO_URL
-
-/**
- * 延伸链接（个人主页 / 源码仓库 / 问题反馈 / 许可与免责原文）。
- *
- * 统一走系统浏览器打开，不依赖应用内嵌窗口；数组为空时整组按钮不渲染。
- */
-const LINKS = computed<{ label: string; url: string }[]>(() => [
-  { label: t('about.homepage'), url: AUTHOR_HOMEPAGE },
-  { label: t('about.githubRepo'), url: REPO_URL },
-  { label: t('about.feedback'), url: `${REPO_URL}/issues` },
-  { label: t('about.thirdPartyNotices'), url: `${REPO_URL}/blob/main/THIRD_PARTY_NOTICES.md` },
-])
+const REPO_LABEL = REPO_URL.replace(/^https?:\/\//, '')
 
 interface DisclaimerClause {
   id: string
@@ -170,7 +156,7 @@ const ATTRIBUTIONS = computed<AttributionItem[]>(() =>
   })),
 )
 
-const appTitle = computed(() => localizedAppTitle(info.value?.appTitle || appStore.runtime.appTitle))
+const appTitle = computed(() => localizedAppTitle(appStore.runtime.appTitle || info.value?.appTitle))
 
 const version = computed(() => info.value?.version || appStore.runtime.version || '-')
 
@@ -389,29 +375,6 @@ function openLink(url: string): void {
               <p class="mt-2 text-xs leading-relaxed text-c-secondary">
                 {{ t('about.tagline') }}
               </p>
-              <div class="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-c-muted">
-                <span>
-                  {{ t('about.authorLabel') }}<strong class="font-medium text-c-text">{{ AUTHOR_NAME }}</strong>
-                  <span class="ml-1 font-mono text-[11px] text-c-placeholder">({{ AUTHOR_HANDLE }})</span>
-                </span>
-                <span class="text-c-border-strong" aria-hidden="true">·</span>
-                <button
-                  type="button"
-                  class="text-brand-400 underline decoration-brand-500/40 underline-offset-2 transition-colors hover:text-brand-300"
-                  @click="openLink(AUTHOR_HOMEPAGE)"
-                >
-                  {{ AUTHOR_HOMEPAGE_LABEL }}
-                </button>
-                <span class="text-c-border-strong" aria-hidden="true">·</span>
-                <button
-                  type="button"
-                  class="font-mono text-[11px] text-c-secondary underline decoration-c-border underline-offset-2 transition-colors hover:text-c-strong"
-                  :title="t('about.copyEmailTip')"
-                  @click="onCopy(AUTHOR_EMAIL, t('about.emailCopied'))"
-                >
-                  {{ AUTHOR_EMAIL }}
-                </button>
-              </div>
               <div class="mt-4 flex flex-wrap items-center gap-2">
                 <el-button
                   size="small"
@@ -426,15 +389,6 @@ function openLink(url: string): void {
                 </el-button>
                 <el-button size="small" plain :icon="Document" @click="disclaimerOpen = true">
                   {{ t('about.disclaimer.title') }}
-                </el-button>
-                <el-button
-                  v-for="link in LINKS"
-                  :key="link.url"
-                  size="small"
-                  text
-                  @click="openLink(link.url)"
-                >
-                  {{ link.label }}
                 </el-button>
               </div>
             </div>
@@ -627,16 +581,7 @@ function openLink(url: string): void {
             </li>
           </ul>
           <div class="flex flex-wrap items-center justify-between gap-2 border-t border-c-border-soft bg-c-bg/50 px-5 py-2.5 text-[11px] text-c-muted">
-            <span>
-              {{ t('about.disclaimer.contactLabel') }}
-              <button
-                type="button"
-                class="font-mono text-c-text underline decoration-c-border underline-offset-2 hover:text-brand-400"
-                @click="onCopy(AUTHOR_EMAIL, t('about.emailCopied'))"
-              >
-                {{ AUTHOR_EMAIL }}
-              </button>
-            </span>
+            <span>{{ t('about.disclaimer.contactLabel') }}</span>
             <button
               type="button"
               class="text-brand-400 hover:underline"
@@ -720,22 +665,26 @@ function openLink(url: string): void {
           </p>
         </section>
 
-        <footer class="pb-2 text-center text-[11px] leading-relaxed text-c-muted">
+        <footer class="pb-2 text-center text-[11px] leading-relaxed text-c-placeholder">
           <p>{{ t('about.footer.build', { title: appTitle, version, commit: commitText }) }}</p>
-          <p class="mt-0.5">
-            © 2026 {{ AUTHOR_NAME }} ({{ AUTHOR_HANDLE }}) ·
+          <p class="mt-0.5 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5">
             <a
-              :href="AUTHOR_HOMEPAGE"
-              class="underline decoration-c-border hover:text-c-text"
-              @click.prevent="openLink(AUTHOR_HOMEPAGE)"
-            >{{ AUTHOR_HOMEPAGE_LABEL }}</a>
-            · {{ t('about.footer.licensePre') }}
+              :href="OFFICIAL_SITE_URL"
+              class="underline decoration-c-border underline-offset-2 transition-colors hover:text-c-secondary"
+              @click.prevent="openLink(OFFICIAL_SITE_URL)"
+            >{{ OFFICIAL_SITE_LABEL }}</a>
+            <span aria-hidden="true">·</span>
+            <a
+              :href="REPO_URL"
+              class="underline decoration-c-border underline-offset-2 transition-colors hover:text-c-secondary"
+              @click.prevent="openLink(REPO_URL)"
+            >{{ REPO_LABEL }}</a>
+            <span aria-hidden="true">·</span>
             <a
               href="https://www.apache.org/licenses/LICENSE-2.0"
-              class="underline decoration-c-border hover:text-c-text"
+              class="underline decoration-c-border underline-offset-2 transition-colors hover:text-c-secondary"
               @click.prevent="openLink('https://www.apache.org/licenses/LICENSE-2.0')"
             >Apache-2.0</a>
-            {{ t('about.footer.licensePost') }}
           </p>
         </footer>
       </div>
@@ -764,26 +713,23 @@ function openLink(url: string): void {
           <p class="text-xs leading-relaxed text-c-secondary">{{ clause.detail }}</p>
         </section>
 
-        <div class="rounded-lg border border-c-border-soft bg-c-bg px-3.5 py-2.5 text-[11.5px] text-c-muted">
-          <p>
-            {{ t('about.disclaimer.dialogAuthor') }}<strong class="text-c-text">{{ AUTHOR_NAME }} ({{ AUTHOR_HANDLE }})</strong>
-            · {{ t('about.disclaimer.dialogHomepage') }}
-            <button
-              type="button"
-              class="text-brand-400 underline underline-offset-2"
-              @click="openLink(AUTHOR_HOMEPAGE)"
-            >
-              {{ AUTHOR_HOMEPAGE_LABEL }}
-            </button>
-            · {{ t('about.disclaimer.dialogEmail') }}
-            <button
-              type="button"
-              class="font-mono text-c-text underline underline-offset-2"
-              @click="onCopy(AUTHOR_EMAIL, t('about.emailCopied'))"
-            >
-              {{ AUTHOR_EMAIL }}
-            </button>
-          </p>
+        <div class="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-lg border border-c-border-soft bg-c-bg px-3.5 py-2 text-[11px] text-c-placeholder">
+          <span>{{ t('about.officialSite') }}</span>
+          <button
+            type="button"
+            class="underline decoration-c-border underline-offset-2 transition-colors hover:text-c-secondary"
+            @click="openLink(OFFICIAL_SITE_URL)"
+          >
+            {{ OFFICIAL_SITE_LABEL }}
+          </button>
+          <span aria-hidden="true">·</span>
+          <button
+            type="button"
+            class="underline decoration-c-border underline-offset-2 transition-colors hover:text-c-secondary"
+            @click="openLink(REPO_URL)"
+          >
+            {{ REPO_LABEL }}
+          </button>
         </div>
       </div>
       <template #footer>

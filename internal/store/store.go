@@ -79,6 +79,8 @@ const (
 	// SettingOnboardingDone 标记新用户首次引导向导是否已完成（"false" / "true"）。
 	// 全新空库在 Open 时写入 "false"；老版本升级库不存在该键，视为已完成以免打扰老用户。
 	SettingOnboardingDone = "onboarding.completed"
+	// SettingWorkspaceName 存放用户自定义的工作台名称（未填写时按语言默认「我的工作台」）。
+	SettingWorkspaceName = "workspace.name"
 	// SettingAutoUpdate 存放「自动检查 GitHub 新版本」开关（"true" / "false"；未设置时默认开启）。
 	SettingAutoUpdate = "update.autoCheckEnabled"
 	// SettingAINewsNotify 存放 AI 新闻额度重置桌面通知配置（JSON）。

@@ -106,8 +106,8 @@ export function ClearAICooldowns() {
   return window['go']['app']['App']['ClearAICooldowns']();
 }
 
-export function CompleteOnboarding(arg1) {
-  return window['go']['app']['App']['CompleteOnboarding'](arg1);
+export function CompleteOnboarding(arg1, arg2) {
+  return window['go']['app']['App']['CompleteOnboarding'](arg1, arg2);
 }
 
 export function CountdownAdd(arg1) {

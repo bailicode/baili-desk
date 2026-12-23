@@ -10,6 +10,11 @@ export const commonMessages: MessageDict = {
     en: 'Baili Workbench',
     ja: '百里ワークベンチ',
   },
+  'app.personalDefaultTitle': {
+    'zh-CN': '我的工作台',
+    en: 'My Workbench',
+    ja: 'マイワークベンチ',
+  },
   'locale.auto': {
     'zh-CN': '跟随系统',
     en: 'Follow System',

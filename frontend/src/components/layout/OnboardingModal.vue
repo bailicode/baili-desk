@@ -1,8 +1,9 @@
 <script setup lang="ts">
 /**
- * 新用户首次引导向导（2 步轻快流程）：
- *   1. 欢迎亮点 + 顺手切换界面语言 / 主题（立即生效）；
- *   2. 选择角色预设（5 档）+ 8 个可插拔模块自由微调，遵守 ADR-0009。
+ * 新用户首次引导向导（3 步轻快流程）：
+ *   1. 为自己的工作台命名（支持随机生成，留空默认「我的工作台」）；
+ *   2. 欢迎亮点 + 顺手切换界面语言 / 主题（立即生效）；
+ *   3. 选择角色预设（5 档）+ 8 个可插拔模块自由微调，遵守 ADR-0009。
  *
  * 由 MainLayout 异步懒加载挂载；遵循内存门禁：el-dialog 开启 destroy-on-close，
  * 且不使用 backdrop-filter: blur。
@@ -20,6 +21,7 @@ import {
   MagicStick,
   Monitor,
   Moon,
+  Refresh,
   Sunny,
   Timer,
   TrendCharts,
@@ -33,6 +35,7 @@ import { useNavigationStore } from '@/stores/navigation'
 import { useTabsStore } from '@/stores/tabs'
 import { useThemeStore, type ThemeMode } from '@/stores/theme'
 import { MODULE_ITEMS, defaultModules, type ModuleSettings } from '@/types/settings'
+import { isImeComposing } from '@/utils/ime'
 import type { LocaleMode } from '@/utils/locale'
 import {
   MODULE_KEYS,
@@ -42,8 +45,14 @@ import {
   presetModulesById,
   type ModulePresetId,
 } from '@/utils/module-presets'
+import {
+  MAX_WORKSPACE_NAME_LENGTH,
+  defaultPersonalWorkspaceName,
+  pickRandomWorkspaceName,
+  sanitizeWorkspaceName,
+} from '@/utils/workspace-name'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const appStore = useAppStore()
 const localeStore = useLocaleStore()
 const themeStore = useThemeStore()
@@ -51,9 +60,14 @@ const navStore = useNavigationStore()
 const tabsStore = useTabsStore()
 
 const visible = ref(true)
-const step = ref<1 | 2>(1)
+const step = ref<1 | 2 | 3>(1)
 const saving = ref(false)
 const reopen = computed(() => appStore.onboardingReopen)
+
+const draftWorkspaceName = ref('')
+const defaultPersonalName = computed(() => defaultPersonalWorkspaceName(locale.value))
+const trimmedDraftName = computed(() => sanitizeWorkspaceName(draftWorkspaceName.value))
+const effectiveDraftName = computed(() => trimmedDraftName.value || defaultPersonalName.value)
 
 const draftModules = reactive<ModuleSettings>(defaultModules())
 const activePreset = computed(() => detectMatchingPreset(draftModules))
@@ -99,6 +113,15 @@ const presets = computed(() =>
   })),
 )
 
+function onPickRandomName(): void {
+  draftWorkspaceName.value = pickRandomWorkspaceName(locale.value, draftWorkspaceName.value)
+}
+
+function onNameEnter(event: Event): void {
+  if (event instanceof KeyboardEvent && isImeComposing(event)) return
+  step.value = 2
+}
+
 function selectPreset(id: ModulePresetId): void {
   Object.assign(draftModules, presetModulesById(id))
 }
@@ -107,10 +130,10 @@ function setTheme(mode: ThemeMode, event: MouseEvent): void {
   themeStore.setMode(mode, { x: event.clientX, y: event.clientY })
 }
 
-async function applyAndClose(mods: ModuleSettings): Promise<void> {
+async function applyAndClose(mods: ModuleSettings, workspaceName: string): Promise<void> {
   saving.value = true
   try {
-    await completeOnboarding(mods)
+    await completeOnboarding(mods, sanitizeWorkspaceName(workspaceName))
     await appStore.refreshBootstrap()
 
     // 已打开但现已隐藏的模块标签同步关闭，避免残留入口。
@@ -132,11 +155,11 @@ async function applyAndClose(mods: ModuleSettings): Promise<void> {
 }
 
 async function onSkipAllOn(): Promise<void> {
-  await applyAndClose(defaultModules())
+  await applyAndClose(defaultModules(), draftWorkspaceName.value)
 }
 
 async function onConfirm(): Promise<void> {
-  await applyAndClose({ ...draftModules })
+  await applyAndClose({ ...draftModules }, draftWorkspaceName.value)
 }
 
 function onCancel(): void {
@@ -152,6 +175,7 @@ onMounted(async () => {
     try {
       const s = await getSettings()
       Object.assign(draftModules, defaultModules(), s.modules ?? {})
+      draftWorkspaceName.value = s.workspaceName ?? ''
     } catch {
       Object.assign(draftModules, defaultModules())
     }
@@ -167,7 +191,7 @@ onMounted(async () => {
     v-model="visible"
     destroy-on-close
     align-center
-    width="660px"
+    width="680px"
     :close-on-click-modal="reopen"
     :close-on-press-escape="reopen"
     :show-close="reopen"
@@ -175,7 +199,7 @@ onMounted(async () => {
     @closed="onClosed"
   >
     <template #header>
-      <div class="flex items-center justify-between gap-3 pr-4">
+      <div class="flex flex-wrap items-center justify-between gap-2.5 pr-4">
         <div class="flex min-w-0 items-center gap-2.5">
           <div
             class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-400/15 text-brand-400"
@@ -187,29 +211,79 @@ onMounted(async () => {
           </span>
         </div>
 
-        <div class="flex shrink-0 items-center gap-1.5 text-[11px]">
+        <div class="flex shrink-0 items-center gap-1 text-[11px]">
           <span
-            class="rounded-full px-2.5 py-0.5 font-medium transition-colors"
+            class="rounded-full px-2 py-0.5 font-medium transition-colors"
             :class="step === 1 ? 'bg-brand-400/20 text-brand-300' : 'bg-c-fill-faint text-c-muted'"
           >
             {{ t('onboarding.step1Label') }}
           </span>
           <el-icon :size="10" class="text-c-placeholder"><ArrowRight /></el-icon>
           <span
-            class="rounded-full px-2.5 py-0.5 font-medium transition-colors"
+            class="rounded-full px-2 py-0.5 font-medium transition-colors"
             :class="step === 2 ? 'bg-brand-400/20 text-brand-300' : 'bg-c-fill-faint text-c-muted'"
           >
             {{ t('onboarding.step2Label') }}
+          </span>
+          <el-icon :size="10" class="text-c-placeholder"><ArrowRight /></el-icon>
+          <span
+            class="rounded-full px-2 py-0.5 font-medium transition-colors"
+            :class="step === 3 ? 'bg-brand-400/20 text-brand-300' : 'bg-c-fill-faint text-c-muted'"
+          >
+            {{ t('onboarding.step3Label') }}
           </span>
         </div>
       </div>
     </template>
 
-    <!-- 第 1 步：欢迎亮点 + 顺手切换语言与主题 -->
-    <div v-if="step === 1" class="space-y-5 py-1">
+    <!-- 第 1 步：专注命名工作台 -->
+    <div v-if="step === 1" class="space-y-4 py-2">
+      <div class="rounded-xl border border-c-border-soft bg-c-bg/60 px-6 py-6">
+        <h2 class="font-display text-[19px] font-semibold tracking-tight text-c-strong">
+          {{ t('onboarding.nameStepTitle') }}
+        </h2>
+        <p class="mt-1.5 text-[12.5px] leading-relaxed text-c-muted">
+          {{ t('onboarding.nameStepDesc') }}
+        </p>
+
+        <div class="mt-5 flex flex-col gap-2.5 sm:flex-row sm:items-center">
+          <el-input
+            v-model="draftWorkspaceName"
+            size="large"
+            class="flex-1"
+            :maxlength="MAX_WORKSPACE_NAME_LENGTH"
+            show-word-limit
+            clearable
+            :placeholder="t('onboarding.namePlaceholder')"
+            @keydown.enter="onNameEnter"
+          />
+          <el-button
+            size="large"
+            plain
+            :icon="Refresh"
+            class="shrink-0"
+            @click="onPickRandomName"
+          >
+            {{ t('onboarding.randomNameBtn') }}
+          </el-button>
+        </div>
+
+        <p class="mt-3 text-[12px] text-c-placeholder">
+          <template v-if="trimmedDraftName">
+            {{ t('onboarding.namePreviewHint', { name: trimmedDraftName }) }}
+          </template>
+          <template v-else>
+            {{ t('onboarding.nameEmptyHint', { defaultName: defaultPersonalName }) }}
+          </template>
+        </p>
+      </div>
+    </div>
+
+    <!-- 第 2 步：欢迎亮点 + 顺手切换语言与主题 -->
+    <div v-else-if="step === 2" class="space-y-5 py-1">
       <div class="rounded-xl border border-c-border-soft bg-c-bg/60 px-5 py-4">
         <h2 class="font-display text-[18px] font-semibold tracking-tight text-c-strong">
-          {{ t('onboarding.heroTitle') }}
+          {{ t('onboarding.heroWelcomeNamed', { name: effectiveDraftName }) }}
         </h2>
         <p class="mt-1.5 text-[12.5px] leading-relaxed text-c-muted">
           {{ t('onboarding.heroDesc') }}
@@ -283,7 +357,7 @@ onMounted(async () => {
       </div>
     </div>
 
-    <!-- 第 2 步：5 档角色预设 + 8 个模块自由微调 -->
+    <!-- 第 3 步：5 档角色预设 + 8 个模块自由微调 -->
     <div v-else class="space-y-4 py-1">
       <div>
         <div class="flex items-baseline justify-between gap-2">
@@ -374,7 +448,11 @@ onMounted(async () => {
           <el-button v-else-if="step === 1 && reopen" size="small" @click="onCancel">
             {{ t('common.cancel') }}
           </el-button>
-          <el-button v-else size="small" :disabled="saving" @click="step = 1">
+          <el-button v-else-if="step === 2" size="small" :disabled="saving" @click="step = 1">
+            <el-icon class="mr-1" :size="12"><ArrowLeft /></el-icon>
+            {{ t('onboarding.prevStep') }}
+          </el-button>
+          <el-button v-else size="small" :disabled="saving" @click="step = 2">
             <el-icon class="mr-1" :size="12"><ArrowLeft /></el-icon>
             {{ t('onboarding.prevStep') }}
           </el-button>
@@ -382,6 +460,10 @@ onMounted(async () => {
 
         <div>
           <el-button v-if="step === 1" type="primary" size="small" @click="step = 2">
+            {{ t('onboarding.nextToWelcome') }}
+            <el-icon class="ml-1" :size="12"><ArrowRight /></el-icon>
+          </el-button>
+          <el-button v-else-if="step === 2" type="primary" size="small" @click="step = 3">
             {{ t('onboarding.nextStep') }}
             <el-icon class="ml-1" :size="12"><ArrowRight /></el-icon>
           </el-button>

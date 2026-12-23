@@ -15,7 +15,7 @@ import 'element-plus/es/components/checkbox-group/style/css'
 import 'element-plus/es/components/form/style/css'
 import 'element-plus/es/components/form-item/style/css'
 import 'element-plus/es/components/input-number/style/css'
-import { ArrowDown } from '@element-plus/icons-vue'
+import { ArrowDown, Refresh } from '@element-plus/icons-vue'
 
 import MusicLoginPanel from '@/components/MusicLoginPanel.vue'
 
@@ -91,6 +91,11 @@ import {
   presetModulesById,
   type ModulePresetId,
 } from '@/utils/module-presets'
+import {
+  MAX_WORKSPACE_NAME_LENGTH,
+  defaultPersonalWorkspaceName,
+  pickRandomWorkspaceName,
+} from '@/utils/workspace-name'
 
 function defaultResourceBar(): ResourceBarSettings {
   return {
@@ -177,6 +182,7 @@ const autoChecking = ref(false)
 const expandedCandidates = reactive<Record<number, boolean>>({})
 
 const form = reactive<AppSettings>({
+  workspaceName: '',
   ai: {
     enabled: false,
     timeoutSec: 60,
@@ -206,9 +212,14 @@ function isTabDirty(key: SettingsTabKey): boolean {
   return false
 }
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const localeStore = useLocaleStore()
 const themeStore = useThemeStore()
+const defaultPersonalName = computed(() => defaultPersonalWorkspaceName(locale.value))
+
+function onPickRandomWorkspaceName(): void {
+  form.workspaceName = pickRandomWorkspaceName(locale.value, form.workspaceName ?? '')
+}
 
 const localeOptions = computed<Array<{ value: LocaleMode; label: string }>>(() => [
   { value: 'auto', label: `${t('locale.auto')} (${t(`locale.${localeStore.systemLocale}`)})` },
@@ -284,6 +295,7 @@ watch(
   async () => {
     try {
       const s = await getSettings()
+      form.workspaceName = s.workspaceName ?? ''
       form.modules = { ...defaultModules(), ...(s.modules ?? {}) }
       savedModules.value = { ...form.modules }
       savedSnapshot.value = snapshotSettingsSections(form)
@@ -400,6 +412,7 @@ async function load(): Promise<void> {
   loading.value = true
   try {
     const s = await getSettings()
+    form.workspaceName = s.workspaceName ?? ''
     form.ai = {
       enabled: s.ai.enabled,
       timeoutSec: s.ai.timeoutSec || 60,
@@ -478,12 +491,17 @@ async function onSave(): Promise<void> {
   try {
     const prevModules = savedModules.value ?? { ...form.modules }
     await saveSettings(form)
+    // 模块开关与工作台名称即时生效：重新拉取引导数据并回填规范化名称，避免清空后显示未保存状态。
+    await appStore.refreshBootstrap()
+    try {
+      const latest = await getSettings()
+      form.workspaceName = latest.workspaceName ?? ''
+    } catch {
+      /* 忽略回读失败，保留当前表单值 */
+    }
     savedSnapshot.value = snapshotSettingsSections(form)
     savedModules.value = { ...form.modules }
     await refreshStatus()
-
-    // 模块开关即时生效：重新拉取按新开关过滤后的导航树。
-    await appStore.refreshBootstrap()
 
     // 已打开但现已隐藏的模块标签同步关闭，避免残留入口。
     const visibleViewKeys = new Set<string>()
@@ -1264,6 +1282,35 @@ onBeforeUnmount(() => {
                 </div>
               </div>
             </el-collapse-transition>
+          </section>
+
+          <!-- 工作台名称（同步到窗口标题、任务栏、托盘与关于页） -->
+          <section v-if="showSection('workspace')" class="wb-card p-5">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div class="min-w-0 flex-1">
+                <h2 class="text-sm font-semibold text-c-text">{{ t('settings.workspaceName.title') }}</h2>
+                <p class="mt-1 text-xs text-c-placeholder">
+                  {{ t('settings.workspaceName.desc') }}
+                </p>
+              </div>
+              <div class="flex shrink-0 items-center gap-2">
+                <el-input
+                  v-model="form.workspaceName"
+                  size="small"
+                  class="w-60 max-w-full"
+                  :maxlength="MAX_WORKSPACE_NAME_LENGTH"
+                  show-word-limit
+                  clearable
+                  :placeholder="t('settings.workspaceName.placeholder')"
+                />
+                <el-button size="small" plain :icon="Refresh" @click="onPickRandomWorkspaceName">
+                  {{ t('settings.workspaceName.randomBtn') }}
+                </el-button>
+              </div>
+            </div>
+            <p class="mt-3 text-[11px] text-c-muted">
+              {{ t('settings.workspaceName.hint', { defaultName: defaultPersonalName }) }}
+            </p>
           </section>
 
           <!-- 界面语言（跟随系统 / 简体中文 / English / 日本語，即时生效） -->

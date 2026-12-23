@@ -1,10 +1,21 @@
 <script setup lang="ts">
+import { watch } from 'vue'
 import MainLayout from '@/layouts/MainLayout.vue'
 import { useAppStore } from '@/stores/app'
 import { useLocaleStore } from '@/stores/locale'
 
 const appStore = useAppStore()
 const localeStore = useLocaleStore()
+
+watch(
+  () => appStore.appTitle,
+  (title) => {
+    if (typeof document !== 'undefined' && title) {
+      document.title = title
+    }
+  },
+  { immediate: true },
+)
 </script>
 
 <template>

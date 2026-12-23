@@ -50,7 +50,7 @@ func (a *App) GetAppInfo() AppInfo {
 
 	out := AppInfo{
 		AppName:   a.cfg.App.Name,
-		AppTitle:  a.cfg.App.Title,
+		AppTitle:  a.currentAppTitle(),
 		Version:   info.Version,
 		Commit:    info.Commit,
 		BuildTime: info.BuildTime,

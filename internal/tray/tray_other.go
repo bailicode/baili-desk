@@ -11,6 +11,9 @@ func Start(_ Options) {}
 // Stop 非 Windows 平台的空操作。
 func Stop() {}
 
+// SetAppTitle 非 Windows 平台的空操作。
+func SetAppTitle(_ string) {}
+
 // SetTooltip 非 Windows 平台的空操作。
 func SetTooltip(_ string) {}
 

@@ -172,3 +172,20 @@ test('diffSettingsDirty detects autoUpdate changes under workspace tab', () => {
   assert.equal(res.tabs.workspace, true)
   assert.deepEqual(res.dirtyLabels, ['模块与界面'])
 })
+
+test('diffSettingsDirty detects workspaceName changes under workspace tab', () => {
+  const base = sampleSettings()
+  base.workspaceName = '我的工作台'
+  const snap = snapshotSettingsSections(base)
+
+  const same = sampleSettings()
+  same.workspaceName = '  我的工作台  '
+  assert.equal(diffSettingsDirty(same, snap).dirty, false)
+
+  const edited = sampleSettings()
+  edited.workspaceName = '小李工作台'
+  const res = diffSettingsDirty(edited, snap)
+  assert.equal(res.dirty, true)
+  assert.equal(res.tabs.workspace, true)
+  assert.deepEqual(res.dirtyLabels, ['模块与界面'])
+})

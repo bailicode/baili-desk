@@ -10,17 +10,6 @@ export const aboutMessages: MessageDict = {
     en: 'Baili Workbench',
     ja: '百里ワークベンチ',
   },
-  'about.authorLabel': { 'zh-CN': '作者：', en: 'Author:', ja: '作者：' },
-  'about.copyEmailTip': {
-    'zh-CN': '点击复制联系邮箱',
-    en: 'Click to copy contact email',
-    ja: 'クリックで連絡先メールをコピー',
-  },
-  'about.emailCopied': {
-    'zh-CN': '联系邮箱已复制',
-    en: 'Contact email copied',
-    ja: '連絡先メールをコピーしました',
-  },
 
   // 免责声明区块
   'about.disclaimer.title': { 'zh-CN': '免责声明', en: 'Disclaimer', ja: '免責事項' },
@@ -41,8 +30,8 @@ export const aboutMessages: MessageDict = {
   },
   'about.disclaimer.contactLabel': {
     'zh-CN': '侵权反馈与合规联系：',
-    en: 'Infringement & compliance contact:',
-    ja: '権利侵害・コンプライアンス連絡先：',
+    en: 'Infringement & compliance feedback:',
+    ja: '権利侵害・コンプライアンス報告：',
   },
   'about.disclaimer.gotoIssues': {
     'zh-CN': '前往 GitHub Issues',
@@ -72,17 +61,6 @@ export const aboutMessages: MessageDict = {
     ja:
       '」をご利用いただきありがとうございます。ダウンロード・インストール・ビルド・実行・二次開発の前に、以下の条項をよくお読みください。利用を継続すると、全内容を理解し同意したものとみなされます。',
   },
-  'about.disclaimer.dialogAuthor': { 'zh-CN': '作者：', en: 'Author:', ja: '作者：' },
-  'about.disclaimer.dialogHomepage': {
-    'zh-CN': '主页：',
-    en: 'Homepage:',
-    ja: 'ホームページ：',
-  },
-  'about.disclaimer.dialogEmail': {
-    'zh-CN': '联系邮箱：',
-    en: 'Contact email:',
-    ja: '連絡先メール：',
-  },
   'about.disclaimer.viewOnGithub': {
     'zh-CN': '在 GitHub 查看 DISCLAIMER.md',
     en: 'View DISCLAIMER.md on GitHub',
@@ -105,11 +83,11 @@ export const aboutMessages: MessageDict = {
   },
   'about.disclaimer.as-is.detail': {
     'zh-CN':
-      '本软件由百里觅码（bailicode）个人发起并以 Apache License 2.0 开源提供，按「现状（AS IS）」及「可用（AS AVAILABLE）」状态免费分发。作者不对本软件的完整性、准确性、稳定性、持续可用性、无错误运行或对任何特定用途的适用性作任何明示或暗示的担保。在适用法律允许的最大范围内，因使用或无法使用本软件所导致的任何直接、间接、附带、特殊或后果性损失，作者均不承担任何法律责任。',
+      '本软件为开源桌面项目，以 Apache License 2.0 许可提供，按「现状（AS IS）」及「可用（AS AVAILABLE）」状态免费分发。项目维护者不对本软件的完整性、准确性、稳定性、持续可用性、无错误运行或对任何特定用途的适用性作任何明示或暗示的担保。在适用法律允许的最大范围内，因使用或无法使用本软件所导致的任何直接、间接、附带、特殊或后果性损失，项目维护者均不承担任何法律责任。',
     en:
-      'This software is initiated by Baili Mima (bailicode) as an individual project and distributed free of charge under the Apache License 2.0 on an "AS IS" and "AS AVAILABLE" basis. The author makes no express or implied warranties regarding completeness, accuracy, stability, continued availability, error-free operation, or fitness for any particular purpose. To the maximum extent permitted by applicable law, the author bears no legal liability for any direct, indirect, incidental, special, or consequential loss arising from use of or inability to use this software.',
+      'This software is an open-source desktop project distributed free of charge under the Apache License 2.0 on an "AS IS" and "AS AVAILABLE" basis. The project maintainers make no express or implied warranties regarding completeness, accuracy, stability, continued availability, error-free operation, or fitness for any particular purpose. To the maximum extent permitted by applicable law, the maintainers bear no legal liability for any direct, indirect, incidental, special, or consequential loss arising from use of or inability to use this software.',
     ja:
-      '本ソフトウェアは百里觅码（bailicode）個人により開始され、Apache License 2.0 の下で「現状のまま（AS IS）」および「利用可能な状態（AS AVAILABLE）」で無料配布されます。作者は完全性、正確性、安定性、継続的な可用性、エラーがないこと、または特定目的への適合性について、明示または黙示の保証を行いません。適用法律が許容する最大限の範囲で、本ソフトウェアの使用または使用不能に起因する直接的・間接的・付带的・特殊的・結果的な損害について、作者は一切の法的責任を負いません。',
+      '本ソフトウェアは Apache License 2.0 の下で「現状のまま（AS IS）」および「利用可能な状態（AS AVAILABLE）」で無料配布されるオープンソースのデスクトッププロジェクトです。プロジェクトメンテナーは完全性、正確性、安定性、継続的な可用性、エラーがないこと、または特定目的への適合性について、明示または黙示の保証を行いません。適用法律が許容する最大限の範囲で、本ソフトウェアの使用または使用不能に起因する直接的・間接的・付带的・特殊的・結果的な損害について、一切の法的責任を負いません。',
   },
   'about.disclaimer.third-party.title': {
     'zh-CN': '2. 第三方数据来源与接口合规责任',
@@ -257,19 +235,19 @@ export const aboutMessages: MessageDict = {
     ja: '9. ブランド保護と権利侵害の報告窓口',
   },
   'about.disclaimer.ip-takedown.summary': {
-    'zh-CN': '「百里觅码」「BailiDesk」及原创图标归作者所有；侵权反馈请联系 hi@bailicode.com。',
+    'zh-CN': '「BailiDesk」及相关品牌图标受许可与归属保护；侵权反馈请提交 GitHub Issue。',
     en:
-      '"Baili Mima" and "BailiDesk" and the original icons belong to the author; report infringement to hi@bailicode.com.',
+      '"BailiDesk" and its icons are protected by attribution terms; report infringement via GitHub Issues.',
     ja:
-      '「百里觅码」「BailiDesk」およびオリジナルアイコンは作者に帰属します。権利侵害の報告は hi@bailicode.com へ。',
+      '「BailiDesk」および関連アイコンは帰属条件により保護されています。権利侵害の報告は GitHub Issues へ。',
   },
   'about.disclaimer.ip-takedown.detail': {
     'zh-CN':
-      '「百里觅码」「百里工作台」「BailiDesk」及本软件原创品牌图标归作者百里觅码（bailicode）所有。基于 Apache-2.0 二次分发须保留 NOTICE 归属声明，且不得冒充官方发布或误导用户。如任何权利人认为本软件的代码、界面、文档或外部接口调用侵犯了您的合法权益，请发送邮件至 hi@bailicode.com 或提交 GitHub Issue，作者将在核实后第一时间更正、致谢或下线相关模块。',
+      '「百里工作台」「BailiDesk」及本软件原创品牌图标归本项目所有。基于 Apache-2.0 二次分发须保留 NOTICE 归属声明，且不得冒充官方发布或误导用户。如任何权利人认为本软件的代码、界面、文档或外部接口调用侵犯了您的合法权益，请通过项目仓库 GitHub Issues 提交反馈，维护者将在核实后第一时间更正、致谢或下线相关模块。',
     en:
-      '"Baili Mima", "Baili Workbench", "BailiDesk", and the original brand icons of this software are owned by the author, Baili Mima (bailicode). Derivative distribution under Apache-2.0 must retain the NOTICE attribution and must not impersonate an official release or mislead users. If any rights holder believes that the code, interface, documentation, or external API usage of this software infringes their legitimate rights, please email hi@bailicode.com or open a GitHub Issue; the author will promptly correct, credit, or remove the relevant module after verification.',
+      '"Baili Workbench", "BailiDesk", and the original brand icons of this software belong to this project. Derivative distribution under Apache-2.0 must retain the NOTICE attribution and must not impersonate an official release or mislead users. If any rights holder believes that the code, interface, documentation, or external API usage of this software infringes their legitimate rights, please submit a report via GitHub Issues in the project repository; the maintainers will promptly correct, credit, or remove the relevant module after verification.',
     ja:
-      '「百里觅码」「百里工作台」「BailiDesk」および本ソフトウェアのオリジナルブランドアイコンは、作者である百里觅码（bailicode）に帰属します。Apache-2.0 に基づく二次配布では NOTICE の帰属表示を保持し、公式リリースを装ったりユーザーを誤導したりしてはなりません。権利者が本ソフトウェアのコード、画面、ドキュメント、外部API呼び出しが自己の正当な権利を侵害していると考える場合は、hi@bailicode.com までメールするか GitHub Issue を提出してください。作者は確認後、速やかに修正・謝辞掲載・該当モジュールの削除を行います。',
+      '「百里工作台」「BailiDesk」および本ソフトウェアのオリジナルブランドアイコンは本プロジェクトに帰属します。Apache-2.0 に基づく二次配布では NOTICE の帰属表示を保持し、公式リリースを装ったりユーザーを誤導したりしてはなりません。権利者が本ソフトウェアのコード、画面、ドキュメント、外部API呼び出しが自己の正当な権利を侵害していると考える場合は、プロジェクトリポジトリの GitHub Issues からご報告ください。確認後、速やかに修正・謝辞掲載・該当モジュールの削除を行います。',
   },
 
   // 参考借鉴与数据来源

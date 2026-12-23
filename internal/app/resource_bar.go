@@ -311,7 +311,7 @@ func (a *App) sampleTelemetryFrame(now time.Time, caps telemetry.Cap, visible bo
 		a.applyTaskbarLabel(r, cfg.TaskbarMetric)
 	}
 	loc := a.currentLocale()
-	tray.SetTooltip(formatResourceTooltip(r, loc))
+	tray.SetTooltip(formatResourceTooltipWithTitle(r, loc, a.currentAppTitle()))
 	tray.SetStatusSummary(formatTrayStatus(r, loc))
 }
 
@@ -521,6 +521,10 @@ func metricPercent(r DashboardResources, metric string) (float64, bool) {
 }
 
 func formatResourceTooltip(r DashboardResources, locale string) string {
+	return formatResourceTooltipWithTitle(r, locale, "")
+}
+
+func formatResourceTooltipWithTitle(r DashboardResources, locale, customTitle string) string {
 	cpu := "—"
 	if r.Available && !r.Warming {
 		cpu = fmt.Sprintf("%.1f%%", r.CPUPercent)
@@ -544,6 +548,9 @@ func formatResourceTooltip(r DashboardResources, locale string) string {
 		memLabel = "メモリ"
 		vramLabel = "VRAM"
 		appName = defaultAppTitleJa
+	}
+	if custom := strings.TrimSpace(customTitle); custom != "" {
+		appName = custom
 	}
 	vram := na
 	if r.GpuAvailable && r.DedicatedTotalBytes > 0 {

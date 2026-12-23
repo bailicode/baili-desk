@@ -105,8 +105,9 @@ import {
 
 import { ClipboardSetText, EventsOn } from '../../wailsjs/runtime/runtime'
 
-import { t } from '@/i18n'
+import { getCurrentLocale, t } from '@/i18n'
 import { normalizeTrendMeta } from '@/utils/trend-meta'
+import { resolveWorkspaceNameOrDefault, sanitizeWorkspaceName } from '@/utils/workspace-name'
 
 import type {
   MusicDiscoveryResult,
@@ -348,6 +349,24 @@ export async function testAllAICandidates(s: AppSettings): Promise<AITestResult[
 const PREVIEW_CONFIRM_ON_QUIT_KEY = 'wb-preview-confirm-on-quit'
 const PREVIEW_MODULES_KEY = 'wb-preview-modules'
 const PREVIEW_ONBOARDING_DONE_KEY = 'wb-preview-onboarding-done'
+const PREVIEW_WORKSPACE_NAME_KEY = 'wb-preview-workspace-name'
+
+/** 浏览器预览模式下读取已保存的工作台名称（桌面端走 Go SQLite） */
+export function readPreviewWorkspaceName(): string {
+  try {
+    return sanitizeWorkspaceName(localStorage.getItem(PREVIEW_WORKSPACE_NAME_KEY) ?? '')
+  } catch {
+    return ''
+  }
+}
+
+export function writePreviewWorkspaceName(name: string): void {
+  try {
+    localStorage.setItem(PREVIEW_WORKSPACE_NAME_KEY, sanitizeWorkspaceName(name))
+  } catch {
+    /* 隐私模式忽略 */
+  }
+}
 
 /** 浏览器预览模式下读取已保存的可插拔模块开关（桌面端走 Go SQLite） */
 export function readPreviewModules(): ModuleSettings {
@@ -415,6 +434,7 @@ function previewUpdateStatus(): UpdateStatus {
 export async function getSettings(): Promise<AppSettings> {
   if (!isWailsRuntime()) {
     return {
+      workspaceName: readPreviewWorkspaceName(),
       ai: { enabled: false, timeoutSec: 60, autoCheckEnabled: true, autoCheckIntervalMin: 60, candidates: [] },
       autoRefreshMinutes: 0,
       autoInterpretOnFetch: false,
@@ -442,6 +462,11 @@ export async function getSettings(): Promise<AppSettings> {
 /** 持久化设置（AI 配置 + 启动后延迟更新） */
 export async function saveSettings(s: AppSettings): Promise<void> {
   if (!isWailsRuntime()) {
+    const prevName = readPreviewWorkspaceName()
+    const nextName = sanitizeWorkspaceName(s.workspaceName ?? '')
+    if (nextName !== prevName) {
+      writePreviewWorkspaceName(resolveWorkspaceNameOrDefault(nextName, getCurrentLocale()))
+    }
     writePreviewConfirmOnQuit(s.resourceBar.confirmOnQuit)
     writePreviewModules(s.modules)
     return
@@ -449,14 +474,15 @@ export async function saveSettings(s: AppSettings): Promise<void> {
   await SaveSettings(s as never)
 }
 
-/** 完成新用户首次引导向导（或设置页重开引导）：保存模块开关并标记引导已完成 */
-export async function completeOnboarding(mods: ModuleSettings): Promise<void> {
+/** 完成新用户首次引导向导（或设置页重开引导）：保存模块开关与工作台名称并标记引导已完成 */
+export async function completeOnboarding(mods: ModuleSettings, workspaceName: string): Promise<void> {
   if (!isWailsRuntime()) {
     writePreviewModules(mods)
+    writePreviewWorkspaceName(resolveWorkspaceNameOrDefault(workspaceName, getCurrentLocale()))
     writePreviewOnboardingDone(true)
     return
   }
-  await CompleteOnboarding(mods as never)
+  await CompleteOnboarding(mods as never, workspaceName)
 }
 
 /** 读取各候选模型的限速冷却状态（设置页「可用 / 冷却至…」标注） */

@@ -136,6 +136,9 @@ func TestFormatResourceTooltipLocalized(t *testing.T) {
 	if got := formatResourceTooltip(r, LocaleJa); got != "百里ワークベンチ · CPU 12.5% · メモリ 8.00 GB / 32.00 GB · VRAM 利用不可 · 通信 —" {
 		t.Errorf("ja tooltip = %q", got)
 	}
+	if got := formatResourceTooltipWithTitle(r, LocaleZhCN, "小李工作台"); got != "小李工作台 · CPU 12.5% · 内存 8.00 GB / 32.00 GB · 显存 不可用 · 流量 —" {
+		t.Errorf("custom title tooltip = %q", got)
+	}
 }
 
 func TestLocalizedAppTitleMapsLegacyDefault(t *testing.T) {

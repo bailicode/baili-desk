@@ -74,7 +74,7 @@ export function CheckinUndo(arg1:number):Promise<void>;
 
 export function ClearAICooldowns():Promise<void>;
 
-export function CompleteOnboarding(arg1:modules.Config):Promise<void>;
+export function CompleteOnboarding(arg1:modules.Config,arg2:string):Promise<void>;
 
 export function CountdownAdd(arg1:countdown.Input):Promise<countdown.Detail>;
 
