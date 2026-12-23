@@ -96,6 +96,8 @@ const tabsHint = computed(() =>
 // ---------------------------------------------------------------------------
 const focusPopoverOpen = ref(false)
 const focusCount = computed(() => focusStore.sessions.length)
+const showFocusPill = computed(() => !!navStore.findByViewKey('todo') && focusCount.value > 0)
+const showMusicControls = computed(() => !!navStore.findByViewKey('music-discover'))
 /** 最该被看到的一条：已到点优先，其次最快到期 */
 const focusNext = computed(() => focusStore.nextDueSession)
 const focusExpired = computed(() => focusNext.value?.progress.expired ?? false)
@@ -288,8 +290,10 @@ const trafficHint = computed(() => {
       rx: formatTrafficBytes(r.sessionRxBytes),
       tx: formatTrafficBytes(r.sessionTxBytes),
     }),
-    t('statusBar.openTraffic'),
   ]
+  if (navStore.findByViewKey('system-traffic')) {
+    lines.push(t('statusBar.openTraffic'))
+  }
   return lines.join('\n')
 })
 
@@ -462,7 +466,9 @@ onMounted(() => {
   startPoll()
   document.addEventListener('visibilitychange', onVisibilityChange)
   // 幂等：侧栏卡片通常已经加载过，这里只是保证状态栏不会先空一格
-  void focusStore.ensureLoaded()
+  if (navStore.findByViewKey('todo')) {
+    void focusStore.ensureLoaded()
+  }
 })
 onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onVisibilityChange)
@@ -503,7 +509,7 @@ onBeforeUnmount(() => {
       </span>
 
       <!-- 进行中任务摘要：去「进行中」冗余前缀，超出 1 条用 +N 角标，悬停浮层展开全部任务 -->
-      <template v-if="focusCount">
+      <template v-if="showFocusPill">
         <span class="sb-sep" aria-hidden="true" />
         <el-popover
           placement="top-start"
@@ -755,54 +761,56 @@ onBeforeUnmount(() => {
 
       <!-- 音乐快捷控制 + 窗口操作：收紧为紧凑图标簇 -->
       <div class="flex shrink-0 items-center gap-1">
-        <el-tooltip :content="modeHint" placement="top" :show-after="300">
-          <button
-            type="button"
-            class="sb-music-btn relative grid h-[18px] w-[18px] place-items-center rounded text-c-muted transition hover:bg-c-fill hover:text-c-strong"
-            :class="{ 'is-active': player.playMode !== 'sequence' }"
-            :aria-label="modeHint"
-            @click="player.cyclePlayMode()"
-          >
-            <el-icon :size="12"><component :is="modeMeta.icon" /></el-icon>
-            <span v-if="player.playMode === 'repeat-one'" class="sb-mode-one" aria-hidden="true">1</span>
-          </button>
-        </el-tooltip>
-
-        <!-- 队列浮层：从状态栏按钮向上弹出，与播放器条/播放页共用 MusicQueuePanel -->
-        <el-popover placement="top-end" :width="360" trigger="click" :show-after="80">
-          <template #reference>
+        <template v-if="showMusicControls">
+          <el-tooltip :content="modeHint" placement="top" :show-after="300">
             <button
               type="button"
-              class="grid h-[18px] w-[18px] place-items-center rounded text-c-muted transition hover:bg-c-fill hover:text-c-strong"
-              :aria-label="t('statusBar.playQueue')"
+              class="sb-music-btn relative grid h-[18px] w-[18px] place-items-center rounded text-c-muted transition hover:bg-c-fill hover:text-c-strong"
+              :class="{ 'is-active': player.playMode !== 'sequence' }"
+              :aria-label="modeHint"
+              @click="player.cyclePlayMode()"
             >
-              <el-icon :size="12"><List /></el-icon>
+              <el-icon :size="12"><component :is="modeMeta.icon" /></el-icon>
+              <span v-if="player.playMode === 'repeat-one'" class="sb-mode-one" aria-hidden="true">1</span>
             </button>
-          </template>
-          <MusicQueuePanel />
-        </el-popover>
+          </el-tooltip>
 
-        <!-- 播放器条显示开关：隐藏只收起界面、播放不中断；状态栏常驻保证随时可恢复 -->
-        <el-tooltip
-          :content="player.barVisible ? t('statusBar.hidePlayerBar') : t('statusBar.showPlayerBar')"
-          placement="top"
-          :show-after="300"
-        >
-          <button
-            type="button"
-            class="sb-bar-toggle relative grid h-[18px] w-[18px] place-items-center rounded text-c-muted transition hover:bg-c-fill hover:text-c-strong"
-            :class="{ 'is-bar-hidden': !player.barVisible }"
-            :aria-label="player.barVisible ? t('statusBar.hidePlayerBarAria') : t('statusBar.showPlayerBar')"
-            :aria-pressed="player.barVisible"
-            @click="player.toggleBarVisibility()"
+          <!-- 队列浮层：从状态栏按钮向上弹出，与播放器条/播放页共用 MusicQueuePanel -->
+          <el-popover placement="top-end" :width="360" trigger="click" :show-after="80">
+            <template #reference>
+              <button
+                type="button"
+                class="grid h-[18px] w-[18px] place-items-center rounded text-c-muted transition hover:bg-c-fill hover:text-c-strong"
+                :aria-label="t('statusBar.playQueue')"
+              >
+                <el-icon :size="12"><List /></el-icon>
+              </button>
+            </template>
+            <MusicQueuePanel />
+          </el-popover>
+
+          <!-- 播放器条显示开关：隐藏只收起界面、播放不中断；状态栏常驻保证随时可恢复 -->
+          <el-tooltip
+            :content="player.barVisible ? t('statusBar.hidePlayerBar') : t('statusBar.showPlayerBar')"
+            placement="top"
+            :show-after="300"
           >
-            <el-icon :size="12"><Headset /></el-icon>
-            <span v-if="!player.barVisible" class="sb-bar-off" aria-hidden="true" />
-          </button>
-        </el-tooltip>
+            <button
+              type="button"
+              class="sb-bar-toggle relative grid h-[18px] w-[18px] place-items-center rounded text-c-muted transition hover:bg-c-fill hover:text-c-strong"
+              :class="{ 'is-bar-hidden': !player.barVisible }"
+              :aria-label="player.barVisible ? t('statusBar.hidePlayerBarAria') : t('statusBar.showPlayerBar')"
+              :aria-pressed="player.barVisible"
+              @click="player.toggleBarVisibility()"
+            >
+              <el-icon :size="12"><Headset /></el-icon>
+              <span v-if="!player.barVisible" class="sb-bar-off" aria-hidden="true" />
+            </button>
+          </el-tooltip>
 
-        <!-- 主题与语言快速切换入口 -->
-        <span class="sb-sep mx-0.5" aria-hidden="true" />
+          <!-- 主题与语言快速切换入口 -->
+          <span class="sb-sep mx-0.5" aria-hidden="true" />
+        </template>
         <ThemeSwitcher />
         <LanguageSwitcher />
         <span class="sb-sep mx-0.5" aria-hidden="true" />

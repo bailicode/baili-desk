@@ -492,6 +492,38 @@ for (const rel of docNamingTargets) {
   }
 }
 
+// 16. Core status-bar telemetry & module-aware dashboard guardrails (/baili-fix strict permanent gates).
+{
+  const cliTxt = read('internal/cli/cli.go')
+  for (const ctor of ['gpu.New()', 'processes.New()', 'traffic.New()']) {
+    if (!cliTxt.includes(ctor)) {
+      note(`telemetry: internal/cli/cli.go must always initialize ${ctor} for the bottom status bar`)
+    }
+  }
+  const toolsBlock = cliTxt.match(/if\s+mods\.Enabled\(modules\.Tools\)\s*\{([^}]*)\}/)
+  if (!toolsBlock) {
+    note('telemetry: could not locate if mods.Enabled(modules.Tools) block in internal/cli/cli.go')
+  } else {
+    for (const ctor of ['gpu.New()', 'processes.New()', 'traffic.New()']) {
+      if (toolsBlock[1].includes(ctor)) {
+        note(`telemetry: internal/cli/cli.go must NOT gate ${ctor} behind modules.Tools (status bar metrics must stay visible)`)
+      }
+    }
+  }
+  const dashTxt = read('internal/app/dashboard.go')
+  const getDashBody = dashTxt.match(/func\s+\(a\s+\*App\)\s+GetDashboard\(\)\s+Dashboard\s*\{([\s\S]*?)\n\}/)
+  if (!getDashBody) {
+    note('dashboard: could not locate GetDashboard() in internal/app/dashboard.go')
+  } else {
+    if (
+      !/mods\.Enabled\(modules\.TrendShift\)/.test(getDashBody[1]) ||
+      !/mods\.Enabled\(modules\.Tools\)/.test(getDashBody[1])
+    ) {
+      note('dashboard: GetDashboard() must check mods.Enabled(modules.TrendShift) and mods.Enabled(modules.Tools) before emitting warnings')
+    }
+  }
+}
+
 if (errors.length) {
   console.error(`check-conventions: ${errors.length} violation(s)`)
   for (const e of errors) console.error(`  - ${e}`)

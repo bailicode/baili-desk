@@ -20,6 +20,7 @@ import (
 
 	"github.com/bailicode/baili-desk/internal/gpu"
 	"github.com/bailicode/baili-desk/internal/logging"
+	"github.com/bailicode/baili-desk/internal/modules"
 	"github.com/bailicode/baili-desk/internal/processes"
 	"github.com/bailicode/baili-desk/internal/traffic"
 	"github.com/bailicode/baili-desk/internal/trendshift"
@@ -208,17 +209,18 @@ type DashboardSelf struct {
 // 前端按固定间隔轮询即可；本方法内部不缓存，各领域包自己有节流/内存快照。
 // 进程快照只在这里取一次，供自身进程信息使用；整机资源由状态栏的独立接口采集。
 func (a *App) GetDashboard() Dashboard {
+	mods := a.currentModules()
 	snap := a.processSnapshot()
 	d := Dashboard{
 		GeneratedAt: time.Now().Format("2006-01-02 15:04:05"),
 		System:      a.dashboardSystem(),
-		Trend:       a.dashboardTrend(),
-		Ports:       a.dashboardPorts(),
-		GPU:         a.dashboardGPU(),
+		Trend:       a.dashboardTrend(mods),
+		Ports:       a.dashboardPorts(mods),
+		GPU:         a.dashboardGPU(mods),
 		Self:        a.dashboardSelf(snap),
 	}
 	d.Warnings = []string{}
-	if !d.Trend.Available {
+	if mods.Enabled(modules.TrendShift) && a.ts != nil && !d.Trend.Available {
 		switch {
 		case d.Trend.Updating:
 			// 首次后台采集进行中，暂不弹出告警条干扰用户。
@@ -230,13 +232,13 @@ func (a *App) GetDashboard() Dashboard {
 			d.Warnings = append(d.Warnings, "榜单数据不可用："+firstNonEmpty(d.Trend.LoadError, "榜单数据尚未加载"))
 		}
 	}
-	if !d.Ports.Available {
+	if mods.Enabled(modules.Tools) && a.ports != nil && !d.Ports.Available {
 		d.Warnings = append(d.Warnings, "端口统计不可用："+firstNonEmpty(d.Ports.Message, "采集失败"))
 	}
-	if !d.GPU.Available {
+	if mods.Enabled(modules.Tools) && a.gpu != nil && !d.GPU.Available {
 		d.Warnings = append(d.Warnings, "GPU 统计不可用："+firstNonEmpty(d.GPU.Message, "未检测到可用计数器"))
 	}
-	if !d.Self.Available {
+	if mods.Enabled(modules.Tools) && a.procs != nil && !d.Self.Available {
 		d.Warnings = append(d.Warnings, "工作台进程信息不可用："+firstNonEmpty(d.Self.Message, "未能定位工作台进程"))
 	}
 	return d
@@ -328,7 +330,7 @@ func (a *App) dashboardFiles() []DashboardFile {
 // 榜单
 // ---------------------------------------------------------------------------
 
-func (a *App) dashboardTrend() DashboardTrend {
+func (a *App) dashboardTrend(mods modules.Config) DashboardTrend {
 	out := DashboardTrend{
 		Languages: []DashboardCount{},
 		Licenses:  []DashboardCount{},
@@ -336,8 +338,11 @@ func (a *App) dashboardTrend() DashboardTrend {
 		Daily:     []DashboardCount{},
 		TopRepos:  []DashboardRepo{},
 	}
+	if !mods.Enabled(modules.TrendShift) {
+		return out
+	}
 	if a.ts == nil {
-		out.LoadError = "榜单服务未初始化"
+		out.LoadError = "开源榜单已启用，重启应用后加载"
 		return out
 	}
 
@@ -481,15 +486,18 @@ func topCounts(m map[string]int64, limit int, others string) []DashboardCount {
 // 端口
 // ---------------------------------------------------------------------------
 
-func (a *App) dashboardPorts() DashboardPorts {
+func (a *App) dashboardPorts(mods modules.Config) DashboardPorts {
 	out := DashboardPorts{
 		Protocol:     []DashboardCount{},
 		Ranges:       []DashboardCount{},
 		Families:     []DashboardCount{},
 		TopProcesses: []DashboardCount{},
 	}
+	if !mods.Enabled(modules.Tools) {
+		return out
+	}
 	if a.ports == nil {
-		out.Message = "端口服务未初始化"
+		out.Message = "端口监控已启用，重启应用后生效"
 		return out
 	}
 	snap, err := a.ports.ListCached(10 * time.Second)
@@ -554,8 +562,11 @@ func (a *App) dashboardPorts() DashboardPorts {
 // GPU
 // ---------------------------------------------------------------------------
 
-func (a *App) dashboardGPU() DashboardGPU {
+func (a *App) dashboardGPU(mods modules.Config) DashboardGPU {
 	out := DashboardGPU{}
+	if !mods.Enabled(modules.Tools) {
+		return out
+	}
 	if a.gpu == nil {
 		out.Message = "GPU 服务未初始化"
 		return out

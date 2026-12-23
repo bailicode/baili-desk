@@ -26,6 +26,7 @@ import DashboardHealthCard from '@/components/baili-desk/DashboardHealthCard.vue
 import NowPlayingCard from '@/components/NowPlayingCard.vue'
 import { fetchDashboard, isWailsRuntime, logger, onTrendUpdated, onTrendUpdating } from '@/api/backend'
 import { getDateLocale, useI18n } from '@/i18n'
+import { useAppStore } from '@/stores/app'
 import { useNavigationStore } from '@/stores/navigation'
 import type { EChartsCoreOption } from 'echarts/core'
 import type { Dashboard, DashboardCount, DashboardTrend } from '@/types/dashboard'
@@ -42,12 +43,29 @@ const EChart = defineAsyncComponent(() => import('@/components/baili-desk/EChart
 
 defineProps<{ tab?: TabItem }>()
 
+const appStore = useAppStore()
 const navStore = useNavigationStore()
 const { t, locale } = useI18n()
+const showTodoCard = computed(() => !!navStore.findByViewKey('todo'))
+const showCheckinCard = computed(() => !!navStore.findByViewKey('todo-checkin'))
 const showAINewsCard = computed(() => !!navStore.findByViewKey('ainews-feed'))
 const showCountdownCard = computed(() => !!navStore.findByViewKey('todo-countdown'))
+const showMusicCard = computed(() => !!navStore.findByViewKey('music-discover'))
 const showStockCard = computed(() => !!navStore.findByViewKey('invest-market'))
 const showHealthCard = computed(() => !!navStore.findByViewKey('health-overview'))
+const showTrendSection = computed(() => !!navStore.findByViewKey('trend-daily'))
+const showToolsSection = computed(
+  () => !!navStore.findByViewKey('system-ports') || !!navStore.findByViewKey('system-gpu'),
+)
+const headerSubtitle = computed(() => {
+  const parts: string[] = []
+  if (showTrendSection.value) parts.push(t('home.subtitle.trend'))
+  if (showToolsSection.value) {
+    parts.push(t('home.subtitle.ports'), t('home.subtitle.gpu'))
+  }
+  parts.push(t('home.subtitle.runtime'))
+  return parts.join(' · ')
+})
 
 // ---------------------------------------------------------------------------
 // 常量与工具
@@ -413,6 +431,13 @@ async function loop(): Promise<void> {
   timer = window.setTimeout(loop, POLL_MS)
 }
 
+watch(
+  () => appStore.modulesRevision,
+  () => {
+    if (!disposed) void tick()
+  },
+)
+
 onMounted(() => {
   startTimers()
   void tick()
@@ -529,6 +554,7 @@ const pulseMeta = computed(() => {
 // ---------------------------------------------------------------------------
 
 const metrics = computed(() => {
+  if (!showTrendSection.value) return []
   const d = data.value
   if (!d) return []
   const tData = d.trend
@@ -554,6 +580,7 @@ const metrics = computed(() => {
 // ---------------------------------------------------------------------------
 
 const runtimeTiles = computed(() => {
+  if (!showToolsSection.value) return []
   const d = data.value
   if (!d) return []
   const p = d.ports
@@ -622,6 +649,7 @@ function card(
 }
 
 const chartGroups = computed<ChartGroup[]>(() => {
+  if (!showTrendSection.value) return []
   const tData = trendData.value
   if (!tData) return []
   const trendEmpty = tData.updating
@@ -679,7 +707,7 @@ const chartGroups = computed<ChartGroup[]>(() => {
             <span class="tracking-wide">{{ liveLabel }}</span>
           </span>
           <span class="hidden h-3 w-px bg-c-divider sm:inline-block" />
-          <span class="hidden text-[11px] text-c-muted sm:inline">{{ t('home.subtitle') }}</span>
+          <span class="hidden text-[11px] text-c-muted sm:inline">{{ headerSubtitle }}</span>
         </div>
 
         <div
@@ -727,7 +755,7 @@ const chartGroups = computed<ChartGroup[]>(() => {
 
       <template v-else>
         <!-- 一、状态带：异常优先 -->
-        <section v-if="pulseMeta" class="status-strip rise" :style="'--i: 0'">
+        <section class="status-strip rise" :style="'--i: 0'">
           <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
             <span class="flex items-center gap-1.5">
               <span class="live-dot" :data-state="liveState" />
@@ -742,10 +770,12 @@ const chartGroups = computed<ChartGroup[]>(() => {
           </div>
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-c-muted">
             <span>{{ t('home.uptime') }} <span class="font-mono tabular-nums text-c-secondary">{{ currentUptime }}</span></span>
-            <span class="h-3 w-px bg-c-divider" />
-            <span>{{ t('home.latestSnapshot') }} <span class="font-mono tabular-nums text-c-secondary">{{ pulseMeta.latestDate }}</span></span>
-            <span class="h-3 w-px bg-c-divider" />
-            <span :class="pulseMeta.stale ? 'text-c-warning' : ''">{{ pulseMeta.freshness }}</span>
+            <span v-if="showTrendSection && pulseMeta" class="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span class="h-3 w-px bg-c-divider" />
+              <span>{{ t('home.latestSnapshot') }} <span class="font-mono tabular-nums text-c-secondary">{{ pulseMeta.latestDate }}</span></span>
+              <span class="h-3 w-px bg-c-divider" />
+              <span :class="pulseMeta.stale ? 'text-c-warning' : ''">{{ pulseMeta.freshness }}</span>
+            </span>
           </div>
         </section>
 
@@ -757,31 +787,40 @@ const chartGroups = computed<ChartGroup[]>(() => {
         <!-- 二·续、临期倒计时：有 7 天内 / 进入提醒窗口 / 置顶项时自动呈现，无则完全隐藏不占位 -->
         <DashboardCountdownCard v-if="showCountdownCard" />
 
-        <!-- 三、首屏核心：未完成任务与 AI 新闻并列置于一屏黄金位置（新闻模块关闭时自动回退为任务 + 打卡） -->
+        <!-- 三、首屏核心：未完成任务与 AI 新闻并列置于一屏黄金位置（按模块开关自适应布局） -->
         <section
-          v-if="showAINewsCard"
+          v-if="showTodoCard && showAINewsCard"
           class="mt-2.5 grid grid-cols-1 items-stretch gap-3 lg:grid-cols-2"
         >
           <DashboardTodoCard />
           <DashboardAINewsCard />
         </section>
         <section
-          v-else
+          v-else-if="showTodoCard && showCheckinCard"
           class="mt-2.5 grid grid-cols-1 items-stretch gap-3 md:grid-cols-2"
         >
           <DashboardTodoCard />
           <DashboardCheckinCard />
         </section>
+        <div v-else-if="showTodoCard" class="mt-2.5">
+          <DashboardTodoCard />
+        </div>
+        <div v-else-if="showAINewsCard" class="mt-2.5">
+          <DashboardAINewsCard />
+        </div>
 
         <!-- 四、日常打卡与正在播放卡：紧随核心区，保留正在播放卡原组件与原语义 -->
         <section
-          v-if="showAINewsCard"
+          v-if="showAINewsCard && showCheckinCard && showMusicCard"
           class="mt-2.5 grid grid-cols-1 items-stretch gap-3 lg:grid-cols-2"
         >
           <DashboardCheckinCard />
           <NowPlayingCard class="h-full" />
         </section>
-        <div v-else class="mt-2.5">
+        <div v-else-if="showAINewsCard && showCheckinCard" class="mt-2.5">
+          <DashboardCheckinCard />
+        </div>
+        <div v-else-if="showMusicCard" class="mt-2.5">
           <NowPlayingCard />
         </div>
 
@@ -794,7 +833,7 @@ const chartGroups = computed<ChartGroup[]>(() => {
         </div>
 
         <!-- 五、指标行：四项核心读数 -->
-        <section class="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
+        <section v-if="showTrendSection" class="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
           <div
             v-for="(m, i) in metrics"
             :key="m.key"
@@ -808,36 +847,38 @@ const chartGroups = computed<ChartGroup[]>(() => {
         </section>
 
         <!-- 六、榜单图表：日历全宽，趋势与语言并列（低于首屏启用 content-visibility: auto） -->
-        <div v-for="group in chartGroups" :key="group.key" class="wb-cv-auto mt-4">
-          <div class="mb-2 flex items-baseline justify-between gap-2 border-b border-c-border-soft pb-1.5">
-            <h2 class="wb-section-title">{{ group.title }}</h2>
-            <span class="text-[10px] text-c-placeholder">{{ group.caption }}</span>
-          </div>
+        <div v-if="showTrendSection" class="wb-cv-auto mt-4">
+          <div v-for="group in chartGroups" :key="group.key">
+            <div class="mb-2 flex items-baseline justify-between gap-2 border-b border-c-border-soft pb-1.5">
+              <h2 class="wb-section-title">{{ group.title }}</h2>
+              <span class="text-[10px] text-c-placeholder">{{ group.caption }}</span>
+            </div>
 
-          <div class="grid grid-cols-1 gap-3 xl:grid-cols-2">
-            <section
-              v-for="(c, i) in group.cards"
-              :key="c.key"
-              class="chart-card group flex min-w-0 flex-col rounded-xl border border-c-border-soft bg-c-surface px-3 pb-2 pt-3"
-              :class="c.span ? 'xl:col-span-2' : ''"
-              :style="`--i: ${i}`"
-            >
-              <div class="flex shrink-0 items-baseline justify-between gap-2 px-1">
-                <h3 class="wb-section-title">{{ c.title }}</h3>
-                <span v-if="c.hint" class="truncate text-[10.5px] text-c-placeholder">{{ c.hint }}</span>
-              </div>
-              <div class="mt-1" :style="{ height: `${c.height}px` }">
-                <EChart v-if="c.option" :option="c.option" lazy />
-                <div v-else class="flex h-full items-center justify-center text-xs text-c-placeholder">
-                  {{ c.empty }}
+            <div class="grid grid-cols-1 gap-3 xl:grid-cols-2">
+              <section
+                v-for="(c, i) in group.cards"
+                :key="c.key"
+                class="chart-card group flex min-w-0 flex-col rounded-xl border border-c-border-soft bg-c-surface px-3 pb-2 pt-3"
+                :class="c.span ? 'xl:col-span-2' : ''"
+                :style="`--i: ${i}`"
+              >
+                <div class="flex shrink-0 items-baseline justify-between gap-2 px-1">
+                  <h3 class="wb-section-title">{{ c.title }}</h3>
+                  <span v-if="c.hint" class="truncate text-[10.5px] text-c-placeholder">{{ c.hint }}</span>
                 </div>
-              </div>
-            </section>
+                <div class="mt-1" :style="{ height: `${c.height}px` }">
+                  <EChart v-if="c.option" :option="c.option" lazy />
+                  <div v-else class="flex h-full items-center justify-center text-xs text-c-placeholder">
+                    {{ c.empty }}
+                  </div>
+                </div>
+              </section>
+            </div>
           </div>
         </div>
 
         <!-- 七、运行环境：端口与 GPU 紧凑状态 -->
-        <section class="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+        <section v-if="showToolsSection" class="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
           <div
             v-for="(tile, i) in runtimeTiles"
             :key="tile.key"

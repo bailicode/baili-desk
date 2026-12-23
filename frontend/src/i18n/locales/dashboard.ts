@@ -9,9 +9,13 @@ export const dashboardMessages: MessageDict = {
   'home.title': { 'zh-CN': '系统运行仪表盘', en: 'System Dashboard', ja: 'システムダッシュボード' },
   'home.subtitle': {
     'zh-CN': '榜单 · 端口 · GPU · 运行状态',
-    en: 'Trends · Ports · GPU · Runtime',
-    ja: 'ランキング · ポート · GPU · 稼働状況',
+    'en': 'Trends · Ports · GPU · Runtime',
+    'ja': 'ランキング · ポート · GPU · 稼働状況',
   },
+  'home.subtitle.trend': { 'zh-CN': '榜单', en: 'Trends', ja: 'ランキング' },
+  'home.subtitle.ports': { 'zh-CN': '端口', en: 'Ports', ja: 'ポート' },
+  'home.subtitle.gpu': { 'zh-CN': 'GPU', en: 'GPU', ja: 'GPU' },
+  'home.subtitle.runtime': { 'zh-CN': '运行状态', en: 'Runtime', ja: '稼働状況' },
   'home.autoRefresh': { 'zh-CN': '自动刷新', en: 'Auto Refresh', ja: '自動更新' },
   'home.refreshTip': {
     'zh-CN': '立即刷新一次（不影响自动刷新）',

@@ -53,3 +53,56 @@ test('First-screen TODO and AI News lists enforce bounded max-height budgets', (
   const newsMax = newsSrc.match(/\.dash-list\s*\{[^}]*max-height:\s*(\d+)px/)
   assert.ok(newsMax && Number(newsMax[1]) <= 200, 'DashboardAINewsCard .dash-list max-height must stay <= 200px')
 })
+
+test('HomeView gates dashboard cards, trend charts, and runtime tiles on module visibility', () => {
+  const src = readSrc('src/views/HomeView.vue')
+  for (const [name, viewKey] of [
+    ['showTodoCard', 'todo'],
+    ['showCheckinCard', 'todo-checkin'],
+    ['showMusicCard', 'music-discover'],
+    ['showTrendSection', 'trend-daily'],
+    ['showToolsSection', 'system-ports'],
+  ]) {
+    assert.match(
+      src,
+      new RegExp(`const\\s+${name}\\s*=\\s*computed\\([\\s\\S]*?findByViewKey\\('${viewKey}'\\)`),
+      `HomeView.vue must define ${name} backed by navStore.findByViewKey('${viewKey}')`,
+    )
+  }
+  assert.match(
+    src,
+    /v-if="showTrendSection\s*&&\s*pulseMeta"/,
+    'HomeView.vue must gate trend snapshot freshness on showTrendSection',
+  )
+  assert.match(
+    src,
+    /appStore\.modulesRevision/,
+    'HomeView.vue must watch appStore.modulesRevision to refresh on module toggle',
+  )
+})
+
+test('MainLayout and AppStatusBar gate music controls and traffic hint on module visibility', () => {
+  const mainSrc = readSrc('src/layouts/MainLayout.vue')
+  assert.match(
+    mainSrc,
+    /const\s+showMusicModule\s*=\s*computed\([\s\S]*?findByViewKey\('music-discover'\)/,
+    'MainLayout.vue must gate music shell on music-discover',
+  )
+  assert.match(
+    mainSrc,
+    /<template\s+v-if="showMusicModule">\s*<PlayerBar\b/,
+    'MainLayout.vue must wrap <PlayerBar> with v-if="showMusicModule"',
+  )
+
+  const barSrc = readSrc('src/components/layout/AppStatusBar.vue')
+  assert.match(
+    barSrc,
+    /const\s+showMusicControls\s*=\s*computed\([\s\S]*?findByViewKey\('music-discover'\)/,
+    'AppStatusBar.vue must gate music controls on music-discover',
+  )
+  assert.match(
+    barSrc,
+    /if\s*\(\s*navStore\.findByViewKey\('system-traffic'\)\s*\)\s*\{\s*lines\.push\(t\('statusBar\.openTraffic'\)\)/,
+    'AppStatusBar.vue must gate statusBar.openTraffic hint on system-traffic',
+  )
+})

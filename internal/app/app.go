@@ -2072,6 +2072,13 @@ func validateExternalURL(raw string) error {
 // 每次调用都实时采集，不缓存：端口状态变化频繁，缓存只会带来过期数据。
 // 返回结果包含记录列表与本轮汇总统计。
 func (a *App) ListListeningPorts() (ports.Snapshot, error) {
+	if a.ports == nil {
+		msg := "端口服务未初始化，请重启应用后再试"
+		return ports.Snapshot{
+			Entries: []ports.Entry{},
+			Summary: ports.Summary{Message: msg},
+		}, fmt.Errorf("%s", msg)
+	}
 	snap, err := a.ports.List()
 	if err != nil {
 		a.log.Warn().Err(err).Msg("采集监听端口失败")
@@ -2095,6 +2102,14 @@ func (a *App) ListListeningPorts() (ports.Snapshot, error) {
 // 不会重复读性能计数器。返回的 history 是最近若干采样点（含断档前数据），
 // 前端按每个点的 time 映射到 windowSec 秒的窗口上绘制，断档会自然留白。
 func (a *App) GetGpuSnapshot() (gpu.Snapshot, error) {
+	if a.gpu == nil {
+		msg := "GPU 服务未初始化，请重启应用后再试"
+		return gpu.Snapshot{
+			History:   []gpu.Point{},
+			Processes: []gpu.ProcessUsage{},
+			Message:   msg,
+		}, fmt.Errorf("%s", msg)
+	}
 	snap, err := a.gpu.Snapshot()
 	if err != nil {
 		// GPU 采集失败不影响应用可用性：把原因透给前端展示
@@ -2109,6 +2124,10 @@ func (a *App) GetGpuSnapshot() (gpu.Snapshot, error) {
 // 用户在 GPU 监控页点击「关闭进程」时调用。返回结构化结果（成功/失败/被拒绝），
 // 不抛异常，便于前端直接展示文案；后端已对系统关键进程与工作台自身做防护。
 func (a *App) KillGpuProcess(pid int) (gpu.KillResult, error) {
+	if a.gpu == nil {
+		msg := "GPU 服务未初始化，请重启应用后再试"
+		return gpu.KillResult{PID: pid, Message: msg}, fmt.Errorf("%s", msg)
+	}
 	res, err := a.gpu.KillProcess(pid)
 	if err != nil {
 		a.log.Warn().Int("pid", pid).Err(err).Msg("结束 GPU 进程失败")

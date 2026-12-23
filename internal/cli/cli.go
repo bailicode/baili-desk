@@ -374,17 +374,18 @@ func run(_ context.Context, f *flags) error {
 		return fmt.Errorf("挂载健康管理模块失败: %w", err)
 	}
 
-	// 系统工具模块：自带分组节点始终挂到根，服务只在模块启用时初始化。
+	// 基础整机资源采集（GPU 显存 / 进程 CPU+内存 / 网络上下行速率）始终初始化，
+	// 由 telemetryHub 以轻量 CapSummary 驱动底部状态栏、任务栏进度与托盘提示，
+	// 不受「系统工具」模块开关影响；未打开系统工具页时不会触发端口扫描、
+	// TCP 连接明细、nvidia-smi 传感器或进程名 AI 补全。
+	// 端口扫描服务仅在「系统工具」启用时初始化。
 	var portSvc *ports.Service
-	var gpuSvc *gpu.Service
-	var procSvc *processes.Service
-	var trafficSvc *traffic.Service
 	if mods.Enabled(modules.Tools) {
 		portSvc = ports.New()
-		gpuSvc = gpu.New()
-		procSvc = processes.New()
-		trafficSvc = traffic.New()
 	}
+	gpuSvc := gpu.New()
+	procSvc := processes.New()
+	trafficSvc := traffic.New()
 	if err := navSvc.Mount("", ports.Nodes()...); err != nil {
 		return fmt.Errorf("挂载系统工具模块失败: %w", err)
 	}

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { defineAsyncComponent, h, onBeforeUnmount, onMounted } from 'vue'
+import { computed, defineAsyncComponent, h, onBeforeUnmount, onMounted, watch } from 'vue'
 import { ElNotification } from 'element-plus'
 
 import { subscribeAppUpdateStatus } from '@/api/backend'
@@ -52,6 +52,13 @@ const tabsStore = useTabsStore()
 const player = useMusicPlayerStore()
 const themeStore = useThemeStore()
 const healthStore = useHealthStore()
+const showMusicModule = computed(() => !!navStore.findByViewKey('music-discover'))
+
+watch(showMusicModule, (enabled) => {
+  if (!enabled && player.dlnaCasting) {
+    void player.stopCast()
+  }
+})
 
 let offResetAlert: (() => void) | null = null
 let offCountdownRemind: (() => void) | null = null
@@ -234,8 +241,10 @@ onBeforeUnmount(() => {
       </section>
     </div>
 
-    <!-- 全局播放器条只挂载一次：状态栏开关用 v-show 隐藏界面，audio 元素保持挂载不中断播放 -->
-    <PlayerBar v-show="player.barVisible" />
+    <!-- 全局播放器条只挂载一次：状态栏开关用 v-show 隐藏界面，audio 元素保持挂载不中断播放；音乐模块关闭时完全卸载 -->
+    <template v-if="showMusicModule">
+      <PlayerBar v-show="player.barVisible" />
+    </template>
 
     <AppStatusBar />
     <CommandPalette />
