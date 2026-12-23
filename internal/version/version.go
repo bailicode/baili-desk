@@ -5,10 +5,10 @@ import "runtime"
 
 // 以下变量可在构建时通过 -ldflags 覆盖：
 //
-//	go build -ldflags "-X github.com/bailicode/baili-desk/internal/version.Version=0.1.0-pre"
+//	go build -ldflags "-X github.com/bailicode/baili-desk/internal/version.Version=0.1.0-pre.1"
 var (
 	// Version 语义化版本号
-	Version = "0.1.0-pre"
+	Version = "0.1.0-pre.1"
 	// Commit 构建对应的 Git 提交
 	Commit = "dev"
 	// BuildTime 构建时间
