@@ -2,18 +2,27 @@ name: Build and Release
 
 # 全平台多架构自动化构建与发布：
 #   - Windows (windows-latest): windows/amd64 (x64) + windows/arm64 -> Inno Setup 安装包 + 便携 ZIP
-#   - macOS   (macos-latest):   darwin/arm64 (Apple Silicon) + darwin/amd64 (Intel) -> DMG + ZIP
+#   - macOS   (默认 macos-15-intel，支持 workflow_dispatch 切换): 单机依次构建 darwin/arm64 (Apple Silicon) + darwin/amd64 (Intel) -> DMG + ZIP
 #   - Linux   (ubuntu-24.04):   linux/amd64 (x86_64) + linux/arm64 (aarch64 交叉编译) -> tar.gz（含 .desktop 与图标）
-#   - push main / 手动触发：验证全 6 目标构建并上传 Actions 工件
-#   - push v* 标签：额外创建 GitHub Release 并附带全平台 10 份产物
+#   - push v* 标签：构建全 6 目标并创建 GitHub Release，附带全平台 10 份产物
+#   - 手动触发 (workflow_dispatch)：验证全 6 目标构建并上传 Actions 工件（日常 main 校验由 verify.yml 负责）
 
 on:
   push:
-    branches:
-      - main
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      macos_runner:
+        description: 'macOS runner label (override if default pool is congested)'
+        required: false
+        default: 'macos-15-intel'
+        type: choice
+        options:
+          - macos-15-intel
+          - macos-26-intel
+          - macos-15
+          - macos-latest
 
 permissions:
   contents: write
@@ -160,22 +169,8 @@ jobs:
           retention-days: 5
 
   build-macos:
-    name: macOS ${{ matrix.arch_label }}
-    runs-on: macos-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: darwin/arm64
-            arch: arm64
-            arch_label: Apple Silicon (arm64)
-            expected_file: arm64
-            output_name: BailiDesk-macos-arm64
-          - platform: darwin/amd64
-            arch: amd64
-            arch_label: Intel (amd64)
-            expected_file: x86_64
-            output_name: BailiDesk-macos-amd64
+    name: macOS (arm64 + amd64)
+    runs-on: ${{ inputs.macos_runner || 'macos-15-intel' }}
 
     steps:
       - name: Checkout code
@@ -226,49 +221,75 @@ jobs:
             node scripts/sync-version.mjs "$VERSION"
           fi
 
-      - name: Build macOS application
+      - name: Build and package macOS (arm64 + amd64)
         shell: bash
         env:
           LDFLAGS: ${{ steps.meta.outputs.ldflags }}
-          GOFLAGS: -buildvcs=false
+          VERSION: ${{ steps.meta.outputs.version }}
         run: |
-          if [[ "${{ matrix.arch }}" == "amd64" ]]; then
-            export CGO_CFLAGS="-arch x86_64"
-            export CGO_LDFLAGS="-arch x86_64"
-          fi
-          wails build -skipbindings -trimpath -platform ${{ matrix.platform }} -ldflags "$LDFLAGS"
+          set -euo pipefail
 
-          APP_BUNDLE="build/bin/BailiDesk.app"
-          BIN_PATH="${APP_BUNDLE}/Contents/MacOS/BailiDesk"
-          test -d "$APP_BUNDLE"
-          test -x "$BIN_PATH"
+          case "$(uname -m)" in
+            arm64|aarch64) HOST_ARCH="arm64" ;;
+            *) HOST_ARCH="amd64" ;;
+          esac
+          echo "Host macOS arch: ${HOST_ARCH} (macOS $(sw_vers -productVersion))"
 
-          echo "Verifying Mach-O architecture:"
-          file "$BIN_PATH"
-          file "$BIN_PATH" | grep -q "${{ matrix.expected_file }}"
+          build_and_package() {
+            local PLATFORM="$1"
+            local ARCH="$2"
+            local ARCH_LABEL="$3"
+            local EXPECTED_FILE="$4"
+            local OUTPUT_NAME="$5"
+            local SKIP_FRONTEND="$6"
 
-          if [[ "${{ steps.meta.outputs.version }}" != "dev" ]]; then
-            /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${{ steps.meta.outputs.version }}" "${APP_BUNDLE}/Contents/Info.plist"
-            /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ steps.meta.outputs.version }}" "${APP_BUNDLE}/Contents/Info.plist"
-          fi
+            echo "==> Building ${PLATFORM} (${ARCH_LABEL}) on ${HOST_ARCH} host"
+            rm -rf build/bin/BailiDesk.app
 
-          xattr -cr "$APP_BUNDLE"
-          codesign --force --deep --sign - "$APP_BUNDLE"
-          codesign --verify --deep --strict --verbose=2 "$APP_BUNDLE"
+            (
+              if [[ "$ARCH" == "amd64" && "$HOST_ARCH" != "amd64" ]]; then
+                export CGO_CFLAGS="-arch x86_64"
+                export CGO_LDFLAGS="-arch x86_64"
+              elif [[ "$ARCH" == "arm64" && "$HOST_ARCH" != "arm64" ]]; then
+                export CGO_CFLAGS="-arch arm64"
+                export CGO_LDFLAGS="-arch arm64"
+              fi
+              export GOFLAGS="-buildvcs=false"
 
-      - name: Package macOS DMG and ZIP
-        shell: bash
-        run: |
-          APP_BUNDLE="build/bin/BailiDesk.app"
-          STAGE="stage-macos-${{ matrix.arch }}"
-          rm -rf "$STAGE"
-          mkdir -p "$STAGE"
-          cp -R "$APP_BUNDLE" "${STAGE}/BailiDesk.app"
-          cp LICENSE NOTICE DISCLAIMER.md THIRD_PARTY_NOTICES.md "${STAGE}/"
-          ln -s /Applications "${STAGE}/Applications"
+              if [[ "$SKIP_FRONTEND" == "1" ]]; then
+                wails build -skipbindings -s -trimpath -platform "$PLATFORM" -ldflags "$LDFLAGS"
+              else
+                wails build -skipbindings -trimpath -platform "$PLATFORM" -ldflags "$LDFLAGS"
+              fi
+            )
 
-          cat > "${STAGE}/README.txt" <<'EOF'
-          百里工作台（BailiDesk）${{ steps.meta.outputs.version }} - macOS (${{ matrix.arch_label }})
+            local APP_BUNDLE="build/bin/BailiDesk.app"
+            local BIN_PATH="${APP_BUNDLE}/Contents/MacOS/BailiDesk"
+            test -d "$APP_BUNDLE"
+            test -x "$BIN_PATH"
+
+            echo "Verifying Mach-O architecture:"
+            file "$BIN_PATH"
+            file "$BIN_PATH" | grep -q "$EXPECTED_FILE"
+
+            if [[ "$VERSION" != "dev" ]]; then
+              /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${VERSION}" "${APP_BUNDLE}/Contents/Info.plist"
+              /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${VERSION}" "${APP_BUNDLE}/Contents/Info.plist"
+            fi
+
+            xattr -cr "$APP_BUNDLE"
+            codesign --force --deep --sign - "$APP_BUNDLE"
+            codesign --verify --deep --strict --verbose=2 "$APP_BUNDLE"
+
+            local STAGE="stage-macos-${ARCH}"
+            rm -rf "$STAGE"
+            mkdir -p "$STAGE"
+            cp -R "$APP_BUNDLE" "${STAGE}/BailiDesk.app"
+            cp LICENSE NOTICE DISCLAIMER.md THIRD_PARTY_NOTICES.md "${STAGE}/"
+            ln -s /Applications "${STAGE}/Applications"
+
+            cat > "${STAGE}/README.txt" <<EOF
+          百里工作台（BailiDesk）${VERSION} - macOS (${ARCH_LABEL})
           ========================================
           作者：百里觅码 (bailicode) | 主页：https://desk.bailicode.com | 邮箱：hi@bailicode.com
           开源协议：Apache-2.0（详见 LICENSE 与 NOTICE）| 免责声明见 DISCLAIMER.md
@@ -280,31 +301,42 @@ jobs:
           3. 数据与配置统一保存在 ~/.bailidesk/，首次启动会自动生成默认 config.yaml。
           EOF
 
-          hdiutil create \
-            -volname "百里工作台" \
-            -srcfolder "$STAGE" \
-            -ov \
-            -format UDZO \
-            "${{ matrix.output_name }}.dmg"
+            hdiutil create \
+              -volname "百里工作台" \
+              -srcfolder "$STAGE" \
+              -ov \
+              -format UDZO \
+              "${OUTPUT_NAME}.dmg"
 
-          # ditto 保留 macOS .app bundle 的权限、资源与代码签名
-          ditto -c -k --sequesterRsrc --keepParent "$APP_BUNDLE" "${{ matrix.output_name }}.zip"
+            # ditto 保留 macOS .app bundle 的权限、资源与代码签名
+            ditto -c -k --sequesterRsrc --keepParent "$APP_BUNDLE" "${OUTPUT_NAME}.zip"
 
-          rm -rf "$STAGE"
-          ls -lh "${{ matrix.output_name }}.dmg" "${{ matrix.output_name }}.zip"
+            rm -rf "$STAGE"
+            ls -lh "${OUTPUT_NAME}.dmg" "${OUTPUT_NAME}.zip"
+          }
+
+          build_and_package "darwin/arm64" "arm64" "Apple Silicon (arm64)" "arm64" "BailiDesk-macos-arm64" "0"
+          build_and_package "darwin/amd64" "amd64" "Intel (amd64)" "x86_64" "BailiDesk-macos-amd64" "1"
 
       - name: Generate macOS checksums
         shell: bash
-        run: node scripts/generate-sha256.mjs "SHA256SUMS-${{ matrix.output_name }}.txt" "${{ matrix.output_name }}.dmg" "${{ matrix.output_name }}.zip"
+        run: |
+          node scripts/generate-sha256.mjs "SHA256SUMS-BailiDesk-macos.txt" \
+            "BailiDesk-macos-arm64.dmg" \
+            "BailiDesk-macos-arm64.zip" \
+            "BailiDesk-macos-amd64.dmg" \
+            "BailiDesk-macos-amd64.zip"
 
       - name: Upload macOS artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: macos-build-${{ matrix.arch }}-${{ github.sha }}
+          name: macos-build-${{ github.sha }}
           path: |
-            ${{ matrix.output_name }}.dmg
-            ${{ matrix.output_name }}.zip
-            SHA256SUMS-${{ matrix.output_name }}.txt
+            BailiDesk-macos-arm64.dmg
+            BailiDesk-macos-arm64.zip
+            BailiDesk-macos-amd64.dmg
+            BailiDesk-macos-amd64.zip
+            SHA256SUMS-BailiDesk-macos.txt
           retention-days: 5
 
   build-linux:
