@@ -22,8 +22,8 @@
 <br />
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./manual/public/images/home-dashboard.webp" />
-  <source media="(prefers-color-scheme: light)" srcset="./manual/public/images/theme-light.webp" />
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/chian-v2_compressed.gif" />
+  <source media="(prefers-color-scheme: light)" srcset="./assets/readme/chian-v2_compressed.gif" />
   <img src="./manual/public/images/home-dashboard.webp" alt="百里工作台首页仪表盘实机截图" width="100%" />
 </picture>
 

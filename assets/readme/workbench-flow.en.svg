@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="352" viewBox="0 0 1200 352" role="img" aria-labelledby="flow-title flow-desc">
+  <title id="flow-title">Baili Workbench Cross-Module Workflow &amp; Local-First Data Loop</title>
+  <desc id="flow-desc">Daily inputs (AI News, GitHub Boards, Routines and Health) flow through the Ctrl+K Command Palette to become Markdown Notes or TODO tasks. All data stays locally inside ~/.bailidesk/ with VACUUM INTO hot backup and safe rollback.</desc>
+  <defs>
+    <linearGradient id="flow-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#14171E"/>
+      <stop offset="100%" stop-color="#0C0D10"/>
+    </linearGradient>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#F0A32A"/>
+    </marker>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#6E788C"/>
+    </marker>
+  </defs>
+
+  <!-- Canvas background -->
+  <rect x="0.75" y="0.75" width="1198.5" height="350.5" rx="20" fill="url(#flow-bg)" stroke="#2A2E38" stroke-width="1.5"/>
+
+  <!-- Top Header -->
+  <g id="flow-header">
+    <circle cx="48" cy="40" r="5" fill="#F0A32A"/>
+    <text x="64" y="47" fill="#F5F6F8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="21" font-weight="700">Cross-Module Workflow &amp; Local-First Data Loop</text>
+    <text x="1156" y="46" text-anchor="end" fill="#828A99" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16" font-weight="500">Zero Accounts · Zero Cloud Uploads · Pure-Go SQLite</text>
+    <line x1="42" y1="64" x2="1158" y2="64" stroke="#242833" stroke-width="1"/>
+  </g>
+
+  <!-- Column 1: Inputs (x: 42..348) -->
+  <g id="col-inputs">
+    <text x="46" y="92" fill="#828A99" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="17" font-weight="600">Daily Feeds &amp; Routines</text>
+
+    <g transform="translate(42 106)">
+      <rect width="306" height="62" rx="12" fill="#181C24" stroke="#2B303C" stroke-width="1"/>
+      <rect x="0" y="16" width="3.5" height="30" rx="1.5" fill="#F0A32A"/>
+      <text x="20" y="29" fill="#F5F6F8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="19" font-weight="600">AI News</text>
+      <text x="20" y="51" fill="#9BA3B4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14.5">AIHOT Picks · Reports · Quota Resets</text>
+    </g>
+
+    <g transform="translate(42 180)">
+      <rect width="306" height="62" rx="12" fill="#181C24" stroke="#2B303C" stroke-width="1"/>
+      <rect x="0" y="16" width="3.5" height="30" rx="1.5" fill="#F0A32A"/>
+      <text x="20" y="29" fill="#F5F6F8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="19" font-weight="600">GitHub Boards</text>
+      <text x="20" y="51" fill="#9BA3B4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14.5">6 TrendShift Boards · Repo Atlas</text>
+    </g>
+
+    <g transform="translate(42 254)">
+      <rect width="306" height="62" rx="12" fill="#181C24" stroke="#2B303C" stroke-width="1"/>
+      <rect x="0" y="16" width="3.5" height="30" rx="1.5" fill="#566074"/>
+      <text x="20" y="29" fill="#F5F6F8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="19" font-weight="600">Routines &amp; Health</text>
+      <text x="20" y="51" fill="#9BA3B4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14.5">Countdowns · Multi-Screen Breaks</text>
+    </g>
+  </g>
+
+  <!-- Arrows: Left -> Center -->
+  <path d="M 352 137 L 396 172" fill="none" stroke="#F0A32A" stroke-width="2" marker-end="url(#arrow-amber)"/>
+  <path d="M 352 211 L 396 211" fill="none" stroke="#F0A32A" stroke-width="2" marker-end="url(#arrow-amber)"/>
+  <path d="M 352 285 L 396 250" fill="none" stroke="#6E788C" stroke-width="1.8" stroke-dasharray="4 4" marker-end="url(#arrow-slate)"/>
+
+  <!-- Column 2: Center Hub (x: 404..796) -->
+  <g id="col-hub">
+    <text x="408" y="92" fill="#F0A32A" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="17" font-weight="600">Native Workbench Hub</text>
+
+    <rect x="404" y="106" width="392" height="210" rx="14" fill="#171B24" stroke="#F0A32A" stroke-opacity="0.45" stroke-width="1.5"/>
+
+    <!-- Mortise-and-tenon corner ticks -->
+    <path d="M 404 128 L 404 114 Q 404 106 412 106 L 426 106" fill="none" stroke="#F0A32A" stroke-width="2.5"/>
+    <path d="M 796 294 L 796 308 Q 796 316 788 316 L 774 316" fill="none" stroke="#F0A32A" stroke-width="2.5"/>
+
+    <!-- Ctrl+K title -->
+    <text x="428" y="142" fill="#F0A32A" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="19.5" font-weight="700">Ctrl+K Command Palette</text>
+
+    <!-- Action pill 1 -->
+    <g transform="translate(426 160)">
+      <rect width="348" height="44" rx="10" fill="#202531" stroke="#32394A" stroke-width="1"/>
+      <text x="16" y="28" fill="#F5F6F8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16.5" font-weight="500">One-Click to Note  →  Markdown Notes</text>
+    </g>
+
+    <!-- Action pill 2 -->
+    <g transform="translate(426 214)">
+      <rect width="348" height="44" rx="10" fill="#202531" stroke="#32394A" stroke-width="1"/>
+      <text x="16" y="28" fill="#F5F6F8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16.5" font-weight="500">One-Click to Task  →  TODO &amp; Focus</text>
+    </g>
+
+    <!-- Engine strip -->
+    <g transform="translate(426 269)">
+      <rect width="348" height="32" rx="8" fill="#111319" stroke="#262B36" stroke-width="1"/>
+      <text x="174" y="21" text-anchor="middle" fill="#B6BCC8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14.5" font-weight="500">Go + Wails v2 Shell · 8 Pluggable Modules</text>
+    </g>
+  </g>
+
+  <!-- Arrows: Center -> Right -->
+  <path d="M 800 176 L 844 148" fill="none" stroke="#F0A32A" stroke-width="2" marker-end="url(#arrow-amber)"/>
+  <path d="M 800 211 L 844 211" fill="none" stroke="#6E788C" stroke-width="2" marker-end="url(#arrow-slate)"/>
+  <path d="M 800 246 L 844 274" fill="none" stroke="#6E788C" stroke-width="2" marker-end="url(#arrow-slate)"/>
+
+  <!-- Column 3: Local storage ~/.bailidesk/ (x: 852..1158) -->
+  <g id="col-storage">
+    <text x="856" y="92" fill="#22C55E" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="600">~/.bailidesk/ (Local Only)</text>
+
+    <g transform="translate(852 106)">
+      <rect width="306" height="62" rx="12" fill="#181C24" stroke="#2E3642" stroke-width="1"/>
+      <text x="18" y="29" fill="#F5F6F8" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="19" font-weight="600">baili-desk.db</text>
+      <text x="18" y="51" fill="#9BA3B4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14.5">Single-file DB · Encrypted Secrets</text>
+    </g>
+
+    <g transform="translate(852 180)">
+      <rect width="306" height="62" rx="12" fill="#181C24" stroke="#2E3642" stroke-width="1"/>
+      <text x="18" y="29" fill="#F5F6F8" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="19" font-weight="600">notes/assets/</text>
+      <text x="18" y="51" fill="#9BA3B4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14.5">Isolated Note Assets · Safe Delete</text>
+    </g>
+
+    <g transform="translate(852 254)">
+      <rect width="306" height="62" rx="12" fill="#181C24" stroke="#2E3642" stroke-width="1"/>
+      <text x="18" y="29" fill="#F5F6F8" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="19" font-weight="600">backups/*.zip</text>
+      <text x="18" y="51" fill="#9BA3B4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14.5">VACUUM INTO Backup · Rollback</text>
+    </g>
+  </g>
+</svg>

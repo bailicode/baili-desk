@@ -1,75 +1,284 @@
-<h1 align="center">
-  <img src="./manual/public/logo.svg" alt="Baili Workbench" width="120"><br>
-  Baili Workbench · BailiDesk
-</h1>
+<div align="center">
 
-<p align="center">
-  <a href="https://github.com/bailicode/baili-desk/actions/workflows/verify.yml"><img src="https://github.com/bailicode/baili-desk/actions/workflows/verify.yml/badge.svg" alt="Verify"></a>
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
-  <img src="https://img.shields.io/badge/Go-1.26%2B-00ADD8?logo=go" alt="Go 1.26+">
-  <img src="https://img.shields.io/badge/Vue-3-4FC08D?logo=vue.js" alt="Vue 3">
-  <img src="https://img.shields.io/badge/Wails-v2.16-e5352b" alt="Wails v2.16">
-  <img src="https://img.shields.io/badge/Windows-0078D4?logo=windows&logoColor=white" alt="Windows">
-  <img src="https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=white" alt="macOS">
-  <img src="https://img.shields.io/badge/Linux-FCC624?logo=linux&logoColor=black" alt="Linux">
+<p>
+  <img src="./assets/readme/hero.en.svg" width="100%" alt="Baili Workbench BailiDesk — Local-first, pluggable cross-platform desktop workbench" />
 </p>
 
-<p align="center"><b>Local-first — your data stays on your machine. One workbench for your entire digital life.</b></p>
-
-<p align="center">
-  <img src="./manual/public/images/en/home-dashboard.webp" alt="Baili Workbench home dashboard" width="1100">
+<p>
+  <strong><a href="https://github.com/bailicode/baili-desk/releases">Download</a></strong> ·
+  <strong><a href="https://desk.bailicode.com">Website</a></strong> ·
+  <strong><a href="https://desk-docs.bailicode.com/en/">Online Manual</a></strong> ·
+  <strong><a href="https://github.com/bailicode/baili-desk/issues">Issues</a></strong>
 </p>
 
-🌐 **Language / 语言 / 言語**：[简体中文](./README.md) · [English](./README.en.md) · [日本語](./README.ja.md)
+<p>
+  <a href="https://github.com/bailicode/baili-desk/stargazers"><img src="https://img.shields.io/github/stars/bailicode/baili-desk?style=flat-square&logo=github" alt="GitHub Stars" /></a>
+  <a href="https://github.com/bailicode/baili-desk/actions/workflows/verify.yml"><img src="https://img.shields.io/github/actions/workflow/status/bailicode/baili-desk/verify.yml?style=flat-square&label=CI" alt="Verify" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-F0A32A?style=flat-square" alt="License: Apache-2.0" /></a>
+  &nbsp;&nbsp;
+  <a href="./README.md">简体中文</a> · <strong>English</strong> · <a href="./README.ja.md">日本語</a>
+</p>
 
-> Author: **Baili (bailicode)** · Homepage: [desk.bailicode.com](https://desk.bailicode.com) · Email: [hi@bailicode.com](mailto:hi@bailicode.com) · License: [Apache-2.0](./LICENSE) (including [NOTICE](./NOTICE)) · [Disclaimer](./DISCLAIMER.md)
+<br />
 
-A local-first desktop workbench built on **Go + Wails v2 + Vue 3**: it brings **AI news, GitHub Boards, TODO / Cultivation / check-ins / Countdowns, Health Management, Notes, Investment Management and stock research, music and DLNA casting, and local system monitoring (processes / GPU / ports / traffic)** together in one place, with a global `Ctrl+K` Command Palette and one-click hot backup / startup restore. All personal data stays on your machine.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/english-v2_compressed.gif" />
+  <source media="(prefers-color-scheme: light)" srcset="./assets/readme/english-v2_compressed.gif" />
+  <img src="./manual/public/images/en/home-dashboard.webp" alt="Baili Workbench home dashboard real-app screenshot" width="100%" />
+</picture>
 
-📖 **Online user manual**: [https://desk-docs.bailicode.com/en/](https://desk-docs.bailicode.com/en/) (covers every module, a shortcut cheat sheet and high-resolution real-app screenshots; the workbench Status Bar, `Ctrl+K` Command Palette and "About" page all provide direct links)
+<p><sub>Automatically adapts to GitHub dark/light preview · In-app Dark / Light / Sunrise-Sunset auto theme switching</sub></p>
+
+</div>
 
 ---
 
-## 1. Core Modules and Features
+## Why BailiDesk?
 
-The left navigation supports toggling each module independently (hides its entry immediately and fully unloads its backend service on the next launch; see [ADR-0009](./docs/adr/0009-pluggable-modules.md)):
+Instead of juggling 30 browser tabs and a pile of separate desktop clients that each charge monthly subscriptions and idle with hundreds of MB of RAM, **Baili Workbench (BailiDesk)** uses **Go + Wails v2 + Vue 3** to consolidate your daily tools into one native desktop workbench — with data that stays solely on your machine.
+
+| Dimension | Scattered Tools / Browser Tabs | Traditional Electron Apps | **Baili Workbench · BailiDesk** |
+| :--- | :--- | :--- | :--- |
+| **Runtime** | Multi-tab memory bloat | Bundled full Chromium engine | **Native system WebView + single Go binary** |
+| **Data & Privacy** | Spread across clouds, forced sign-up | Mostly tied to account sync | **100% local-first**, single workbench DB in `~/.bailidesk/` |
+| **Bloat Control** | More tools mean more context switches | Everything loads; cannot trim | **8 pluggable business modules** — hide now, unload Go services on restart ([ADR-0009](./docs/adr/0009-pluggable-modules.md)) |
+| **Cross-Tool Flow** | Manual copy-paste of links | Siloed apps rarely connect | **`Ctrl+K` global hub**, one-click news / Board repo to Note or TODO |
+| **Cost & Backup** | Multiple monthly subscriptions | Restricted free tiers | **Free & Apache-2.0 open source**, built-in live hot backups |
+
+> Online user manual: [https://desk-docs.bailicode.com/en/](https://desk-docs.bailicode.com/en/) (full module guides, shortcut cheat sheet and high-resolution real-app screenshots; accessible directly from the Status Bar, `Ctrl+K` Command Palette and "About" page).
+
+---
+
+## Real-App Showcase
+
+> Every screenshot is captured from the live running client. Click any module title to jump straight to its online manual page.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <b><a href="https://desk-docs.bailicode.com/en/modules/dashboard">Global Command Palette (Ctrl+K)</a></b><br />
+      <sub>Jump between pages, create Notes and TODOs, and search across Notes / TODOs / Favorites / AI News / holdings.</sub><br /><br />
+      <img src="./manual/public/images/en/command-palette.webp" alt="Global Command Palette" />
+    </td>
+    <td width="50%" valign="top">
+      <b><a href="https://desk-docs.bailicode.com/en/modules/ai-news">AI News &amp; Quota Reset Monitoring</a></b><br />
+      <sub>Connects directly to AIHOT editor's picks, Top 10 hot-event timelines, daily/weekly/monthly reports and AI coding quota alerts.</sub><br /><br />
+      <img src="./manual/public/images/en/ainews-hot.webp" alt="AI News hot events" />
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <b><a href="https://desk-docs.bailicode.com/en/modules/github-trends">GitHub Boards &amp; Repo Atlas</a></b><br />
+      <sub>Built-in collector for TrendShift's 6 periodic Boards, historical rank deltas, multi-model AI summaries, Repo Atlas and Favorites.</sub><br /><br />
+      <img src="./manual/public/images/en/trend-atlas.webp" alt="GitHub Repo Atlas" />
+    </td>
+    <td width="50%" valign="top">
+      <b><a href="https://desk-docs.bailicode.com/en/modules/todo">TODO, Check-ins, Countdowns &amp; Cultivation</a></b><br />
+      <sub>List/board/tree tasks, focus timer, solar/lunar Countdowns, habit heatmaps, Spirit Stone &amp; Cultivation Ledger and Badge Wall.</sub><br /><br />
+      <img src="./manual/public/images/en/todo-board.webp" alt="TODO Board" />
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <b><a href="https://desk-docs.bailicode.com/en/modules/notes">Freeform Markdown Notes</a></b><br />
+      <sub>Live preview, automatic TOC, full-text Tag search, isolated local Note Asset storage and one-click conversion from news and Boards.</sub><br /><br />
+      <img src="./manual/public/images/en/notes-editor.webp" alt="Markdown Notes editor" />
+    </td>
+    <td width="50%" valign="top">
+      <b><a href="https://desk-docs.bailicode.com/en/modules/investment">Investment Management &amp; Stock Research Desk</a></b><br />
+      <sub>Cross-platform holdings &amp; NAV snapshots, Market Barometer, sector heatmap, stock screener and AI research records with return tracking.</sub><br /><br />
+      <img src="./manual/public/images/en/stock-detail.webp" alt="Stock Research Desk" />
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <b><a href="https://desk-docs.bailicode.com/en/modules/health">Health Management &amp; Multi-Screen Forced Breaks</a></b><br />
+      <sub>Staggered sedentary/hydration/eye-care schedules, multi-monitor forced lock with global key blocking, idle reset and 7-day stats.</sub><br /><br />
+      <img src="./manual/public/images/en/health-overview.webp" alt="Health Management overview" />
+    </td>
+    <td width="50%" valign="top">
+      <b><a href="https://desk-docs.bailicode.com/en/modules/music">Music Module &amp; DLNA Casting</a></b><br />
+      <sub>Music discovery, immersive Word Lyrics, Playback Resume across restarts, hideable persistent bottom Player Bar and LAN DLNA casting.</sub><br /><br />
+      <img src="./manual/public/images/en/music-player.webp" alt="Music player page" />
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary><b>Expand to view: System Tools (Processes / Traffic), Light Theme &amp; Pluggable Module Settings</b></summary>
+
+<br />
+
+<table>
+  <tr>
+    <td width="50%"><b>Process Monitoring with AI Software-Name Annotations</b><br /><img src="./manual/public/images/en/system-processes.webp" alt="Process monitoring" /></td>
+    <td width="50%"><b>Physical NIC Real-Time Traffic &amp; TCP Connections</b><br /><img src="./manual/public/images/en/system-traffic.webp" alt="Traffic monitoring" /></td>
+  </tr>
+  <tr>
+    <td width="50%"><b>Light Paper Theme</b><br /><img src="./manual/public/images/en/theme-light.webp" alt="Light paper theme" /></td>
+    <td width="50%"><b>Pluggable Modules &amp; Workspace Settings</b><br /><img src="./manual/public/images/en/settings-workspace.webp" alt="Pluggable module settings" /></td>
+  </tr>
+</table>
+
+</details>
+
+<details>
+<summary><b>Expand to view: Full Capability List of All 10 Navigation Groups</b></summary>
+
+<br />
+
+Eight business groups in the left navigation can be toggled independently (entry hides immediately and backend services fully unload on next launch; see [ADR-0009](./docs/adr/0009-pluggable-modules.md)). "Home Dashboard" and "System Management" remain always visible:
 
 | Group | Pages and capabilities |
 | --- | --- |
-| **Home Dashboard** | Daily poem, today's TODOs, check-in progress, AI news brief, Now Playing Card, and whole-machine plus workbench resource usage (Working Set memory / CPU / GPU) |
+| **Home Dashboard** | Daily poem, today's TODOs, check-in progress, imminent Countdowns, AI news brief, Now Playing Card, Market Barometer snapshot, and whole-machine plus workbench resource usage (Working Set memory / CPU / GPU) |
 | **AI News** | Latest AI news, today's AI daily, hot AI event tracking, and model / quota reset monitoring (desktop push notifications supported; connects directly to the AIHOT public API with caching) |
-| **TODO and Cultivation** | Hierarchical tasks and focus timing, statistics reports, standalone habit check-ins (make-up check-ins / milestone credits), cultivation Realms / Spirit Stones / Cultivation Ledger, Reward redemption and Badge Wall |
+| **TODO** | Hierarchical tasks and focus timing, statistics reports, standalone habit check-ins (make-up check-ins / milestone credits), solar &amp; lunar Countdowns (with custom recurrence and multi-tier tray alerts; see [ADR-0011](./docs/adr/0011-countdown-module.md)), calendar overview, cultivation Realms / Spirit Stones / Cultivation Ledger, Reward redemption and Badge Wall |
 | **Notes** | Freeform Markdown notes, Tag search, local Note Asset management (`notes/assets/`), Recycle Bin, and cross-module "Convert to Note" integration |
-| **Investment Management** | Holdings management and return tracking, historical NAV snapshots, AI in-depth analysis reports, and a market-wide read-only A-share Stock Market with industry graph (Stock Market / Watchlist) |
+| **Investment Management** | Holdings management and return tracking, historical NAV snapshots, Holding Analysis Reports; read-only Stock Market research workbench (Market Barometer, market segments &amp; concept themes, 7×24 news feed, market-wide screener, Watchlist, Stock Research Desk and Stock AI Research Records) |
 | **Health Management** | Multi-task scheduling for sedentary / hydration / eye-care and custom reminders (interval cycles / daily fixed times), staggered multiple alarms to prevent chained breaks, forced multi-monitor screen lock and global keyboard interception, lock-screen media handling, 3 built-in chimes and custom audio, smart idle-detection reset, and last-7-day break statistics |
 | **Music Module** | Music discovery, player page (Word Lyrics), Playlists, search, Liked Tracks, persistent bottom Player Bar, Playback Resume across restarts, and LAN DLNA casting |
 | **GitHub Boards** | TrendShift's six Boards (daily / weekly / monthly / yearly / live mentions / GitHub trending) + Repo Atlas + repo Favorites; built-in Go collector, multi-model AI Chinese interpretations and historical ranking context |
-| **System Tools** | Process monitoring (AI Chinese software-name annotation), port usage, GPU monitoring and hardware specs |
-| **System Management** | Basic settings (multi-model AI candidates and rate-limit failover, module toggling, automatic sunrise/sunset theme switching, AI news notifications, workbench hot backup and restore), About |
+| **System Tools** | Deduplicated physical NIC real-time traffic waveforms and per-process TCP connections, process monitoring (AI Chinese software-name annotation), port usage, GPU monitoring and hardware specs |
+| **System Management** | General Settings (multi-model AI candidates and rate-limit failover, module toggling, automatic sunrise/sunset theme switching, AI news notifications, workbench hot backup and restore), About |
 
-Global interaction highlights:
-
-- **`Ctrl+K` global Command Palette**: jump between pages, create a Note / quick TODO, and search across Notes / TODOs / Favorites / AI News.
-- **Cross-module integration**: AI News and GitHub Boards support one-click "Convert to Note / Convert to TODO" with automatic navigation to the target.
-- **Hot backup and safe restore**: uses SQLite `VACUUM INTO` to hot-export a complete ZIP (workbench DB + `config.yaml` + `notes/assets/`); restore uses a startup staging-and-replace mechanism and keeps a safe rollback copy.
+</details>
 
 ---
 
-## 2. Tech Stack
+## Download & 2-Minute Quick Start
 
-The desktop side is **Go + Wails v2** (`github.com/wailsapp/wails/v2` v2.16); CLI / config / logging use `spf13/cobra`, `spf13/viper` and `rs/zerolog`, and the local store is pure-Go, CGO-free `modernc.org/sqlite` (with `samber/lo`). The frontend is **Vue 3** (`<script setup lang="ts">`) + Pinia + Vite, with Element Plus (registered on demand in `src/plugins/element-plus.ts`), TailwindCSS and ECharts for UI and visualization.
+Visit [**GitHub Releases**](https://github.com/bailicode/baili-desk/releases) to download prebuilt packages for your platform (**Windows / macOS / Linux × 2 architectures, 6 targets and 10 artifacts in total**):
+
+| Platform | Architecture | Recommended Installer | Portable / Archive |
+| :--- | :--- | :--- | :--- |
+| **Windows** | `amd64` (x64) / `arm64` | `BailiDesk-windows-<arch>-Setup.exe` | `BailiDesk-windows-<arch>.zip` |
+| **macOS** | `arm64` (Apple Silicon M series) / `amd64` (Intel) | `BailiDesk-macos-<arch>.dmg` | `BailiDesk-macos-<arch>.zip` |
+| **Linux** | `amd64` (x86_64) / `arm64` (aarch64) | — | `BailiDesk-linux-<arch>.tar.gz` (binary, `BailiDesk.desktop` and icons) |
+
+### First-Launch Notes
+
+- **Windows**: requires WebView2 Runtime (included with Windows 11). Installer and portable builds share `%USERPROFILE%\.bailidesk\`; uninstalling preserves your data.
+- **macOS**: current builds are not Apple-notarized. If Gatekeeper blocks first launch, right-click and choose "Open", or run once in Terminal:
+  ```bash
+  xattr -cr /Applications/BailiDesk.app
+  ```
+- **Linux**: make sure `libgtk-3` and `libwebkit2gtk-4.1` are installed before running (Ubuntu / Debian):
+  ```bash
+  sudo apt install libgtk-3-0t64 libwebkit2gtk-4.1-0
+  # On older Ubuntu / Debian without the t64 package name, use libgtk-3-0 instead
+  ```
+- **Automatic updates**: enabled by default; checks GitHub for the latest stable release ~10s after launch and every 6 hours. After confirmation it downloads, verifies with the release's `SHA256SUMS.txt`, installs for the current platform, and restarts. Disable anytime under **General Settings → Workspace & UI**.
+
+### 2-Minute Quick Start
+
+1. **Press `Ctrl+K` (`⌘K` on macOS)**: jump between pages, create a Note or TODO, search across the entire workbench DB, or open the online manual.
+2. **Trim your workbench**: under `System Management → General Settings → Workspace & UI`, toggle off modules you don't need — entries vanish immediately and their backend services unload on the next launch.
+3. **Connect an AI model (optional)**: under `General Settings → AI Models`, add any OpenAI-compatible / Anthropic / Gemini key to unlock AI Board summaries, software-name annotations and Stock AI Research Records. All core local features work fully without a key.
 
 ---
 
-## 3. Quick Start
+## Local-First Architecture & Cross-Module Flow
+
+<p align="center">
+  <img src="./assets/readme/workbench-flow.en.svg" width="100%" alt="Baili Workbench cross-module workflow and local-first storage loop diagram" />
+</p>
+
+- **Zero uploads, zero accounts**: all personal data, API keys and login credentials live exclusively on your machine under `~/.bailidesk/` (`%USERPROFILE%\.bailidesk\` on Windows) — never in the installation directory. This project collects and uploads zero user data.
+- **Zero-downtime hot backups**: uses SQLite `VACUUM INTO` to hot-export a complete ZIP (workbench DB + `config.yaml` + `notes/assets/`) in the background without interrupting your work.
+- **Safe rollback restore**: restore uses a startup staging-and-replace mechanism and keeps a safe rollback copy in case you need to revert.
+
+<details>
+<summary><b>Expand to view: ~/.bailidesk/ local directory layout & config load priority</b></summary>
+
+<br />
+
+All mutable data lives in the current user's home directory `~/.bailidesk/` (on Windows, `%USERPROFILE%\.bailidesk\`):
+
+```text
+~/.bailidesk/
+├── baili-desk.db              # workbench DB: settings / secrets / Notes / TODO / Cultivation / check-ins / Countdowns / investments / Favorites / Boards
+├── config.yaml                # local config (the Settings page writes back the trendshift and db sections)
+├── process-names.zh.json      # cache of Chinese process names
+├── notes/assets/              # local image assets referenced by Notes
+├── backups/                   # exported workbench hot backups and staging area for restore
+├── logs/                      # baili-desk.log / crash.log / startup.log
+└── .migration.json            # marker for automatic legacy-layout migration
+```
+
+Configuration load order (later entries override earlier ones):
+
+1. Built-in defaults;
+2. Config file: explicitly specified with `--config`; otherwise searched in order at `~/.bailidesk/config.yaml` → `./config.yaml` → `./configs/config.yaml`;
+3. Environment variables (prefix `BAILI_WORK_`, levels joined with `_`, for example `BAILI_WORK_DB_SQLITEPATH`).
+
+On first launch, if `~/.bailidesk/config.yaml` is missing or empty, the app generates it from the embedded template `internal/config/config.example.yaml`. Runtime preferences such as the interface theme, module toggles, AI candidates and encryption keys are persisted uniformly in the workbench DB's `settings` / `secrets` tables.
+
+</details>
+
+---
+
+## Essential Shortcuts
+
+| Action / Shortcut | Behavior |
+| --- | --- |
+| `Ctrl + K` / `⌘K` | Open the global Command Palette (jump to pages, create a Note / TODO, cross-module search) |
+| `Ctrl + B` / `⌘B` | Collapse / expand the left navigation sidebar (hover popover submenus when collapsed) |
+| `Ctrl + W` / `⌘W` / middle mouse button | Close the current or a specified tab (the Dashboard is pinned and cannot be closed) |
+| `Ctrl + ,` / `⌘,` | Quickly open "System Management → General Settings" |
+| `Ctrl + Tab` / `Ctrl + 1..9` | Switch to the previous / next tab or to a tab by index |
+| Right-click a tab / drag | Close current / others / all / left / right; drag to reorder |
+
+---
+
+## FAQ
+
+<details>
+<summary><b>Do unused modules (like Investments or Music) keep consuming background memory?</b></summary>
+
+No. Once you toggle off a module under "System Management → General Settings", its sidebar entry hides immediately and the Go backend skips initializing its services and background tasks on the next launch (see [ADR-0009](./docs/adr/0009-pluggable-modules.md)). Existing data is safely preserved and never deleted.
+
+</details>
+
+<details>
+<summary><b>Can I use BailiDesk without configuring an AI API key?</b></summary>
+
+Yes. The Dashboard, TODO / check-ins / Countdowns, Markdown Notes, Health forced breaks, Music &amp; DLNA casting, system monitors, basic quotes and Board browsing all work without an AI key. Your configured key is only called when you trigger AI Board interpretations, in-depth stock research or software-name annotations.
+
+</details>
+
+<details>
+<summary><b>How do I migrate my data to a new computer?</b></summary>
+
+Click "Export Hot Backup" in Settings to create a ZIP archive. Install BailiDesk on the new machine, import that ZIP and restart (or copy the `~/.bailidesk/` directory directly).
+
+</details>
+
+<details>
+<summary><b>macOS says "developer cannot be verified" or "app is damaged". How do I fix it?</b></summary>
+
+Current release binaries are not Apple-notarized yet. Right-click the app and choose "Open", or run `xattr -cr /Applications/BailiDesk.app` once in Terminal to launch normally.
+
+</details>
+
+---
+
+## Developer Guide
+
+<details>
+<summary><b>Expand to view: Tech stack, building from source, CLI flags, UI topology & extension guide</b></summary>
+
+### Tech Stack
+
+The desktop side is **Go + Wails v2** (`github.com/wailsapp/wails/v2` v2.17.3); CLI / config / logging use `spf13/cobra`, `spf13/viper` and `rs/zerolog`, and the local workbench DB is pure-Go, CGO-free `modernc.org/sqlite` (with `samber/lo`). The frontend is **Vue 3** (`<script setup lang="ts">`) + Pinia + Vite, with Element Plus (registered on demand in `src/plugins/element-plus.ts`), TailwindCSS and ECharts for UI and visualization.
 
 ### Prerequisites
 
-- **Go 1.26+** (matching `go 1.26.0` in `go.mod`)
+- **Go 1.26+** (matching `go 1.26.12` in `go.mod`)
 - **Node.js 18+** (CI uses Node 22)
-- **Wails CLI v2.16.0** (must match `go.mod` exactly):
+- **Wails CLI v2.17.3** (must match `go.mod` exactly):
   ```bash
-  go install github.com/wailsapp/wails/v2/cmd/wails@v2.16.0
+  go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.3
   ```
 - **Platform system dependencies**:
   - **Windows**: WebView2 Runtime (included with Windows 11)
@@ -91,7 +300,7 @@ CGO_CFLAGS="-arch x86_64" CGO_LDFLAGS="-arch x86_64" wails build -platform darwi
 # Linux (WebKit2GTK 4.1):
 wails build -tags webkit2_41
 
-# Full local self-check (convention gates + go vet/test + vue-tsc + vitest + vite build)
+# Full local self-check (convention gates + go vet/test + vue-tsc + test + vite build)
 ./scripts/check.ps1
 ```
 
@@ -106,26 +315,23 @@ npm run dev        # pure browser preview mode (automatically enables api/previe
 
 > The frontend Vite `outDir` points to `../internal/web/dist` because `go:embed` does not support `..` paths.
 
-### Online Manual
+### Five-Zone Desktop UI Topology & View Caching
 
-The manual source lives in `manual/` (VitePress) and is auto-deployed on every push to `main` to Cloudflare Pages ([cf-pages-manual.yml](./.github/workflows/cf-pages-manual.yml) → [desk-docs.bailicode.com](https://desk-docs.bailicode.com)) as well as GitHub Pages ([pages.yml](./.github/workflows/pages.yml)).
+```text
+┌────────────┬──────────────────────────────────────────────────────────────┐
+│            │ TabBar         multi-tabs + right-click menu + drag reorder  │
+│ AppSidebar ├──────────────────────────────────────────────────────────────┤
+│ brand row +│ ViewContainer  content area (weighted KeepAlive cache)       │
+│ 2-level nav│                                                              │
+│ focus timer│              [Ctrl+K] CommandPalette overlay                 │
+│            ├──────────────────────────────────────────────────────────────┤
+│            │ PlayerBar      global bottom bar (hideable, keeps playing)   │
+├────────────┴──────────────────────────────────────────────────────────────┤
+│ AppStatusBar  current view / machine resources / player toggle / tray     │
+└───────────────────────────────────────────────────────────────────────────┘
+```
 
-### Packaging and Release
-
-Official packaging is automated with GitHub Actions ([.github/workflows/build.yml](./.github/workflows/build.yml)), covering **Windows / macOS / Linux × two architectures (6 targets, 10 artifacts in total)**:
-
-| Platform | Architecture | Artifacts |
-| --- | --- | --- |
-| **Windows** | `amd64` (x64) / `arm64` | Inno Setup installer `BailiDesk-windows-<arch>-Setup.exe` + portable archive `BailiDesk-windows-<arch>.zip` |
-| **macOS** | `arm64` (Apple Silicon M series) / `amd64` (Intel) | disk image `BailiDesk-macos-<arch>.dmg` + app bundle `BailiDesk-macos-<arch>.zip` |
-| **Linux** | `amd64` (x86_64) / `arm64` (aarch64) | archive `BailiDesk-linux-<arch>.tar.gz` (executable, `BailiDesk.desktop` and icons) |
-
-- **Tag-based release**: `git tag v1.1.0 && git push origin v1.1.0` automatically builds all 6 targets and creates a GitHub Release with all 10 assets uploaded.
-- **Automatic updates**: enabled by default; checks GitHub for the latest stable release ~10s after launch and every 6 hours. After confirmation it downloads, verifies with the release's `SHA256SUMS.txt`, installs for the current platform, and restarts. The check can be disabled under General Settings → Workspace & UI.
-- **macOS first-launch prompt**: if Gatekeeper blocks the unsigned and unnotarized app, run `xattr -cr /Applications/BailiDesk.app` once in Terminal, or right-click and choose "Open".
-- **Linux runtime dependencies**: requires system-installed `libgtk-3` and `libwebkit2gtk-4.1` (Ubuntu/Debian: `sudo apt install libwebkit2gtk-4.1-0`).
-- **Generate a Windows installer locally**: run `scripts\dev.cmd build installer` (or `make package`); requires Inno Setup 6 (`iscc`), with the script located at `build/installer.iss`. Each build output directory also gets a `SHA256SUMS.txt` (`build/bin/` for the app, `build/Output/` for the installer).
-- **Data directory**: every distribution format on all three platforms reads and writes `~/.bailidesk/` (on Windows, `%USERPROFILE%\.bailidesk\`); user data is preserved on uninstall.
+The view container uses a weighted `<KeepAlive>` budget with idle hibernation (`touchWeightedTabCache` / `evictIdleTabs` in `ViewContainer.vue`), paired with `useTabActive` to pause polling and dispose ECharts instances when switching away; unsaved drafts are protected by `stores/drafts.ts`.
 
 ### Command-Line Arguments
 
@@ -136,71 +342,19 @@ BailiDesk --debug                # debug mode (log level lowered to debug)
 BailiDesk version                # print version information
 ```
 
----
+### Online Manual & Official Packaging / Release
 
-## 4. Interface Structure and Shortcuts
+- **Online manual**: source lives in `manual/` (VitePress) and auto-deploys on push to `main` via [cf-pages-manual.yml](./.github/workflows/cf-pages-manual.yml) to Cloudflare Pages ([desk-docs.bailicode.com](https://desk-docs.bailicode.com)), alongside [pages.yml](./.github/workflows/pages.yml) for GitHub Pages dual deployment.
+- **CI official packaging**: automated via GitHub Actions ([.github/workflows/build.yml](./.github/workflows/build.yml)), covering Windows / macOS / Linux × 2 architectures (6 targets, 10 artifacts).
+- **Tag-based release**: `git tag v1.1.0 && git push origin v1.1.0` automatically builds all 6 targets and creates a GitHub Release with all 10 assets uploaded.
+- **Local Windows installer**: run `scripts\dev.cmd build installer` (or `make package`); requires Inno Setup 6 (`iscc`) with `build/installer.iss`. Outputs include `SHA256SUMS.txt` (`build/bin/` for the app, `build/Output/` for the installer).
 
-```text
-┌──────────────────┬──────────────────────────────────────────────────────────────────────────────┐
-│                  │ TabBar  multi-tabs + right-click menu + drag-to-reorder                      │
-├ AppSidebar       ┼──────────────────────────────────────────────────────────────────────────────┤
-│ brand row +      │ ViewContainer  content area (<KeepAlive :max="6">)                           │
-│ two-level nav +  │                                                                              │
-│ focus timer card │ [Ctrl+K] CommandPalette overlay                                              │
-├                  ┼──────────────────────────────────────────────────────────────────────────────┤
-│                  │ PlayerBar  global bottom bar (can be hidden without stopping playback)       │
-├─────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ AppStatusBar  current view / machine resources / player toggle / tray & quit                    │
-└─────────────────────────────────────────────────────────────────────────────────────────────────┘
-```
-
-### Common Shortcuts and Tab Interactions
-
-| Action / Shortcut | Behavior |
-| --- | --- |
-| `Ctrl + K` / `⌘K` | Open the global Command Palette (jump to pages, create a Note / TODO, cross-module search) |
-| `Ctrl + B` / `⌘B` | Collapse / expand the left navigation sidebar (native popover submenus on hover when collapsed) |
-| `Ctrl + W` / `⌘W` / middle mouse button | Close the current or a specified tab (the Dashboard is pinned and cannot be closed) |
-| `Ctrl + ,` / `⌘,` | Quickly open "System Management → Settings" |
-| `Ctrl + Tab` / `Ctrl + 1..9` | Switch to the previous / next tab or to a tab by index |
-| Right-click a tab / drag | Close current / others / all / left / right; drag to reorder |
-| State retention | `<KeepAlive :max="6">` caches the 6 most recently used views by LRU; `useTabActive` pauses polling when you switch away; unsaved drafts are protected by `stores/drafts.ts` |
-
----
-
-## 5. Extension Guide
+### Extension Guide
 
 - **Adding a page**: create a component in `frontend/src/views/` → register it for lazy loading in `frontend/src/views/registry.ts` via `defineAsyncComponent` → declare a page node with the same `viewKey` in `internal/navigation/defaults.go` or the corresponding module's `Nodes()` (if adding a top-level module, also register it in `internal/modules`; see [ADR-0009](./docs/adr/0009-pluggable-modules.md)). An unregistered `viewKey` falls back to `PlaceholderView` instead of a blank screen; add any newly used Element Plus components / icons to `frontend/src/plugins/element-plus.ts`.
 - **Adding a Go API**: add an exported method to `*App` under `internal/app/` → run `wails generate module` to sync `frontend/wailsjs/` → call the binding from a wrapper in `frontend/src/api/`. **Do not** use `fetch` to connect directly to the local service.
 
----
-
-## 6. User Data Directory and Configuration
-
-All mutable data lives in the current user's home directory `~/.bailidesk/` (on Windows, `%USERPROFILE%\.bailidesk\`), never in the installation directory:
-
-```text
-~/.bailidesk/
-├── baili-desk.db              # workbench DB: settings / secrets / Notes / TODO / Cultivation / check-ins / investments / Favorites / Boards
-├── config.yaml                # local config (the Settings page writes back the trendshift and db sections)
-├── process-names.zh.json      # cache of Chinese process names
-├── notes/assets/              # local image assets referenced by Notes
-├── backups/                   # exported workbench hot backups and staging area for restore
-├── logs/                      # baili-desk.log / crash.log / startup.log
-└── .migration.json            # marker for automatic legacy-layout migration
-```
-
-Configuration load order (later entries override earlier ones):
-
-1. Built-in defaults;
-2. Config file: explicitly specified with `--config`; otherwise searched in order at `~/.bailidesk/config.yaml` → `./config.yaml` → `./configs/config.yaml`;
-3. Environment variables (prefix `BAILI_WORK_`, levels joined with `_`, for example `BAILI_WORK_DB_SQLITEPATH`).
-
-On first launch, if `~/.bailidesk/config.yaml` is missing or empty, the app generates it from the embedded template `internal/config/config.example.yaml`. Runtime preferences such as the interface theme, module toggles, AI candidates and encryption keys are persisted uniformly in the workbench DB's `settings` / `secrets` tables.
-
----
-
-## 7. GitHub Boards (TrendShift) Module
+### GitHub Boards (TrendShift) Module
 
 There are 8 pages under the "GitHub Boards" group in the sidebar:
 
@@ -209,15 +363,40 @@ There are 8 pages under the "GitHub Boards" group in the sidebar:
 
 Data pipeline: the built-in Go collector `internal/collector` scrapes TrendShift's six Boards into the workbench DB's `snapshots` table, AI interpretations go into the `repo_profiles` table, and `internal/trendshift` reads the workbench DB directly to compute historical context (`is_new`, `times_listed`, `prev_rank`, `rank_change`, `last_seen_date`).
 
----
-
-## 8. Specifications and Reference Documents
+### Specifications and Reference Documents
 
 Domain terminology is in [docs/GLOSSARY.md](./docs/GLOSSARY.md), and architecture decisions are in [docs/adr/](./docs/adr/).
 
-## 9. References, Data Sources and Open-Source Licenses
+</details>
 
-The project's self-developed source code is open-sourced under the **[Apache License 2.0](./LICENSE)** (`Copyright 2026 Baili (bailicode)`); redistributions or derivative works must retain the **[NOTICE](./NOTICE)** attribution statement in accordance with Section 4(d) of the license. For complete third-party copyright notices, excerpts of upstream `NOTICE` files and the boundaries of interface terms, see **[THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)**.
+---
+
+## Community, License & Compliance
+
+- Author: **Baili (bailicode)** · Product homepage: [desk.bailicode.com](https://desk.bailicode.com) · Email: [hi@bailicode.com](mailto:hi@bailicode.com)
+- Found a bug or have a module idea? Open a [GitHub Issue](https://github.com/bailicode/baili-desk/issues); report security vulnerabilities privately following [SECURITY.md](./.github/SECURITY.md).
+- **Open-source license**: this project's self-developed source code is licensed under [**Apache License 2.0**](./LICENSE) (`Copyright 2026 Baili (bailicode)`). Redistributions or derivative works must retain the [**NOTICE**](./NOTICE) attribution statement under Section 4(d); the names "Baili", "Baili Workbench" and "BailiDesk" and original icons belong to the author under Section 6.
+- **Third-party boundaries**: complete third-party copyrights, upstream `NOTICE` excerpts and API terms boundaries live in [**THIRD_PARTY_NOTICES.md**](./THIRD_PARTY_NOTICES.md). External data is fetched only on demand from the user's machine; this repository never hosts, mirrors or redistributes third-party raw data.
+- **Disclaimer**: this software is free, open source and provided "AS IS"; market quotes and AI research analysis **absolutely do not constitute any investment advice**, health reminders **do not constitute any medical diagnosis or treatment advice**, and strict screen lock / process termination involve high-privilege system operations — use with care. Full terms are in [**DISCLAIMER.md**](./DISCLAIMER.md) (also available offline anytime on "System Management → About").
+
+<div align="center">
+
+<br />
+
+<a href="https://www.star-history.com/#bailicode/baili-desk&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=bailicode/baili-desk&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=bailicode/baili-desk&type=Date" />
+    <img alt="BailiDesk Star History Chart" src="https://api.star-history.com/svg?repos=bailicode/baili-desk&type=Date" width="600" />
+  </picture>
+</a>
+
+</div>
+
+<br />
+
+<details>
+<summary><b>Expand to view: Referenced projects, external data source boundaries & full disclaimer principles</b></summary>
 
 ### 1. Projects Referenced and Used for Inspiration
 
@@ -246,9 +425,7 @@ All external services below are only requested on demand from the user's local m
 - **License boundary**: the [Apache License 2.0](./LICENSE) covers only this project's original source code and **does not apply to** the third-party online data, website content, audio streams or external services described above. All Go / frontend open-source dependencies compiled into the binary are under MIT / Apache-2.0 / BSD permissive licenses (see [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)).
 - **Trademarks and personal IP protection**: under Section 6 of Apache-2.0, the names "Baili", "Baili Workbench" and "BailiDesk" and the original icons are owned by the author **Baili (bailicode)**. Modified redistributions must retain [NOTICE](./NOTICE) and must not be released or promoted in the name of the official project.
 
----
-
-## 10. Disclaimer
+### 4. Disclaimer Core Principles
 
 For the full terms, please read **[DISCLAIMER.md](./DISCLAIMER.md)** (the complete text is also available offline at any time on the "System Management → About" page inside the app). Using this software means you understand and agree to the following core principles:
 
@@ -259,3 +436,4 @@ For the full terms, please read **[DISCLAIMER.md](./DISCLAIMER.md)** (the comple
 5. **Local data and privacy**: all personal data, API keys and login credentials are stored only on your machine in `~/.bailidesk/`; this project does not collect or upload user data. Please protect your local machine and perform regular hot backups.
 6. **Infringement feedback and contact**: if any rights holder considers a reference or interface call in this project inappropriate, please contact **[hi@bailicode.com](mailto:hi@bailicode.com)** or file a [GitHub Issue](https://github.com/bailicode/baili-desk/issues). We will correct it or take it down as soon as possible after verification.
 
+</details>

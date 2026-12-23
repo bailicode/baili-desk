@@ -1,0 +1,149 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="380" viewBox="0 0 1200 380" role="img" aria-labelledby="hero-title hero-desc">
+  <title id="hero-title">Baili Workbench BailiDesk</title>
+  <desc id="hero-desc">A local-first, pluggable cross-platform desktop workbench bringing AI news, GitHub Boards, tasks and cultivation, Markdown Notes, investing and stock research, health lock-screen, music casting, and system tools into one Go + Wails v2 + Vue 3 native desktop app. All data stays in ~/.bailidesk/.</desc>
+  <defs>
+    <linearGradient id="canvas-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#151820"/>
+      <stop offset="100%" stop-color="#0C0D10"/>
+    </linearGradient>
+    <linearGradient id="logo-tile-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1E222B"/>
+      <stop offset="100%" stop-color="#101217"/>
+    </linearGradient>
+    <radialGradient id="amber-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#F0A32A" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#F0A32A" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="panel-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#171A22"/>
+      <stop offset="100%" stop-color="#12141A"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Base obsidian canvas (high contrast on both GitHub Light & Dark) -->
+  <rect x="0.75" y="0.75" width="1198.5" height="378.5" rx="24" fill="url(#canvas-bg)" stroke="#2A2E38" stroke-width="1.5"/>
+
+  <!-- Subtle architectural corner glow tied to the amber local core -->
+  <circle cx="84" cy="76" r="140" fill="url(#amber-glow)"/>
+
+  <!-- Subtle architectural mortise-and-tenon grid cue -->
+  <path d="M 632 48 L 632 332" stroke="#222630" stroke-width="1" stroke-dasharray="4 6"/>
+
+  <!-- Left column: Identity + value proposition + status bar -->
+  <g id="identity-block">
+    <!-- Exact BailiDesk logo mark from manual/public/logo.svg (scaled to 56x56) -->
+    <g transform="translate(52 44) scale(0.35)">
+      <rect x="0" y="0" width="160" height="160" rx="36" fill="url(#logo-tile-bg)"/>
+      <rect x="1.5" y="1.5" width="157" height="157" rx="34.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="3"/>
+      <g transform="translate(80 80) scale(0.78) translate(-80 -80)">
+        <path fill="#F5F6F8" d="M 30 92 A 4 4 0 0 1 26 88 L 26 60 A 34 34 0 0 1 60 26 L 130 26 A 4 4 0 0 1 134 30 L 134 46 A 4 4 0 0 1 130 50 L 60 50 A 10 10 0 0 0 50 60 L 50 88 A 4 4 0 0 1 46 92 Z"/>
+        <path fill="#F5F6F8" d="M 130 68 A 4 4 0 0 1 134 72 L 134 100 A 34 34 0 0 1 100 134 L 30 134 A 4 4 0 0 1 26 130 L 26 114 A 4 4 0 0 1 30 110 L 100 110 A 10 10 0 0 0 110 100 L 110 72 A 4 4 0 0 1 114 68 Z"/>
+        <circle fill="#F0A32A" cx="80" cy="80" r="14"/>
+      </g>
+    </g>
+
+    <!-- Eyebrow metadata -->
+    <circle cx="132" cy="72" r="4" fill="#F0A32A"/>
+    <text x="146" y="78" fill="#828A99" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="16" font-weight="500" letter-spacing="0.8">LOCAL-FIRST · GO + WAILS V2 + VUE 3</text>
+
+    <!-- Display title -->
+    <text x="52" y="168" fill="#F5F6F8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="42" font-weight="700" letter-spacing="-0.5">Baili Workbench</text>
+    <text x="420" y="166" fill="#F0A32A" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="24" font-weight="600" letter-spacing="0.2">BailiDesk</text>
+
+    <!-- Concise value proposition (2 explicit lines) -->
+    <text x="52" y="220" fill="#D4D8E0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="18.5" font-weight="400">AI news, GitHub Boards, tasks, notes, investing &amp; monitors</text>
+    <text x="52" y="256" fill="#D4D8E0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="18.5" font-weight="400">in one local-first, pluggable native desktop workbench.</text>
+
+    <!-- Bottom AppStatusBar-inspired trust pill -->
+    <g id="status-bar" transform="translate(52 296)">
+      <rect x="0" y="0" width="560" height="44" rx="10" fill="#14161C" stroke="#2A2E38" stroke-width="1"/>
+      <circle cx="20" cy="22" r="5" fill="#22C55E"/>
+      <text x="34" y="27" fill="#E4E6EB" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14.5" font-weight="500">Local only: ~/.bailidesk/</text>
+      <line x1="264" y1="12" x2="264" y2="32" stroke="#2A2E38" stroke-width="1"/>
+      <text x="280" y="27" fill="#B6BCC8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="15" font-weight="500">Win / macOS / Linux</text>
+      <line x1="438" y1="12" x2="438" y2="32" stroke="#2A2E38" stroke-width="1"/>
+      <text x="454" y="27" fill="#B6BCC8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15" font-weight="500">Apache-2.0</text>
+    </g>
+  </g>
+
+  <!-- Right column: Native pluggable workbench blueprint -->
+  <g id="module-blueprint">
+    <rect x="652" y="34" width="496" height="314" rx="16" fill="url(#panel-bg)" stroke="#2A2E38" stroke-width="1.5"/>
+
+    <!-- Header bar with Ctrl+K keycap -->
+    <rect x="672" y="52" width="84" height="30" rx="7" fill="#F0A32A" fill-opacity="0.14" stroke="#F0A32A" stroke-opacity="0.5" stroke-width="1"/>
+    <text x="714" y="73" text-anchor="middle" fill="#F0A32A" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="600">Ctrl+K</text>
+    <text x="768" y="73" fill="#B6BCC8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16" font-weight="500">8 Modules · Hide Now · Unload on Restart</text>
+
+    <line x1="672" y1="96" x2="1128" y2="96" stroke="#242833" stroke-width="1"/>
+
+    <!-- Row 1 -->
+    <!-- AI News (ON) -->
+    <g transform="translate(672 110)">
+      <rect width="222" height="42" rx="10" fill="#1C2029" stroke="#2E3442" stroke-width="1"/>
+      <text x="16" y="27" fill="#F5F6F8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16.5" font-weight="500">AI News</text>
+      <rect x="172" y="11" width="36" height="20" rx="10" fill="#F0A32A"/>
+      <circle cx="198" cy="21" r="7" fill="#FFFDF8"/>
+    </g>
+    <!-- GitHub Boards (ON) -->
+    <g transform="translate(906 110)">
+      <rect width="222" height="42" rx="10" fill="#1C2029" stroke="#2E3442" stroke-width="1"/>
+      <text x="16" y="27" fill="#F5F6F8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16.5" font-weight="500">GitHub Boards</text>
+      <rect x="172" y="11" width="36" height="20" rx="10" fill="#F0A32A"/>
+      <circle cx="198" cy="21" r="7" fill="#FFFDF8"/>
+    </g>
+
+    <!-- Row 2 -->
+    <!-- TODO · Cultivate (ON) -->
+    <g transform="translate(672 161)">
+      <rect width="222" height="42" rx="10" fill="#1C2029" stroke="#2E3442" stroke-width="1"/>
+      <text x="16" y="27" fill="#F5F6F8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16.5" font-weight="500">TODO · Cultivate</text>
+      <rect x="172" y="11" width="36" height="20" rx="10" fill="#F0A32A"/>
+      <circle cx="198" cy="21" r="7" fill="#FFFDF8"/>
+    </g>
+    <!-- Markdown Notes (ON) -->
+    <g transform="translate(906 161)">
+      <rect width="222" height="42" rx="10" fill="#1C2029" stroke="#2E3442" stroke-width="1"/>
+      <text x="16" y="27" fill="#F5F6F8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16.5" font-weight="500">Markdown Notes</text>
+      <rect x="172" y="11" width="36" height="20" rx="10" fill="#F0A32A"/>
+      <circle cx="198" cy="21" r="7" fill="#FFFDF8"/>
+    </g>
+
+    <!-- Row 3 -->
+    <!-- Health Guard (ON) -->
+    <g transform="translate(672 212)">
+      <rect width="222" height="42" rx="10" fill="#1C2029" stroke="#2E3442" stroke-width="1"/>
+      <text x="16" y="27" fill="#F5F6F8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16.5" font-weight="500">Health Guard</text>
+      <rect x="172" y="11" width="36" height="20" rx="10" fill="#F0A32A"/>
+      <circle cx="198" cy="21" r="7" fill="#FFFDF8"/>
+    </g>
+    <!-- System Tools (ON) -->
+    <g transform="translate(906 212)">
+      <rect width="222" height="42" rx="10" fill="#1C2029" stroke="#2E3442" stroke-width="1"/>
+      <text x="16" y="27" fill="#F5F6F8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16.5" font-weight="500">System Tools</text>
+      <rect x="172" y="11" width="36" height="20" rx="10" fill="#F0A32A"/>
+      <circle cx="198" cy="21" r="7" fill="#FFFDF8"/>
+    </g>
+
+    <!-- Row 4 (Demonstrates real pluggable off-state) -->
+    <!-- Investments (OFF) -->
+    <g transform="translate(672 263)">
+      <rect width="222" height="42" rx="10" fill="#13151B" stroke="#232732" stroke-width="1"/>
+      <text x="16" y="27" fill="#828A99" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16.5" font-weight="500">Investments</text>
+      <rect x="172" y="11" width="36" height="20" rx="10" fill="#2A2F3B"/>
+      <circle cx="182" cy="21" r="7" fill="#6E7687"/>
+    </g>
+    <!-- Music & DLNA (OFF) -->
+    <g transform="translate(906 263)">
+      <rect width="222" height="42" rx="10" fill="#13151B" stroke="#232732" stroke-width="1"/>
+      <text x="16" y="27" fill="#828A99" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16.5" font-weight="500">Music &amp; DLNA</text>
+      <rect x="172" y="11" width="36" height="20" rx="10" fill="#2A2F3B"/>
+      <circle cx="182" cy="21" r="7" fill="#6E7687"/>
+    </g>
+
+    <!-- Local SQLite anchor bar -->
+    <circle cx="678" cy="327" r="4" fill="#F0A32A"/>
+    <text x="692" y="332" fill="#B6BCC8" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="16" font-weight="500">baili-desk.db</text>
+    <text x="1126" y="332" text-anchor="end" fill="#828A99" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="500">Hide now · Unload next · Data stays safe</text>
+  </g>
+</svg>
