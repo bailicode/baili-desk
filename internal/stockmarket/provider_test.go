@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -356,6 +357,243 @@ func TestDeepProfileGracefulPartialDegradation(t *testing.T) {
 	}
 }
 
+// TestMarketCapitalFlowDataAPIFallbackChainAndPreMarketGuard 锁定大盘主力资金流三层降级链、
+// 盘前 "-" 重置保护、Barometer 真实 EOF 场景不报警，以及新浪个股资金流分页截断。
+func TestMarketCapitalFlowDataAPIFallbackChainAndPreMarketGuard(t *testing.T) {
+	hijackEOF := func(w http.ResponseWriter) {
+		if h, ok := w.(http.Hijacker); ok {
+			if conn, _, err := h.Hijack(); err == nil {
+				_ = conn.Close()
+				return
+			}
+		}
+		w.WriteHeader(http.StatusInternalServerError)
+	}
+
+	t.Run("primary_dataapi_survives_push2his_eof", func(t *testing.T) {
+		db, _ := openTestDBWithLedger(t)
+		var fflowHits atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/dataapi":
+				if r.URL.Query().Get("code") != "i:1.000001,i:0.399001" {
+					t.Errorf("code 参数不符: %q", r.URL.Query().Get("code"))
+				}
+				if r.Header.Get("Referer") == "" {
+					t.Errorf("东财 dataapi 请求应携带 Referer")
+				}
+				// 故意打乱 399001 与 000001 顺序，验证聚合与去重
+				_, _ = w.Write([]byte(`{"rc":0,"data":{"total":3,"diff":[
+					{"f6":600000000000,"f12":"399001","f13":0,"f62":-15000000000,"f66":-4000000000,"f72":-11000000000,"f78":1000000000,"f84":14000000000,"f124":1798004598,"f184":-250},
+					{"f6":400000000000,"f12":"000001","f13":1,"f62":-10000000000,"f66":-3000000000,"f72":-7000000000,"f78":2000000000,"f84":8000000000,"f124":1798004601,"f184":-250},
+					{"f6":999999999999,"f12":"000001","f13":1,"f62":99999999999,"f66":0,"f72":0,"f78":0,"f84":0,"f124":1798004601,"f184":0}
+				]}}`))
+			case "/em_fflow":
+				fflowHits.Add(1)
+				hijackEOF(w)
+			default:
+				w.WriteHeader(http.StatusNotFound)
+			}
+		}))
+		defer srv.Close()
+
+		svc, err := NewWithDB(db, WithEndpoints(Endpoints{
+			EastmoneyMarketFlowURL: srv.URL + "/dataapi",
+			EastmoneyFFlowURL:      srv.URL + "/em_fflow",
+			SinaMarketFlowURL:      srv.URL + "/sina_mkt",
+		}))
+		if err != nil {
+			t.Fatalf("NewWithDB 失败: %v", err)
+		}
+
+		flows, src, err := svc.fetchMarketCapitalFlow(context.Background(), 10)
+		if err != nil {
+			t.Fatalf("主源可用时不应失败: %v", err)
+		}
+		if src != "eastmoney-dataapi" || len(flows) != 1 {
+			t.Fatalf("期望来源 eastmoney-dataapi 且 1 条快照，实际 src=%s len=%d", src, len(flows))
+		}
+		if fflowHits.Load() != 0 {
+			t.Fatalf("主源成功时不应请求 push2his fflow，实际命中 %d 次", fflowHits.Load())
+		}
+		f := flows[0]
+		wantDate := CNTradeDate(time.Unix(1798004601, 0))
+		if f.Date != wantDate || f.MainNet != -25e9 || f.SuperLargeNet != -7e9 || f.LargeNet != -18e9 || f.MediumNet != 3e9 || f.SmallNet != 22e9 || !almostEqual(f.MainRatio, -2.5, 0.01) {
+			t.Fatalf("dataapi 聚合字段不符: got=%+v wantDate=%s", f, wantDate)
+		}
+	})
+
+	t.Run("premarket_dash_and_fflow_eof_fallback_to_sina_hs_a", func(t *testing.T) {
+		db, _ := openTestDBWithLedger(t)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/dataapi":
+				_, _ = w.Write([]byte(`{"rc":0,"data":{"total":2,"diff":[
+					{"f6":"-","f12":"000001","f13":1,"f62":"-","f66":"-","f72":"-","f78":"-","f84":"-","f124":0,"f184":"-"},
+					{"f6":"-","f12":"399001","f13":0,"f62":"-","f66":"-","f72":"-","f78":"-","f84":"-","f124":0,"f184":"-"}
+				]}}`))
+			case "/em_fflow":
+				hijackEOF(w)
+			case "/sina_mkt":
+				q := r.URL.Query()
+				if q.Get("bankuai") != "hs_a" || q.Get("page") != "1" || q.Get("sort") != "opendate" || q.Get("asc") != "0" {
+					t.Errorf("新浪大盘资金流查询参数不符: %v", q)
+				}
+				_, _ = w.Write([]byte(`[
+					{"opendate":"2026-12-22","r0_net":"-17712186802.64","r0_ratio":"-0.01235","netamount":"-76146231255.67","ratioamount":"-0.0531"},
+					{"opendate":"2026-12-21","r0_net":"79401619944.48","r0_ratio":"0.05825","netamount":"123988087658.85","ratioamount":"0.0909"},
+					{"opendate":"2026-12-18","r0_net":"220432907.40","r0_ratio":"0.00016","netamount":"-47902274569.30","ratioamount":"-0.0357"}
+				]`))
+			default:
+				w.WriteHeader(http.StatusNotFound)
+			}
+		}))
+		defer srv.Close()
+
+		svc, err := NewWithDB(db, WithEndpoints(Endpoints{
+			EastmoneyMarketFlowURL: srv.URL + "/dataapi",
+			EastmoneyFFlowURL:      srv.URL + "/em_fflow",
+			SinaMarketFlowURL:      srv.URL + "/sina_mkt",
+		}))
+		if err != nil {
+			t.Fatalf("NewWithDB 失败: %v", err)
+		}
+
+		flows, src, err := svc.fetchMarketCapitalFlow(context.Background(), 2)
+		if err != nil {
+			t.Fatalf("降级新浪 hs_a 失败: %v", err)
+		}
+		if src != "sina-market-flow" || len(flows) != 2 {
+			t.Fatalf("期望来源 sina-market-flow 且截断为 2 条，实际 src=%s len=%d", src, len(flows))
+		}
+		if flows[0].Date != "2026-12-21" || flows[1].Date != "2026-12-22" {
+			t.Fatalf("新浪大盘资金流应按日期升序并保留最新 limit 条: %+v", flows)
+		}
+		if !almostEqual(flows[1].MainNet, -17712186802.64, 1) || !almostEqual(flows[1].MainRatio, -1.23, 0.01) {
+			t.Fatalf("新浪大盘资金流字段解析不符: %+v", flows[1])
+		}
+	})
+
+	t.Run("dataapi_500_falls_back_to_push2his_fflow", func(t *testing.T) {
+		db, _ := openTestDBWithLedger(t)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/dataapi":
+				w.WriteHeader(http.StatusInternalServerError)
+			case "/em_fflow":
+				_, _ = w.Write([]byte(`{"data":{"klines":["2026-12-22,-12000000000,15000000000,-3000000000,-8000000000,-4000000000","2026-12-23,5000000000,-6000000000,1000000000,3000000000,2000000000"]}}`))
+			default:
+				w.WriteHeader(http.StatusNotFound)
+			}
+		}))
+		defer srv.Close()
+
+		svc, err := NewWithDB(db, WithEndpoints(Endpoints{
+			EastmoneyMarketFlowURL: srv.URL + "/dataapi",
+			EastmoneyFFlowURL:      srv.URL + "/em_fflow",
+			SinaMarketFlowURL:      srv.URL + "/sina_mkt",
+		}))
+		if err != nil {
+			t.Fatalf("NewWithDB 失败: %v", err)
+		}
+
+		flows, src, err := svc.fetchMarketCapitalFlow(context.Background(), 10)
+		if err != nil {
+			t.Fatalf("备源 push2his fflow 应成功: %v", err)
+		}
+		if src != "eastmoney-fflow" || len(flows) != 2 || flows[1].MainNet != 5e9 {
+			t.Fatalf("eastmoney-fflow 回退结果不符: src=%s flows=%+v", src, flows)
+		}
+	})
+
+	t.Run("barometer_uses_dataapi_without_fflow_warning", func(t *testing.T) {
+		db, _ := openTestDBWithLedger(t)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/qq":
+				txt := `v_sh000001="1~上证指数~000001~3600.00~3605.00~3601.00~100~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~20261223133000~-5.00~-0.14~3610.00~3590.00~3600.00/100/420000000000~100~42000000~0.5~15~~0~0~0.55";`
+				_, _ = w.Write(toGBK(t, txt))
+			case "/dataapi":
+				_, _ = w.Write([]byte(`{"rc":0,"data":{"total":2,"diff":[
+					{"f6":420000000000,"f12":"000001","f13":1,"f62":-12500000000,"f66":-4200000000,"f72":-8300000000,"f78":1900000000,"f84":10600000000,"f124":1798004601,"f184":-298},
+					{"f6":500000000000,"f12":"399001","f13":0,"f62":-15500000000,"f66":-4300000000,"f72":-11200000000,"f78":900000000,"f84":14600000000,"f124":1798004598,"f184":-310}
+				]}}`))
+			case "/em_fflow":
+				hijackEOF(w)
+			default:
+				w.WriteHeader(http.StatusInternalServerError)
+			}
+		}))
+		defer srv.Close()
+
+		svc, err := NewWithDB(db, WithEndpoints(Endpoints{
+			TencentQuoteURL:        srv.URL + "/qq?q=",
+			SinaGlobalURL:          srv.URL + "/sina?list=",
+			EastmoneyUListURL:      srv.URL + "/ulist",
+			EastmoneyZTPoolURL:     srv.URL + "/zt",
+			EastmoneyZBPoolURL:     srv.URL + "/zb",
+			EastmoneyDTPoolURL:     srv.URL + "/dt",
+			EastmoneyMarketFlowURL: srv.URL + "/dataapi",
+			EastmoneyFFlowURL:      srv.URL + "/em_fflow",
+			SinaMarketFlowURL:      srv.URL + "/sina_mkt",
+			SinaIndustryURL:        srv.URL + "/sina_hy",
+			SinaConceptURL:         srv.URL + "/sina_gn",
+			SinaSectorFlowURL:      srv.URL + "/sina_bkzj",
+		}))
+		if err != nil {
+			t.Fatalf("NewWithDB 失败: %v", err)
+		}
+
+		baro, err := svc.Barometer(context.Background(), true)
+		if err != nil {
+			t.Fatalf("Barometer 失败: %v", err)
+		}
+		if baro.Breadth.MainNetInflow != -28e9 {
+			t.Fatalf("Barometer 大盘主力净流入应为 -280 亿，实际 %.0f", baro.Breadth.MainNetInflow)
+		}
+		if !strings.Contains(strings.Join(baro.Sources, ","), "eastmoney-dataapi") {
+			t.Fatalf("Barometer sources 应包含 eastmoney-dataapi: %v", baro.Sources)
+		}
+		for _, wmsg := range baro.Warnings {
+			if strings.Contains(wmsg, "大盘主力资金流获取失败") {
+				t.Fatalf("Barometer 不应包含大盘主力资金流失败告警: %v", baro.Warnings)
+			}
+		}
+	})
+
+	t.Run("sina_stock_flow_sends_pagination_and_caps_limit", func(t *testing.T) {
+		db, _ := openTestDBWithLedger(t)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			q := r.URL.Query()
+			if q.Get("page") != "1" || q.Get("sort") != "opendate" || q.Get("asc") != "0" || q.Get("num") != "2" || q.Get("daima") != "sh600519" {
+				t.Errorf("新浪个股资金流参数不符: %v", q)
+			}
+			_, _ = w.Write([]byte(`[
+				{"opendate":"2026-12-22","r0_net":"100","r0_ratio":"0.01"},
+				{"opendate":"2026-12-21","r0_net":"200","r0_ratio":"0.02"},
+				{"opendate":"2026-12-18","r0_net":"300","r0_ratio":"0.03"},
+				{"opendate":"2026-12-17","r0_net":"400","r0_ratio":"0.04"}
+			]`))
+		}))
+		defer srv.Close()
+
+		svc, err := NewWithDB(db, WithEndpoints(Endpoints{
+			SinaStockFlowURL: srv.URL + "/sina_stock_flow",
+		}))
+		if err != nil {
+			t.Fatalf("NewWithDB 失败: %v", err)
+		}
+
+		flows, err := svc.fetchSinaStockFlow(context.Background(), "sh600519", 2)
+		if err != nil {
+			t.Fatalf("fetchSinaStockFlow 失败: %v", err)
+		}
+		if len(flows) != 2 || flows[0].Date != "2026-12-21" || flows[1].Date != "2026-12-22" {
+			t.Fatalf("新浪个股资金流应截断至最新 2 条并升序排列: %+v", flows)
+		}
+	})
+}
+
 // TestLiveSmoke 仅在显式设置 LIVE_STOCK_SMOKE=1 时执行，用于验证真实公网接口解析。
 func TestLiveSmoke(t *testing.T) {
 	if os.Getenv("LIVE_STOCK_SMOKE") != "1" {
@@ -381,6 +619,14 @@ func TestLiveSmoke(t *testing.T) {
 		len(baro.LeadIndustries), len(baro.LeadConcepts), baro.Warnings)
 	if len(baro.Indices) < 4 || len(baro.GlobalIndices) < 4 {
 		t.Fatalf("指数数量不足: cn=%d global=%d", len(baro.Indices), len(baro.GlobalIndices))
+	}
+	for _, wmsg := range baro.Warnings {
+		if strings.Contains(wmsg, "大盘主力资金流获取失败") {
+			t.Fatalf("Barometer 大盘主力资金流不应失败: %v", baro.Warnings)
+		}
+	}
+	if len(baro.Breadth.MarketFlows) == 0 {
+		t.Fatalf("Barometer 大盘主力资金流序列不应为空: sources=%v warnings=%v", baro.Sources, baro.Warnings)
 	}
 
 	sec, err := svc.Sectors(ctx, false)
@@ -412,5 +658,8 @@ func TestLiveSmoke(t *testing.T) {
 	if prof.Quote.Price <= 0 || len(prof.KLine) < 60 || len(prof.Financials) == 0 || len(prof.CapitalFlow) == 0 || prof.Valuation.PEPct5Y < 0 {
 		t.Fatalf("600519 深度研究台关键字段缺失: price=%.2f klines=%d fins=%d flows=%d pePct5y=%.1f",
 			prof.Quote.Price, len(prof.KLine), len(prof.Financials), len(prof.CapitalFlow), prof.Valuation.PEPct5Y)
+	}
+	if len(prof.CapitalFlow) > 20 {
+		t.Fatalf("600519 资金流应受 limit=20 约束，实际 %d", len(prof.CapitalFlow))
 	}
 }

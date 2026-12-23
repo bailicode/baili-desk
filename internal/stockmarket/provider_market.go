@@ -221,18 +221,161 @@ func formatCompactDate(qdate int, fallback string) string {
 // 2. 两市大盘主力资金流 & 单股 20 日资金流
 // ---------------------------------------------------------------------------
 
-func (s *Service) fetchMarketCapitalFlow(ctx context.Context, limit int) ([]CapitalFlowDay, error) {
+func (s *Service) fetchMarketCapitalFlow(ctx context.Context, limit int) ([]CapitalFlowDay, string, error) {
 	if limit <= 0 {
 		limit = 10
 	}
+	// 主源：东财 dataapi 代理接口（稳定无 push2his EOF），返回沪深两市当日实时快照。
+	snapFlows, snapErr := s.fetchEastmoneyMarketFlowSnapshot(ctx)
+	if snapErr == nil && len(snapFlows) > 0 {
+		return snapFlows, "eastmoney-dataapi", nil
+	}
+
+	// 备源 1：东财 push2his daykline（保留原有 10 日历史接口兼容）。
 	q := url.Values{}
 	q.Set("lmt", strconv.Itoa(limit))
 	q.Set("klt", "101")
 	q.Set("fields1", "f1,f2,f3,f7")
 	q.Set("fields2", "f51,f52,f53,f54,f55,f56")
+	q.Set("ut", "b2884a393a59ad64002292a3e90d46a5")
 	q.Set("secid", "1.000001")
 	q.Set("secid2", "0.399001")
-	return s.fetchEastmoneyFFlow(ctx, q)
+	emFlows, emErr := s.fetchEastmoneyFFlow(ctx, q)
+	if emErr == nil && len(emFlows) > 0 {
+		return emFlows, "eastmoney-fflow", nil
+	}
+
+	// 备源 2：新浪 沪深 A 股历史主力资金流（hs_a）。
+	sinaFlows, sinaErr := s.fetchSinaMarketFlow(ctx, limit)
+	if sinaErr == nil && len(sinaFlows) > 0 {
+		return sinaFlows, "sina-market-flow", nil
+	}
+	return nil, "", fmt.Errorf("大盘资金流主备源均失败（东财dataapi: %v; 东财fflow: %v; 新浪hs_a: %v）", snapErr, emErr, sinaErr)
+}
+
+func (s *Service) fetchEastmoneyMarketFlowSnapshot(ctx context.Context) ([]CapitalFlowDay, error) {
+	q := url.Values{}
+	q.Set("key", "f6,f62,f66,f72,f78,f84,f184,f124")
+	q.Set("code", "i:1.000001,i:0.399001")
+	raw, err := s.httpGet(ctx, s.endpoints.EastmoneyMarketFlowURL+"?"+q.Encode(), map[string]string{
+		"Referer": "https://data.eastmoney.com/zjlx/dpzjlx.html",
+	})
+	if err != nil {
+		return nil, err
+	}
+	var resp struct {
+		Data *struct {
+			Diff []struct {
+				Amount     any    `json:"f6"`
+				Code       string `json:"f12"`
+				Market     int    `json:"f13"`
+				MainNet    any    `json:"f62"`
+				SuperLarge any    `json:"f66"`
+				Large      any    `json:"f72"`
+				Medium     any    `json:"f78"`
+				Small      any    `json:"f84"`
+				UpdatedAt  any    `json:"f124"`
+				MainRatio  any    `json:"f184"`
+			} `json:"diff"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(extractJSONObject(raw), &resp); err != nil {
+		return nil, fmt.Errorf("解析东财大盘资金流失败: %w", err)
+	}
+	if resp.Data == nil || len(resp.Data.Diff) == 0 {
+		return nil, fmt.Errorf("东财大盘资金流接口未返回数据")
+	}
+
+	seen := make(map[string]bool, 2)
+	var (
+		matched    int
+		hasMainNet bool
+		sumAmount  float64
+		sumMain    float64
+		sumSuper   float64
+		sumLarge   float64
+		sumMedium  float64
+		sumSmall   float64
+		sumF184    float64
+		ratioCnt   int
+		maxTS      int64
+	)
+	for _, it := range resp.Data.Diff {
+		code := strings.TrimSpace(it.Code)
+		if code != "000001" && code != "399001" {
+			continue
+		}
+		if code == "000001" && it.Market != 0 && it.Market != 1 {
+			continue
+		}
+		if code == "399001" && it.Market != 0 {
+			continue
+		}
+		if seen[code] {
+			continue
+		}
+		seen[code] = true
+		matched++
+
+		if v, ok := parseOptionalFloat(it.MainNet); ok {
+			sumMain += v
+			hasMainNet = true
+		}
+		if v, ok := parseOptionalFloat(it.SuperLarge); ok {
+			sumSuper += v
+		}
+		if v, ok := parseOptionalFloat(it.Large); ok {
+			sumLarge += v
+		}
+		if v, ok := parseOptionalFloat(it.Medium); ok {
+			sumMedium += v
+		}
+		if v, ok := parseOptionalFloat(it.Small); ok {
+			sumSmall += v
+		}
+		if v, ok := parseOptionalFloat(it.Amount); ok && v > 0 {
+			sumAmount += v
+		}
+		if v, ok := parseOptionalFloat(it.MainRatio); ok {
+			sumF184 += v
+			ratioCnt++
+		}
+		if v, ok := parseOptionalFloat(it.UpdatedAt); ok {
+			if ts := int64(v); ts > maxTS {
+				maxTS = ts
+			}
+		}
+	}
+
+	if matched == 0 || !hasMainNet {
+		return nil, fmt.Errorf("东财大盘资金流暂无有效数值")
+	}
+	if sumAmount <= 0 && sumMain == 0 && sumSuper == 0 && sumLarge == 0 && sumMedium == 0 && sumSmall == 0 {
+		return nil, fmt.Errorf("东财大盘资金流暂无有效数值")
+	}
+
+	var mainRatio float64
+	if sumAmount > 0 {
+		mainRatio = round2(sumMain / sumAmount * 100)
+	} else if ratioCnt > 0 {
+		// f184 口径为百分比 * 100（如 -309 表示 -3.09%）。
+		mainRatio = round2((sumF184 / float64(ratioCnt)) / 100.0)
+	}
+
+	date := CNTradeDate(s.now())
+	if maxTS > 1_000_000_000 {
+		date = CNTradeDate(time.Unix(maxTS, 0))
+	}
+
+	return []CapitalFlowDay{{
+		Date:          date,
+		MainNet:       sumMain,
+		SuperLargeNet: sumSuper,
+		LargeNet:      sumLarge,
+		MediumNet:     sumMedium,
+		SmallNet:      sumSmall,
+		MainRatio:     mainRatio,
+	}}, nil
 }
 
 func (s *Service) fetchStockCapitalFlow(ctx context.Context, code string, limit int) ([]CapitalFlowDay, error) {
@@ -306,16 +449,45 @@ func (s *Service) fetchEastmoneyFFlow(ctx context.Context, q url.Values) ([]Capi
 	return out, nil
 }
 
-func (s *Service) fetchSinaStockFlow(ctx context.Context, sym string, limit int) ([]CapitalFlowDay, error) {
+func (s *Service) fetchSinaMarketFlow(ctx context.Context, limit int) ([]CapitalFlowDay, error) {
+	if limit <= 0 {
+		limit = 10
+	}
 	q := url.Values{}
-	q.Set("daima", sym)
+	q.Set("page", "1")
 	q.Set("num", strconv.Itoa(limit))
+	q.Set("sort", "opendate")
+	q.Set("asc", "0")
+	q.Set("bankuai", "hs_a")
+	raw, err := s.httpGet(ctx, s.endpoints.SinaMarketFlowURL+"?"+q.Encode(), map[string]string{
+		"Referer": "https://vip.stock.finance.sina.com.cn/moneyflow/",
+	})
+	if err != nil {
+		return nil, err
+	}
+	return parseSinaCapitalFlowJSON(raw, limit)
+}
+
+func (s *Service) fetchSinaStockFlow(ctx context.Context, sym string, limit int) ([]CapitalFlowDay, error) {
+	if limit <= 0 {
+		limit = 20
+	}
+	q := url.Values{}
+	q.Set("page", "1")
+	q.Set("num", strconv.Itoa(limit))
+	q.Set("sort", "opendate")
+	q.Set("asc", "0")
+	q.Set("daima", sym)
 	raw, err := s.httpGet(ctx, s.endpoints.SinaStockFlowURL+"?"+q.Encode(), map[string]string{
 		"Referer": "https://finance.sina.com.cn/",
 	})
 	if err != nil {
 		return nil, err
 	}
+	return parseSinaCapitalFlowJSON(raw, limit)
+}
+
+func parseSinaCapitalFlowJSON(raw []byte, limit int) ([]CapitalFlowDay, error) {
 	var rows []struct {
 		OpenDate    string `json:"opendate"`
 		NetAmount   any    `json:"netamount"`
@@ -324,7 +496,7 @@ func (s *Service) fetchSinaStockFlow(ctx context.Context, sym string, limit int)
 		R0Ratio     any    `json:"r0_ratio"`
 	}
 	if err := json.Unmarshal(raw, &rows); err != nil {
-		return nil, fmt.Errorf("解析新浪个股资金流失败: %w", err)
+		return nil, fmt.Errorf("解析新浪资金流失败: %w", err)
 	}
 	out := make([]CapitalFlowDay, 0, len(rows))
 	for _, r := range rows {
@@ -346,8 +518,14 @@ func (s *Service) fetchSinaStockFlow(ctx context.Context, sym string, limit int)
 			MainRatio: round2(ratio * 100),
 		})
 	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("新浪资金流未返回有效数据")
+	}
 	// 新浪按日期倒序，统一转为升序便于时间轴绘图
 	sort.Slice(out, func(i, j int) bool { return out[i].Date < out[j].Date })
+	if limit > 0 && len(out) > limit {
+		out = out[len(out)-limit:]
+	}
 	return out, nil
 }
 

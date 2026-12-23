@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -27,11 +28,13 @@ type Endpoints struct {
 	EastmoneyZTPoolURL     string
 	EastmoneyZBPoolURL     string
 	EastmoneyDTPoolURL     string
+	EastmoneyMarketFlowURL string
 	EastmoneyFFlowURL      string
 	SinaIndustryURL        string
 	SinaConceptURL         string
 	SinaSectorFlowURL      string
 	SinaNodeStocksURL      string
+	SinaMarketFlowURL      string
 	SinaStockFlowURL       string
 	EastmoneyDatacenterURL string
 	SinaLiveNewsURL        string
@@ -51,11 +54,13 @@ func DefaultEndpoints() Endpoints {
 		EastmoneyZTPoolURL:     "https://push2ex.eastmoney.com/getTopicZTPool",
 		EastmoneyZBPoolURL:     "https://push2ex.eastmoney.com/getTopicZBPool",
 		EastmoneyDTPoolURL:     "https://push2ex.eastmoney.com/getTopicDTPool",
+		EastmoneyMarketFlowURL: "https://data.eastmoney.com/dataapi/bkzj/getbkzj",
 		EastmoneyFFlowURL:      "https://push2his.eastmoney.com/api/qt/stock/fflow/daykline/get",
 		SinaIndustryURL:        "https://vip.stock.finance.sina.com.cn/q/view/newSinaHy.php",
 		SinaConceptURL:         "https://vip.stock.finance.sina.com.cn/q/view/newFLJK.php?param=class",
 		SinaSectorFlowURL:      "https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/MoneyFlow.ssl_bkzj_bk",
 		SinaNodeStocksURL:      "https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/Market_Center.getHQNodeData",
+		SinaMarketFlowURL:      "https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/MoneyFlow.ssl_bkzj_zjlrqs",
 		SinaStockFlowURL:       "https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/MoneyFlow.ssl_qsfx_zjlrqs",
 		EastmoneyDatacenterURL: "https://datacenter.eastmoney.com/securities/api/data/v1/get",
 		SinaLiveNewsURL:        "https://zhibo.sina.com.cn/api/zhibo/feed",
@@ -91,6 +96,9 @@ func (e Endpoints) withDefaults() Endpoints {
 	if e.EastmoneyDTPoolURL == "" {
 		e.EastmoneyDTPoolURL = def.EastmoneyDTPoolURL
 	}
+	if e.EastmoneyMarketFlowURL == "" {
+		e.EastmoneyMarketFlowURL = def.EastmoneyMarketFlowURL
+	}
 	if e.EastmoneyFFlowURL == "" {
 		e.EastmoneyFFlowURL = def.EastmoneyFFlowURL
 	}
@@ -105,6 +113,9 @@ func (e Endpoints) withDefaults() Endpoints {
 	}
 	if e.SinaNodeStocksURL == "" {
 		e.SinaNodeStocksURL = def.SinaNodeStocksURL
+	}
+	if e.SinaMarketFlowURL == "" {
+		e.SinaMarketFlowURL = def.SinaMarketFlowURL
 	}
 	if e.SinaStockFlowURL == "" {
 		e.SinaStockFlowURL = def.SinaStockFlowURL
@@ -276,20 +287,42 @@ func parseFloat(s string) float64 {
 }
 
 func floatFromAny(v any) float64 {
+	f, ok := parseOptionalFloat(v)
+	if !ok {
+		return 0
+	}
+	return f
+}
+
+func parseOptionalFloat(v any) (float64, bool) {
 	switch n := v.(type) {
 	case float64:
-		return n
+		if math.IsNaN(n) || math.IsInf(n, 0) {
+			return 0, false
+		}
+		return n, true
 	case int:
-		return float64(n)
+		return float64(n), true
 	case int64:
-		return float64(n)
+		return float64(n), true
 	case json.Number:
-		f, _ := n.Float64()
-		return f
+		f, err := n.Float64()
+		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+			return 0, false
+		}
+		return f, true
 	case string:
-		return parseFloat(n)
+		s := strings.TrimSpace(strings.ReplaceAll(n, ",", ""))
+		if s == "" || s == "--" || s == "-" || s == "null" {
+			return 0, false
+		}
+		f, err := strconv.ParseFloat(s, 64)
+		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+			return 0, false
+		}
+		return f, true
 	default:
-		return 0
+		return 0, false
 	}
 }
 

@@ -156,6 +156,7 @@ func (s *Service) buildBarometer(ctx context.Context, force bool) (MarketBaromet
 		poolSnap      limitPoolSnapshot
 		poolErr       error
 		mktFlows      []CapitalFlowDay
+		mktFlowSrc    string
 		mktFlowErr    error
 		sectorRes     SectorOverview
 		sectorErr     error
@@ -174,7 +175,7 @@ func (s *Service) buildBarometer(ctx context.Context, force bool) (MarketBaromet
 	}()
 	go func() {
 		defer wg.Done()
-		mktFlows, mktFlowErr = s.fetchMarketCapitalFlow(ctx, 10)
+		mktFlows, mktFlowSrc, mktFlowErr = s.fetchMarketCapitalFlow(ctx, 10)
 	}()
 	go func() {
 		defer wg.Done()
@@ -250,7 +251,10 @@ func (s *Service) buildBarometer(ctx context.Context, force bool) (MarketBaromet
 	if mktFlowErr == nil && len(mktFlows) > 0 {
 		out.Breadth.MarketFlows = mktFlows
 		out.Breadth.MainNetInflow = mktFlows[len(mktFlows)-1].MainNet
-		out.Sources = append(out.Sources, "eastmoney-fflow")
+		if mktFlowSrc == "" {
+			mktFlowSrc = "eastmoney-fflow"
+		}
+		out.Sources = append(out.Sources, mktFlowSrc)
 	} else if mktFlowErr != nil {
 		out.Warnings = append(out.Warnings, fmt.Sprintf("大盘主力资金流获取失败: %v", mktFlowErr))
 	}
