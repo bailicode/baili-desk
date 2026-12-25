@@ -89,6 +89,10 @@ const (
 	SettingAINewsSeenResets = "ainews.seenResets"
 	// SettingHealth 存放健康管理模块的任务列表与全局设置（JSON：health.Config）。
 	SettingHealth = "health"
+	// SettingAgentBridge 存放本地 MCP / AI 接入网关配置（JSON：agentbridge.Config）。
+	SettingAgentBridge = "agentbridge.config"
+	// SecretAgentBridgeToken 存放本地 MCP / AI 接入 Bearer Token（AES-GCM 加密）。
+	SecretAgentBridgeToken = "agentbridge.token"
 	// SecretAIKey 存放旧版「单档」AI API Key（加密）的 secrets 主键。
 	// 多候选配置改用 SecretAIKeys；此键仅作为升级后读取旧数据的兼容来源。
 	SecretAIKey = "ai.apiKey"

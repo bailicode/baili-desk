@@ -1,6 +1,6 @@
 import type { AppSettings } from '@/types/settings'
 
-export type SettingsTabKey = 'ai' | 'workspace' | 'automation' | 'data' | 'all'
+export type SettingsTabKey = 'ai' | 'agent' | 'workspace' | 'automation' | 'data' | 'all'
 
 export interface SettingsTabMeta {
   key: SettingsTabKey

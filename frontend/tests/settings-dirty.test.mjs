@@ -58,6 +58,20 @@ test('normalizeSettingsTab accepts known keys and falls back to default', () => 
   assert.equal(normalizeSettingsTab(null), DEFAULT_SETTINGS_TAB)
 })
 
+test('SETTINGS_TABS includes agent tab right after ai tab and keeps dirty flags clean', () => {
+  const aiIdx = SETTINGS_TABS.findIndex((t) => t.key === 'ai')
+  const agentIdx = SETTINGS_TABS.findIndex((t) => t.key === 'agent')
+  assert.equal(agentIdx, aiIdx + 1)
+  assert.equal(SETTINGS_TABS[agentIdx].label, 'MCP / AI 接入')
+  assert.equal(normalizeSettingsTab('agent'), 'agent')
+
+  const snap = snapshotSettingsSections(sampleSettings())
+  const res = diffSettingsDirty(sampleSettings(), snap)
+  assert.equal(res.dirty, false)
+  assert.deepEqual(res.tabs, { ai: false, workspace: false, automation: false })
+  assert.deepEqual(res.dirtyLabels, [])
+})
+
 test('diffSettingsDirty reports clean when unchanged or provider checkbox order differs', () => {
   const base = sampleSettings()
   const snap = snapshotSettingsSections(base)

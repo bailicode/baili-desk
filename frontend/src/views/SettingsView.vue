@@ -17,6 +17,7 @@ import 'element-plus/es/components/form-item/style/css'
 import 'element-plus/es/components/input-number/style/css'
 import { ArrowDown, Refresh } from '@element-plus/icons-vue'
 
+import AgentBridgePanel from '@/components/settings/AgentBridgePanel.vue'
 import MusicLoginPanel from '@/components/MusicLoginPanel.vue'
 
 import { useI18n } from '@/i18n'
@@ -156,7 +157,7 @@ function selectTab(key: SettingsTabKey): void {
   scrollContainerRef.value?.scrollTo({ top: 0 })
 }
 
-function showSection(section: 'ai' | 'workspace' | 'automation' | 'data'): boolean {
+function showSection(section: 'ai' | 'agent' | 'workspace' | 'automation' | 'data'): boolean {
   return activeTab.value === 'all' || activeTab.value === section
 }
 
@@ -1302,6 +1303,9 @@ onBeforeUnmount(() => {
             </el-collapse-transition>
           </section>
 
+          <!-- MCP / AI 接入（AgentBridge 与 Skill 安装） -->
+          <AgentBridgePanel v-if="showSection('agent')" :app-modules="form.modules" />
+
           <!-- 工作台名称（同步到窗口标题、任务栏、托盘与关于页） -->
           <section v-if="showSection('workspace')" class="wb-card p-5">
             <div class="flex flex-wrap items-start justify-between gap-3">
@@ -1738,6 +1742,9 @@ onBeforeUnmount(() => {
               {{ t('settings.footer.dirty', { labels: dirtyState.dirtyLabels.join('、') }) }}
             </span>
           </template>
+          <span v-else-if="activeTab === 'agent'" class="truncate text-c-placeholder">
+            {{ t('settings.footer.agentInstant') }}
+          </span>
           <span v-else-if="activeTab === 'data'" class="truncate text-c-placeholder">
             {{ t('settings.footer.dataInstant') }}
           </span>

@@ -21,6 +21,7 @@ import (
 	"github.com/rs/zerolog"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
+	"github.com/bailicode/baili-desk/internal/agentbridge"
 	"github.com/bailicode/baili-desk/internal/ai"
 	"github.com/bailicode/baili-desk/internal/ainews"
 	"github.com/bailicode/baili-desk/internal/autostart"
@@ -102,6 +103,9 @@ type App struct {
 	// healthSvc 健康管理服务（定时排程 + 多屏强制锁屏 + 键盘屏蔽 + 媒体处理 + 提示音），
 	// 复用 store 的共享连接；模块被禁用时保持 nil，不启动后台定时器与系统锁屏监听。
 	healthSvc *health.Service
+	// agentBridge 本地只读 MCP / REST 网关（127.0.0.1），复用既有领域服务且隔离 secrets。
+	agentBridgeMu sync.Mutex
+	agentBridge   *agentbridge.Server
 	// ledgerStop 控制投资管理后台刷新 goroutine，退出时先停再关库。
 	ledgerStop chan struct{}
 	// musicCatalog 曲库服务的可注入边界。由装配层传入懒工厂或测试传入替身；
@@ -514,6 +518,9 @@ func (a *App) Startup(ctx context.Context) {
 		a.startHealthService()
 	}
 
+	// 本地只读 Agent Bridge（Streamable HTTP MCP / REST / OpenAPI / offline docs）。
+	a.startAgentBridge()
+
 	// 状态栏实时数值 + 任务栏进度条 + 托盘提示：统一由 Go 侧后台采样驱动，
 	// 窗口隐藏到托盘后 WebView 定时器被节流也不会断档。
 	a.startResourceBar()
@@ -558,6 +565,8 @@ func (a *App) Shutdown(ctx context.Context) {
 	a.stopAIHealthCheck()
 	// 健康管理后台计时器与底层键盘钩子必须在 store.Close 之前先停掉并无条件释放
 	a.stopHealthService()
+	// 本地 Agent Bridge 需在 store.Close 之前停止并移除 mcp-runtime.json
+	a.stopAgentBridge()
 	a.cleanupNotifications()
 	// 资源采样会读进程与 GPU 计数器，必须在 procs/gpu 释放之前停掉
 	a.stopResourceBar()
@@ -1167,6 +1176,7 @@ func (a *App) SaveSettings(s AppSettings) error {
 	if err := modules.Save(a.store, snapshot); err != nil {
 		a.log.Warn().Err(err).Msg("保存模块开关失败（已跳过，不影响其他设置）")
 	}
+	a.syncAgentBridgeModules(snapshot)
 	tray.SetEnabledModules(ModuleEnabledMap(snapshot))
 
 	// 5) 开机启动开关 → 系统启动项 + SQLite + 托盘菜单。

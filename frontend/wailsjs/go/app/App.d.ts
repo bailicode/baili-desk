@@ -3,6 +3,7 @@
 import {app} from '../models';
 import {ainews} from '../models';
 import {favorites} from '../models';
+import {agentbridge} from '../models';
 import {backup} from '../models';
 import {checkin} from '../models';
 import {modules} from '../models';
@@ -43,6 +44,8 @@ export function AINewsListPeriods(arg1:string,arg2:number,arg3:string,arg4:boole
 export function AddFavorite(arg1:favorites.Input):Promise<void>;
 
 export function AddFavoriteByRef(arg1:string):Promise<app.AddFavoriteByRefResult>;
+
+export function AllocateAgentBridgePort():Promise<agentbridge.Status>;
 
 export function BackupCancelPending():Promise<void>;
 
@@ -126,6 +129,10 @@ export function GameRewardUpdate(arg1:number,arg2:string,arg3:number,arg4:string
 
 export function GetAIModelStatus():Promise<Array<app.AIModelStatus>>;
 
+export function GetAgentBridgeStatus():Promise<agentbridge.Status>;
+
+export function GetAgentBridgeToken():Promise<string>;
+
 export function GetAppInfo():Promise<app.AppInfo>;
 
 export function GetAutoStart():Promise<boolean>;
@@ -208,6 +215,10 @@ export function HealthTriggerNow(arg1:string,arg2:boolean,arg3:number):Promise<h
 
 export function HealthUpdateSettings(arg1:health.Settings):Promise<health.Snapshot>;
 
+export function InspectSkillInstallDirs(arg1:Array<string>):Promise<Array<agentbridge.SkillInstallTarget>>;
+
+export function InstallBundledSkill(arg1:Array<string>):Promise<agentbridge.SkillInstallResult>;
+
 export function InstallUpdate():Promise<app.UpdateInstallResult>;
 
 export function IsHealthLockActive():Promise<boolean>;
@@ -239,6 +250,8 @@ export function LedgerUpdateHolding(arg1:number,arg2:investledger.HoldingInput):
 export function ListFavorites():Promise<Array<favorites.Favorite>>;
 
 export function ListListeningPorts():Promise<ports.Snapshot>;
+
+export function ListSkillInstallTargets():Promise<Array<agentbridge.SkillInstallTarget>>;
 
 export function ListTrendRepos(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string,arg6:boolean):Promise<trendshift.ListResult>;
 
@@ -310,11 +323,15 @@ export function NoteUpdate(arg1:number,arg2:string,arg3:string,arg4:string):Prom
 
 export function NotifyWindowVisible(arg1:boolean):Promise<void>;
 
+export function OpenAgentBridgeDocs():Promise<void>;
+
 export function OpenAppPath(arg1:string):Promise<void>;
 
 export function OpenExternalLink(arg1:string):Promise<void>;
 
 export function OpenUpdateAsset():Promise<void>;
+
+export function PickSkillInstallDir():Promise<string>;
 
 export function Quit():Promise<void>;
 
@@ -329,6 +346,12 @@ export function ResetGpuMonitor(arg1:number):Promise<gpu.MonitorState>;
 export function ResetProcessMonitor(arg1:string):Promise<processes.MonitorState>;
 
 export function ResetTrafficSession():Promise<void>;
+
+export function RetryAgentBridgeBind():Promise<agentbridge.Status>;
+
+export function RotateAgentBridgeToken():Promise<string>;
+
+export function SaveAgentBridgeConfig(arg1:agentbridge.Config):Promise<agentbridge.Status>;
 
 export function SaveSettings(arg1:app.AppSettings):Promise<void>;
 

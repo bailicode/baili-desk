@@ -7,6 +7,7 @@
 
 export const SETTINGS_TABS = [
   { key: 'ai', label: 'AI 模型' },
+  { key: 'agent', label: 'MCP / AI 接入' },
   { key: 'workspace', label: '模块与界面' },
   { key: 'automation', label: '榜单与提醒' },
   { key: 'data', label: '备份与音乐' },

@@ -49,6 +49,11 @@ func ProcessNamesPath() string {
 	return filepath.Join(Dir(), "process-names.zh.json")
 }
 
+// MCPRuntimePath 返回本地 MCP/REST 运行时发现文件路径：~/.bailidesk/mcp-runtime.json。
+func MCPRuntimePath() string {
+	return filepath.Join(Dir(), "mcp-runtime.json")
+}
+
 // NotesAssetsDir 返回笔记图片资源目录：~/.bailidesk/notes/assets。
 // 图片与笔记正文（工作台库）分离存放，备份时需一并保留。
 func NotesAssetsDir() string {

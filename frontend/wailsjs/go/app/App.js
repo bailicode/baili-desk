@@ -46,6 +46,10 @@ export function AddFavoriteByRef(arg1) {
   return window['go']['app']['App']['AddFavoriteByRef'](arg1);
 }
 
+export function AllocateAgentBridgePort() {
+  return window['go']['app']['App']['AllocateAgentBridgePort']();
+}
+
 export function BackupCancelPending() {
   return window['go']['app']['App']['BackupCancelPending']();
 }
@@ -208,6 +212,14 @@ export function GameRewardUpdate(arg1, arg2, arg3, arg4, arg5) {
 
 export function GetAIModelStatus() {
   return window['go']['app']['App']['GetAIModelStatus']();
+}
+
+export function GetAgentBridgeStatus() {
+  return window['go']['app']['App']['GetAgentBridgeStatus']();
+}
+
+export function GetAgentBridgeToken() {
+  return window['go']['app']['App']['GetAgentBridgeToken']();
 }
 
 export function GetAppInfo() {
@@ -374,6 +386,14 @@ export function HealthUpdateSettings(arg1) {
   return window['go']['app']['App']['HealthUpdateSettings'](arg1);
 }
 
+export function InspectSkillInstallDirs(arg1) {
+  return window['go']['app']['App']['InspectSkillInstallDirs'](arg1);
+}
+
+export function InstallBundledSkill(arg1) {
+  return window['go']['app']['App']['InstallBundledSkill'](arg1);
+}
+
 export function InstallUpdate() {
   return window['go']['app']['App']['InstallUpdate']();
 }
@@ -436,6 +456,10 @@ export function ListFavorites() {
 
 export function ListListeningPorts() {
   return window['go']['app']['App']['ListListeningPorts']();
+}
+
+export function ListSkillInstallTargets() {
+  return window['go']['app']['App']['ListSkillInstallTargets']();
 }
 
 export function ListTrendRepos(arg1, arg2, arg3, arg4, arg5, arg6) {
@@ -578,6 +602,10 @@ export function NotifyWindowVisible(arg1) {
   return window['go']['app']['App']['NotifyWindowVisible'](arg1);
 }
 
+export function OpenAgentBridgeDocs() {
+  return window['go']['app']['App']['OpenAgentBridgeDocs']();
+}
+
 export function OpenAppPath(arg1) {
   return window['go']['app']['App']['OpenAppPath'](arg1);
 }
@@ -588,6 +616,10 @@ export function OpenExternalLink(arg1) {
 
 export function OpenUpdateAsset() {
   return window['go']['app']['App']['OpenUpdateAsset']();
+}
+
+export function PickSkillInstallDir() {
+  return window['go']['app']['App']['PickSkillInstallDir']();
 }
 
 export function Quit() {
@@ -616,6 +648,18 @@ export function ResetProcessMonitor(arg1) {
 
 export function ResetTrafficSession() {
   return window['go']['app']['App']['ResetTrafficSession']();
+}
+
+export function RetryAgentBridgeBind() {
+  return window['go']['app']['App']['RetryAgentBridgeBind']();
+}
+
+export function RotateAgentBridgeToken() {
+  return window['go']['app']['App']['RotateAgentBridgeToken']();
+}
+
+export function SaveAgentBridgeConfig(arg1) {
+  return window['go']['app']['App']['SaveAgentBridgeConfig'](arg1);
 }
 
 export function SaveSettings(arg1) {

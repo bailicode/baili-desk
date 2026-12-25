@@ -1,3 +1,243 @@
+export namespace agentbridge {
+	
+	export class ExposeConfig {
+	    notes: boolean;
+	    trendshift: boolean;
+	    ainews: boolean;
+	    todo: boolean;
+	    invest: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ExposeConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.notes = source["notes"];
+	        this.trendshift = source["trendshift"];
+	        this.ainews = source["ainews"];
+	        this.todo = source["todo"];
+	        this.invest = source["invest"];
+	    }
+	}
+	export class Config {
+	    enabled: boolean;
+	    port: number;
+	    portPinned: boolean;
+	    authEnabled: boolean;
+	    readOnly: boolean;
+	    expose: ExposeConfig;
+	
+	    static createFrom(source: any = {}) {
+	        return new Config(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.enabled = source["enabled"];
+	        this.port = source["port"];
+	        this.portPinned = source["portPinned"];
+	        this.authEnabled = source["authEnabled"];
+	        this.readOnly = source["readOnly"];
+	        this.expose = this.convertValues(source["expose"], ExposeConfig);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class PortConflict {
+	    port: number;
+	    pid: number;
+	    process: string;
+	    path?: string;
+	    message: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PortConflict(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.port = source["port"];
+	        this.pid = source["pid"];
+	        this.process = source["process"];
+	        this.path = source["path"];
+	        this.message = source["message"];
+	    }
+	}
+	export class SkillInstallItemResult {
+	    targetDir: string;
+	    installDir: string;
+	    ok: boolean;
+	    error?: string;
+	    filesWritten?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new SkillInstallItemResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.targetDir = source["targetDir"];
+	        this.installDir = source["installDir"];
+	        this.ok = source["ok"];
+	        this.error = source["error"];
+	        this.filesWritten = source["filesWritten"];
+	    }
+	}
+	export class SkillInstallResult {
+	    results: SkillInstallItemResult[];
+	
+	    static createFrom(source: any = {}) {
+	        return new SkillInstallResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.results = this.convertValues(source["results"], SkillInstallItemResult);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class SkillInstallTarget {
+	    id: string;
+	    label: string;
+	    rootDir: string;
+	    installDir: string;
+	    rootExists: boolean;
+	    installed: boolean;
+	    installedVersion: string;
+	    bundledVersion: string;
+	    needsUpdate: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new SkillInstallTarget(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.label = source["label"];
+	        this.rootDir = source["rootDir"];
+	        this.installDir = source["installDir"];
+	        this.rootExists = source["rootExists"];
+	        this.installed = source["installed"];
+	        this.installedVersion = source["installedVersion"];
+	        this.bundledVersion = source["bundledVersion"];
+	        this.needsUpdate = source["needsUpdate"];
+	    }
+	}
+	export class ToolSummary {
+	    name: string;
+	    module: string;
+	    description: string;
+	    restPath: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ToolSummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.module = source["module"];
+	        this.description = source["description"];
+	        this.restPath = source["restPath"];
+	    }
+	}
+	export class Status {
+	    config: Config;
+	    effectiveExpose: ExposeConfig;
+	    appModules: ExposeConfig;
+	    running: boolean;
+	    boundPort: number;
+	    baseUrl: string;
+	    mcpUrl: string;
+	    docsUrl: string;
+	    openApiUrl: string;
+	    hasToken: boolean;
+	    tokenPreview: string;
+	    autoAllocatedPort: boolean;
+	    lastError: string;
+	    conflict?: PortConflict;
+	    tools: ToolSummary[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Status(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.config = this.convertValues(source["config"], Config);
+	        this.effectiveExpose = this.convertValues(source["effectiveExpose"], ExposeConfig);
+	        this.appModules = this.convertValues(source["appModules"], ExposeConfig);
+	        this.running = source["running"];
+	        this.boundPort = source["boundPort"];
+	        this.baseUrl = source["baseUrl"];
+	        this.mcpUrl = source["mcpUrl"];
+	        this.docsUrl = source["docsUrl"];
+	        this.openApiUrl = source["openApiUrl"];
+	        this.hasToken = source["hasToken"];
+	        this.tokenPreview = source["tokenPreview"];
+	        this.autoAllocatedPort = source["autoAllocatedPort"];
+	        this.lastError = source["lastError"];
+	        this.conflict = this.convertValues(source["conflict"], PortConflict);
+	        this.tools = this.convertValues(source["tools"], ToolSummary);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
 export namespace ainews {
 	
 	export class AIHOTLink {
