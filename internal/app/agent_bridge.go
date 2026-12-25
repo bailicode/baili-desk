@@ -164,10 +164,11 @@ func (a *App) InspectSkillInstallDirs(dirs []string) []agentbridge.SkillInstallT
 
 // PickSkillInstallDir 打开系统目录选择对话框，供用户添加自定义 Skills 安装目录。
 func (a *App) PickSkillInstallDir() (string, error) {
-	if a.ctx == nil {
+	wctx := a.wailsCtx()
+	if wctx == nil {
 		return "", errors.New("window context is unavailable")
 	}
-	return wailsruntime.OpenDirectoryDialog(a.ctx, wailsruntime.OpenDialogOptions{
+	return wailsruntime.OpenDirectoryDialog(wctx, wailsruntime.OpenDialogOptions{
 		Title: "选择 Skills 安装目录",
 	})
 }
@@ -183,9 +184,10 @@ func (a *App) OpenAgentBridgeDocs() error {
 	if !st.Running || st.DocsURL == "" {
 		return errors.New("Agent Bridge service is not running")
 	}
-	if a.ctx == nil {
+	wctx := a.wailsCtx()
+	if wctx == nil {
 		return errors.New("window context is unavailable")
 	}
-	wailsruntime.BrowserOpenURL(a.ctx, st.DocsURL)
+	wailsruntime.BrowserOpenURL(wctx, st.DocsURL)
 	return nil
 }

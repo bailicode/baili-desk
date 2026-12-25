@@ -209,3 +209,10 @@
 - **验证 Proof**：
   - `check-conventions.mjs`（11 ADR、4 签到阶段、含第 19 节）、`scripts/*.test.mjs`（10/10）、`go vet ./...`、`go test ./internal/note ./internal/health`、`vue-tsc --noEmit`、`npm test`（240/240）、`npm run build` 均全绿通过；`go test ./internal/app` 在本机仍被 `%TEMP%` 执行策略拦截（`app.test.exe: Access is denied`，与前序记录一致，未做绕过）。
   - 无头 Edge（Playwright，`device_scale_factor=1.5`）端到端实测并截图留证（存会话产物 `scratch/` 目录，未污染仓库）：① `fix1-health-popconfirm.png`（气泡确认可见、`ElMessageBox=0`、确认后弹窗关闭且任务移除）；② `fix2-settings-nav-collapsed.png`（保存成功提示且左侧导航 `aria-expanded="true"` 前后均为 `0`）；③ `fix3-notes-copy-menu.png`（顶栏复制菜单 + 示例配图 240×80 PNG 渲染正常，纯 Markdown `len=782`、富文本 `html_len=8824` 含 `data:image/png;base64,` 且无 `assets/` / `/__notes_assets/` / `notion-code__copy` / `var(--`）；④ `fix3b-notes-sidebar-copy-menu.png`（侧栏悬浮复制不切换当前笔记）。
+
+### [2026-12-25] 插单变更：T8 本地只读 Agent Bridge（Streamable HTTP MCP、REST API 与双模 Skill）
+- **决策与取舍**：
+  - **进程内置回环服务（零额外 CLI）**：仅用 Go 标准库实现 `internal/agentbridge`，监听 `127.0.0.1` 提供 `POST /mcp`（协议 `2025-03-26`，兼容 `2024-11-05`）、18 个 `GET /api/v1/*` 只读端点、`/health`、`/.well-known/bailidesk`、`/openapi.json` 与 100% 离线自包含 `/docs`（零外网 CDN）。
+  - **固定端口锁定策略**：默认 `23618`；首次启动自动落钉 `portPinned: true`（被占则探测 `23619..23699` / `:0` 并写库）；已锁定后遇到冲突绝不静默漂移或覆盖配置，通过 `internal/ports` 报告占用进程并由用户在设置页选择重试原端口或分配并固定新端口。
+  - **安全硬隔离与双模 Skill**：`invest` 默认关闭，所有接口受 `appModules && bridgeExpose`（ADR-0009）双重门控；`secrets` 表永久硬隔离；可选 Bearer Token（AES-GCM 存 `secrets` 主键 `agentbridge.token`，`subtle.ConstantTimeCompare` 校验）；`skills/embed.go` 内嵌 `SKILL.md` 与纯标准库 `bailidesk_query.py`（优先 MCP → REST → 离线 `mode=ro` SQLite 兜底，`401` 严禁绕过），支持 7 个默认 Agent 目录（含 `.workbuddy/skills` 与 `.workbuddy-ai/skills`）及自定义目录真实状态探测安装。
+  - **说明**：合入 `main` 时 `docs/` 已由 `12f63bd` 整体删除，故本决策记录直接归档于 `.baili/DECISIONS.md` 而不再恢复 `docs/adr/0012-*`；`internal/app/agent_bridge.go` 同步采用 `main` 引入的线程安全 `a.wailsCtx()`。
