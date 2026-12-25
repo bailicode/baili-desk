@@ -195,6 +195,7 @@ type ListOptions struct {
 	DueBefore   int64  `json:"due_before"`   // >0 时只取 due_at < 该时刻
 	DueAfter    int64  `json:"due_after"`    // >0 时只取 due_at > 该时刻
 	RunningOnly bool   `json:"running_only"` // 仅「进行中」（未完成且已开始计时）
+	Limit       int    `json:"limit"`        // >0 时 SQL LIMIT
 }
 
 // ReorderItem 一次拖拽后单条任务的新位置。前端提交受影响兄弟组的全量顺序，

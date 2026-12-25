@@ -12,6 +12,7 @@ import (
 	"errors"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
@@ -36,6 +37,7 @@ var (
 	procSetForegroundWindow      = modUser32.NewProc("SetForegroundWindow")
 	procBringWindowToTop         = modUser32.NewProc("BringWindowToTop")
 	procSetWindowLongPtrW        = modUser32.NewProc("SetWindowLongPtrW")
+	procGetWindowLongPtrW        = modUser32.NewProc("GetWindowLongPtrW")
 	procCallWindowProcW          = modUser32.NewProc("CallWindowProcW")
 	procDefWindowProc            = modUser32.NewProc("DefWindowProcW")
 	procMessageBoxW              = modUser32.NewProc("MessageBoxW")
@@ -274,8 +276,8 @@ const (
 )
 
 var (
-	trayClickFn    func()
-	trayOldProc    uintptr
+	trayClickFn    atomic.Pointer[func()]
+	trayOldProc    atomic.Uintptr
 	traySystrayHwd uintptr // 找到的 SystrayClass 窗口句柄
 
 	// systrayHwndEnum 在「当前进程」内查找 SystrayClass 隐藏窗口。
@@ -301,13 +303,13 @@ var (
 	traySubclassProc = syscall.NewCallback(func(hwnd, msg, wparam, lparam uintptr) uintptr {
 		defer func() { _ = recover() }()
 		if msg == wmSystrayCallback && (lparam == wmButtonUpLeft || lparam == wmButtonDblLeft) {
-			if fn := trayClickFn; fn != nil {
-				fn()
+			if fnPtr := trayClickFn.Load(); fnPtr != nil && *fnPtr != nil {
+				(*fnPtr)()
 			}
 			return 0 // 吞掉左键/双击，阻止 systray 弹菜单
 		}
-		if trayOldProc != 0 {
-			r, _, _ := procCallWindowProcW.Call(trayOldProc, hwnd, msg, wparam, lparam)
+		if old := trayOldProc.Load(); old != 0 {
+			r, _, _ := procCallWindowProcW.Call(old, hwnd, msg, wparam, lparam)
 			return r
 		}
 		r, _, _ := procDefWindowProc.Call(hwnd, msg, wparam, lparam)
@@ -321,20 +323,29 @@ var (
 // （最多约 10 秒）。返回是否成功子类化；失败时托盘仍可用（只是左键仍弹菜单）。
 // 必须在 systray 初始化后调用，可在任意 goroutine 中调用。
 func InstallTrayClickHandler(onClick func()) bool {
-	trayClickFn = onClick
+	if onClick == nil {
+		trayClickFn.Store(nil)
+	} else {
+		fn := onClick
+		trayClickFn.Store(&fn)
+	}
 	for i := 0; i < 50; i++ {
 		traySystrayHwd = 0
 		procEnumWindows.Call(systrayHwndEnum, 0)
 		if traySystrayHwd != 0 {
+			// Pre-populate original WndProc atomically BEFORE installing traySubclassProc
+			// so a message arriving concurrently on the systray thread never sees 0.
+			orig, _, _ := procGetWindowLongPtrW.Call(traySystrayHwd, gwlpWndProc)
+			trayOldProc.Store(orig)
 			old, _, callErr := procSetWindowLongPtrW.Call(
 				traySystrayHwd, gwlpWndProc, traySubclassProc)
 			if old == 0 {
-				// 某些情况下返回 0 是合法旧值，但配合 callErr 判断失败
 				if callErr != nil {
 					return false
 				}
+			} else {
+				trayOldProc.Store(old)
 			}
-			trayOldProc = old
 			return true
 		}
 		time.Sleep(200 * time.Millisecond)

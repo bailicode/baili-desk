@@ -71,15 +71,24 @@ func VerifyFileWithHash(path, expectedHex string) error {
 	return nil
 }
 
-// VerifyDownload 从清单中取出 assetName 对应的哈希并校验本地文件。
-func VerifyDownload(path string, checksumData []byte, assetName string) error {
+// ExpectedHash extracts the lowercase SHA256 hex digest for assetName from checksumData.
+func ExpectedHash(checksumData []byte, assetName string) (string, error) {
 	sums, err := ParseChecksums(checksumData)
 	if err != nil {
-		return err
+		return "", err
 	}
 	expected, ok := sums[filepathBase(assetName)]
 	if !ok || expected == "" {
-		return fmt.Errorf("校验清单中没有 %s 的哈希", assetName)
+		return "", fmt.Errorf("校验清单中没有 %s 的哈希", assetName)
+	}
+	return expected, nil
+}
+
+// VerifyDownload 从清单中取出 assetName 对应的哈希并校验本地文件。
+func VerifyDownload(path string, checksumData []byte, assetName string) error {
+	expected, err := ExpectedHash(checksumData, assetName)
+	if err != nil {
+		return err
 	}
 	return VerifyFileWithHash(path, expected)
 }

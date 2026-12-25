@@ -10,6 +10,9 @@ concurrency:
   group: verify-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -64,7 +67,9 @@ jobs:
           npm test
 
       - name: Document and cross-language conventions
-        run: node scripts/check-conventions.mjs
+        run: |
+          node scripts/check-conventions.mjs
+          node --test scripts/*.test.mjs
 
       - name: Verify User Manual (VitePress build & dead-link check)
         working-directory: manual

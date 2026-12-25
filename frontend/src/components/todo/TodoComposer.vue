@@ -10,12 +10,17 @@
  *
  * 视觉：常驻 1px 细边，聚焦时只把边染成品牌色 + 极淡内发光，不加阴影。
  */
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElIcon } from 'element-plus'
 import { Clock } from '@element-plus/icons-vue'
 import { useI18n } from '@/i18n'
 import { useDraftsStore } from '@/stores/drafts'
-import { isPlainEnter } from '@/utils/ime'
+import {
+  isImeComposing,
+  isPlainEnter,
+  normalizeSingleLineText,
+  syncAutoGrowTextarea,
+} from '@/utils/ime'
 import { formatDueAt } from '@/utils/time'
 import { parseQuickAdd } from '@/utils/todo-nlp'
 import { composeTitle } from '@/utils/todo-tags'
@@ -32,16 +37,35 @@ const emit = defineEmits<{
 
 const drafts = useDraftsStore()
 const text = ref(drafts.todoFilter?.composerDraft ?? '')
-const inputEl = ref<HTMLInputElement | null>(null)
+const inputEl = ref<HTMLTextAreaElement | null>(null)
 const override = ref<TodoPriority | null>(null)
 /** 提交后 320ms 的确认反馈：录入条底边扫过一条品牌色细线 */
 const sending = ref(false)
 let sendTimer: number | undefined
+let resizeObserver: ResizeObserver | null = null
+
+function syncInputHeight(): void {
+  syncAutoGrowTextarea(inputEl.value)
+}
+
+function onInput(event: Event): void {
+  const el = event.target as HTMLTextAreaElement
+  if (!isImeComposing(event as InputEvent) && /[\r\n]/.test(el.value)) {
+    const pos = el.selectionStart ?? el.value.length
+    const before = normalizeSingleLineText(el.value.slice(0, pos))
+    const cleaned = normalizeSingleLineText(el.value)
+    text.value = cleaned
+    el.value = cleaned
+    el.setSelectionRange(before.length, before.length)
+  }
+  syncAutoGrowTextarea(el)
+}
 
 watch(text, (val) => {
   if (drafts.todoFilter) {
     drafts.todoFilter.composerDraft = val
   }
+  void nextTick(syncInputHeight)
 })
 
 function onKeydown(event: KeyboardEvent): void {
@@ -52,10 +76,14 @@ function onKeydown(event: KeyboardEvent): void {
   if (isPlainEnter(event)) {
     event.preventDefault()
     submit()
+    return
+  }
+  if (event.key === 'Enter' && !isImeComposing(event)) {
+    event.preventDefault()
   }
 }
 
-const parsed = computed(() => parseQuickAdd(text.value))
+const parsed = computed(() => parseQuickAdd(normalizeSingleLineText(text.value)))
 const parsedDueLabel = computed(() =>
   parsed.value.dueAt > 0 ? formatDueAt(parsed.value.dueAt) : parsed.value.hint,
 )
@@ -88,7 +116,17 @@ function submit(): void {
   sendTimer = window.setTimeout(() => (sending.value = false), 340)
 }
 
+onMounted(() => {
+  syncInputHeight()
+  if (typeof ResizeObserver !== 'undefined' && inputEl.value) {
+    resizeObserver = new ResizeObserver(() => syncInputHeight())
+    resizeObserver.observe(inputEl.value)
+  }
+})
+
 onBeforeUnmount(() => {
+  resizeObserver?.disconnect()
+  resizeObserver = null
   if (sendTimer) window.clearTimeout(sendTimer)
 })
 
@@ -110,26 +148,29 @@ defineExpose({ focus, focusWithPriority })
     class="todo-composer group/composer relative shrink-0 overflow-hidden rounded-xl border border-c-border bg-c-surface-2 shadow-card transition-[border-color,box-shadow] duration-150 focus-within:border-brand-400/55 focus-within:ring-1 focus-within:ring-brand-400/20"
     :class="sending ? 'is-sending' : ''"
   >
-    <div class="relative flex items-center gap-2.5 px-3.5 py-2.5">
-      <span class="select-none font-mono text-[13px] leading-none text-brand-400/75">▸</span>
-      <input
+    <div class="relative flex items-start gap-2.5 px-3.5 py-2.5">
+      <span class="mt-[6px] select-none font-mono text-[13px] leading-none text-brand-400/75">▸</span>
+      <textarea
         ref="inputEl"
         v-model="text"
-        type="text"
+        rows="1"
         spellcheck="false"
         :placeholder="t('todo.composer.placeholder')"
-        class="min-w-0 flex-1 bg-transparent text-[13.5px] leading-normal text-c-strong outline-none placeholder:text-c-placeholder"
+        class="todo-composer-input block min-w-0 flex-1 resize-none overflow-x-hidden overflow-y-hidden break-words bg-transparent py-[3px] text-[13.5px] leading-[20px] text-c-strong outline-none placeholder:text-c-placeholder"
+        @input="onInput"
+        @compositionupdate="syncInputHeight"
+        @compositionend="syncInputHeight"
         @keydown="onKeydown"
       />
       <span
-        class="hidden shrink-0 items-center gap-1 font-mono text-[10px] text-c-placeholder sm:flex"
+        class="mt-[4px] hidden shrink-0 items-center gap-1 font-mono text-[10px] text-c-placeholder sm:flex"
         aria-hidden="true"
       >
         <kbd class="rounded border border-c-border-soft px-1 py-px">⏎</kbd>
       </span>
       <button
         type="button"
-        class="shrink-0 rounded-md px-2.5 py-1 text-[12px] font-medium transition-all duration-150"
+        class="shrink-0 rounded-md px-2.5 py-1 text-[12px] font-medium leading-[18px] transition-all duration-150"
         :class="
           canSubmit
             ? 'bg-brand-400 text-shell-950 hover:bg-brand-300'
@@ -177,6 +218,10 @@ defineExpose({ focus, focusWithPriority })
 </template>
 
 <style scoped>
+.todo-composer-input {
+  max-height: 120px;
+}
+
 /* 提交回执：底边一条品牌色细线扫过去，只动 transform / opacity */
 .todo-composer::after {
   content: '';

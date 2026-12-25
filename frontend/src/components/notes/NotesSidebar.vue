@@ -7,8 +7,8 @@
  *     悬浮显示快速移入回收站图标，默认保持极简干净；
  *   - 底部固定入口：篇数统计 + 直达「回收站」。
  */
-import { computed } from 'vue'
-import { Delete, Document, DocumentAdd, Fold, Search } from '@element-plus/icons-vue'
+import { computed, ref } from 'vue'
+import { CopyDocument, Delete, Document, DocumentAdd, Fold, Search } from '@element-plus/icons-vue'
 import { ElIcon } from 'element-plus'
 import { useI18n } from '@/i18n'
 import type { NoteSummary } from '@/types/notes'
@@ -29,6 +29,8 @@ const emit = defineEmits<{
   (e: 'select', id: number): void
   (e: 'create'): void
   (e: 'delete', id: number): void
+  (e: 'copy-markdown', id: number): void
+  (e: 'copy-rich', id: number): void
   (e: 'collapse'): void
   (e: 'open-trash'): void
 }>()
@@ -36,6 +38,32 @@ const emit = defineEmits<{
 const { t } = useI18n()
 
 const groupedNotes = computed(() => groupNotesByTime(props.items))
+const openCopyMenuId = ref<number | null>(null)
+const copyPopovers = new Map<number, { hide?: () => void }>()
+
+function setCopyPopoverRef(id: number, el: unknown): void {
+  if (el && typeof el === 'object') {
+    copyPopovers.set(id, el as { hide?: () => void })
+  } else {
+    copyPopovers.delete(id)
+  }
+}
+
+function onCopyMenuHide(id: number): void {
+  if (openCopyMenuId.value === id) {
+    openCopyMenuId.value = null
+  }
+}
+
+function onCopyAction(id: number, mode: 'markdown' | 'rich'): void {
+  copyPopovers.get(id)?.hide?.()
+  openCopyMenuId.value = null
+  if (mode === 'markdown') {
+    emit('copy-markdown', id)
+  } else {
+    emit('copy-rich', id)
+  }
+}
 
 function groupLabel(key: 'today' | 'week' | 'month' | 'earlier'): string {
   return t(`notes.group.${key}`)
@@ -135,6 +163,48 @@ function groupLabel(key: 'today' | 'week' | 'month' | 'earlier'): string {
               <div class="n-page-row__top">
                 <el-icon :size="13" class="n-page-row__icon"><Document /></el-icon>
                 <span class="n-page-row__title">{{ item.title || t('notes.untitled') }}</span>
+                <el-popover
+                  :ref="(el: unknown) => setCopyPopoverRef(item.id, el)"
+                  trigger="click"
+                  placement="right-start"
+                  :width="224"
+                  @show="openCopyMenuId = item.id"
+                  @hide="onCopyMenuHide(item.id)"
+                >
+                  <template #reference>
+                    <button
+                      type="button"
+                      class="n-page-row__act"
+                      :class="{ 'is-open': openCopyMenuId === item.id }"
+                      :title="t('notes.copy.menuTip')"
+                      :aria-label="t('notes.copy.menuTip')"
+                      data-note-row-copy="1"
+                      @click.stop
+                    >
+                      <el-icon :size="11.5"><CopyDocument /></el-icon>
+                    </button>
+                  </template>
+                  <div class="n-row-copy-menu">
+                    <button
+                      type="button"
+                      class="n-row-copy-menu__item"
+                      data-note-row-copy-action="markdown"
+                      @click.stop="onCopyAction(item.id, 'markdown')"
+                    >
+                      <span class="n-row-copy-menu__title">{{ t('notes.copy.markdown') }}</span>
+                      <span class="n-row-copy-menu__desc">{{ t('notes.copy.markdownDesc') }}</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="n-row-copy-menu__item"
+                      data-note-row-copy-action="rich"
+                      @click.stop="onCopyAction(item.id, 'rich')"
+                    >
+                      <span class="n-row-copy-menu__title">{{ t('notes.copy.richText') }}</span>
+                      <span class="n-row-copy-menu__desc">{{ t('notes.copy.richTextDesc') }}</span>
+                    </button>
+                  </div>
+                </el-popover>
                 <button
                   type="button"
                   class="n-page-row__del"
@@ -394,6 +464,7 @@ function groupLabel(key: 'today' | 'week' | 'month' | 'earlier'): string {
   color: var(--c-strong);
 }
 
+.n-page-row__act,
 .n-page-row__del {
   display: inline-flex;
   height: 20px;
@@ -409,13 +480,54 @@ function groupLabel(key: 'today' | 'week' | 'month' | 'earlier'): string {
   cursor: pointer;
   transition: opacity 140ms ease, background-color 140ms ease, color 140ms ease;
 }
+.n-page-row:hover .n-page-row__act,
+.n-page-row:focus-within .n-page-row__act,
+.n-page-row__act.is-open,
 .n-page-row:hover .n-page-row__del,
 .n-page-row:focus-within .n-page-row__del {
   opacity: 1;
 }
+.n-page-row__act:hover,
+.n-page-row__act.is-open {
+  background: var(--c-fill);
+  color: var(--c-strong);
+}
 .n-page-row__del:hover {
   background: rgb(var(--ac-rose-400) / 0.14);
   color: rgb(var(--ac-rose-300));
+}
+
+.n-row-copy-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.n-row-copy-menu__item {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  padding: 7px 9px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 130ms ease;
+}
+.n-row-copy-menu__item:hover {
+  background: var(--c-hover);
+}
+.n-row-copy-menu__title {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--c-strong);
+}
+.n-row-copy-menu__desc {
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: var(--c-muted);
 }
 
 .n-page-row__excerpt {

@@ -116,9 +116,10 @@ CREATE INDEX IF NOT EXISTS idx_journal_updated ON journal(updated_at);
 	if assetsDir == "" || !filepath.IsAbs(assetsDir) {
 		return nil, fmt.Errorf("图片资源目录必须是绝对路径，收到 %q", assetsDir)
 	}
-	if err := os.MkdirAll(assetsDir, 0o755); err != nil {
+	if err := os.MkdirAll(assetsDir, 0o700); err != nil {
 		return nil, fmt.Errorf("创建图片资源目录失败: %w", err)
 	}
+	_ = os.Chmod(assetsDir, 0o700)
 	return &Service{db: db, assetsDir: assetsDir}, nil
 }
 
@@ -173,9 +174,10 @@ func (s *Service) Get(id int64) (*Note, error) {
 
 // ListOptions 笔记列表筛选条件。
 type ListOptions struct {
-	Query         string // 匹配标题或正文
-	Tag           string // 只保留含该标签的笔记
-	IncludeDeleted bool  // true = 回收站；false = 正常笔记
+	Query          string // 匹配标题或正文
+	Tag            string // 只保留含该标签的笔记
+	IncludeDeleted bool   // true = 回收站；false = 正常笔记
+	Limit          int    // >0 时限制返回条数
 }
 
 // List 按更新时间倒序返回笔记摘要。
@@ -190,18 +192,22 @@ func (s *Service) List(opt ListOptions) ([]Summary, error) {
 		where += " AND (title LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\')"
 		args = append(args, like, like)
 	}
-	q := `SELECT id, COALESCE(title,''), COALESCE(tags,'[]'), COALESCE(body,''),
+	tag := strings.TrimSpace(opt.Tag)
+	q := `SELECT id, COALESCE(title,''), COALESCE(tags,'[]'), SUBSTR(COALESCE(body,''), 1, 1024),
 		COALESCE(CAST(created_at AS INTEGER), 0),
 		COALESCE(CAST(updated_at AS INTEGER), 0),
 		COALESCE(CAST(deleted_at AS INTEGER), 0)
 		FROM journal WHERE ` + where + ` ORDER BY updated_at DESC`
+	if opt.Limit > 0 && tag == "" {
+		q += ` LIMIT ?`
+		args = append(args, opt.Limit)
+	}
 	rows, err := s.db.Query(q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("查询笔记列表失败: %w", err)
 	}
 	defer rows.Close()
 
-	tag := strings.TrimSpace(opt.Tag)
 	out := make([]Summary, 0)
 	for rows.Next() {
 		var item Summary
@@ -222,6 +228,9 @@ func (s *Service) List(opt ListOptions) ([]Summary, error) {
 		}
 		item.Excerpt = excerpt(body)
 		out = append(out, item)
+		if opt.Limit > 0 && len(out) >= opt.Limit {
+			break
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("遍历笔记列表失败: %w", err)
@@ -316,10 +325,43 @@ func (s *Service) SaveAsset(dataBase64, ext string) (string, error) {
 		return "", fmt.Errorf("生成图片文件名失败: %w", err)
 	}
 	name := hex.EncodeToString(id[:]) + "." + ext
-	if err := os.WriteFile(filepath.Join(s.assetsDir, name), data, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(s.assetsDir, name), data, 0o600); err != nil {
 		return "", fmt.Errorf("写入图片失败: %w", err)
 	}
 	return AssetRefPrefix + name, nil
+}
+
+// ReadAssetDataURL 按相对引用（assets/<name> 或 /__notes_assets/<name> 或 <name>）
+// 读取本地图片并返回 data:<mime>;base64,... 字符串。
+//
+// 严格经过 validAssetName 校验以杜绝路径穿越；单图大小受 MaxAssetBytes 保护。
+func (s *Service) ReadAssetDataURL(ref string) (string, error) {
+	name := strings.TrimSpace(ref)
+	name = strings.TrimPrefix(name, AssetURLPrefix)
+	name = strings.TrimPrefix(name, AssetRefPrefix)
+	if !validAssetName(name) {
+		return "", ErrAssetName
+	}
+	fullPath := filepath.Join(s.assetsDir, name)
+	data, err := os.ReadFile(fullPath)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return "", fmt.Errorf("图片资源不存在: %w", err)
+		}
+		return "", fmt.Errorf("读取图片失败: %w", err)
+	}
+	if len(data) == 0 {
+		return "", errors.New("图片数据为空")
+	}
+	if len(data) > MaxAssetBytes {
+		return "", ErrAssetTooLarge
+	}
+	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(name), "."))
+	mime, ok := assetTypes[ext]
+	if !ok {
+		return "", ErrAssetType
+	}
+	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data), nil
 }
 
 // AssetMiddleware 为 Wails 资产服务器提供笔记图片路由。

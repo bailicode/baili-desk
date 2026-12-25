@@ -128,6 +128,12 @@ func (a *App) startAINewsNotify() {
 
 	go func() {
 		defer close(done)
+		loopCtx, loopCancel := context.WithCancel(a.rootContext())
+		defer loopCancel()
+		go func() {
+			<-stop
+			loopCancel()
+		}()
 		// 启动后稍延迟 15 秒执行首轮基线同步，避免与首屏初始化争抢网络与主线程资源。
 		initTimer := time.NewTimer(15 * time.Second)
 		select {
@@ -137,7 +143,7 @@ func (a *App) startAINewsNotify() {
 		case <-initTimer.C:
 		}
 
-		a.pollAINewsResetsOnce(providers)
+		a.pollAINewsResetsOnceCtx(loopCtx, providers)
 
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
@@ -146,7 +152,7 @@ func (a *App) startAINewsNotify() {
 			case <-stop:
 				return
 			case <-ticker.C:
-				a.pollAINewsResetsOnce(providers)
+				a.pollAINewsResetsOnceCtx(loopCtx, providers)
 			}
 		}
 	}()
@@ -205,7 +211,11 @@ func (a *App) saveSeenResets(state seenResetState) {
 // pollAINewsResetsOnce 拉取各受监控产品的 /recent 并比对去重基线；
 // 仅对「新增事件」或「首次确认（confirmed）」发系统通知与前端事件。
 func (a *App) pollAINewsResetsOnce(providers []string) []AINewsResetAlert {
-	if a.aiNews == nil || len(providers) == 0 {
+	return a.pollAINewsResetsOnceCtx(a.rootContext(), providers)
+}
+
+func (a *App) pollAINewsResetsOnceCtx(bgCtx context.Context, providers []string) []AINewsResetAlert {
+	if a.aiNews == nil || len(providers) == 0 || bgCtx.Err() != nil {
 		return nil
 	}
 	state := a.loadSeenResets()
@@ -213,10 +223,16 @@ func (a *App) pollAINewsResetsOnce(providers []string) []AINewsResetAlert {
 	var alerts []AINewsResetAlert
 
 	for _, provider := range providers {
-		ctx, cancel := context.WithTimeout(context.Background(), aiNewsRequestTimeout)
+		if bgCtx.Err() != nil {
+			return alerts
+		}
+		ctx, cancel := context.WithTimeout(bgCtx, aiNewsRequestTimeout)
 		res, err := a.aiNews.GetResets(ctx, provider, true, false)
 		cancel()
 		if err != nil {
+			if bgCtx.Err() != nil {
+				return alerts
+			}
 			a.log.Debug().Str("provider", provider).Err(err).Msg("轮询 AI 额度重置失败，跳过本轮")
 			continue
 		}

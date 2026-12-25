@@ -57,6 +57,9 @@ func (c *soapClient) call(ctx context.Context, controlURL, serviceType, action s
 	if controlURL == "" {
 		return nil, fmt.Errorf("设备缺少 %s 控制地址", action)
 	}
+	if _, err := validateDeviceURL(controlURL, nil); err != nil {
+		return nil, fmt.Errorf("拒绝非法 DLNA 控制地址: %w", err)
+	}
 	var body strings.Builder
 	body.WriteString(`<?xml version="1.0" encoding="utf-8"?>`)
 	body.WriteString(`<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body>`)

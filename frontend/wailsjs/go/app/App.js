@@ -586,6 +586,10 @@ export function NotePurge(arg1) {
   return window['go']['app']['App']['NotePurge'](arg1);
 }
 
+export function NoteReadAssetDataURL(arg1) {
+  return window['go']['app']['App']['NoteReadAssetDataURL'](arg1);
+}
+
 export function NoteRestore(arg1) {
   return window['go']['app']['App']['NoteRestore'](arg1);
 }

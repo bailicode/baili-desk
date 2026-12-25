@@ -19,6 +19,7 @@ import type {
   SectorType,
 } from '@/types/stockMarket'
 import { useChartColors, withAlpha } from '@/utils/chartColors'
+import { escapeHtml } from '@/utils/html'
 import {
   changeTone,
   formatAmount,
@@ -212,7 +213,7 @@ const distributionOption = computed<EChartsCoreOption | null>(() => {
         if (!bucket) return ''
         const share = ((bucket.count / totalActive) * 100).toFixed(1)
         return `<div style="min-width:130px">
-          <div style="font-weight:600;margin-bottom:4px;color:${c.strong}">${bucket.label}</div>
+          <div style="font-weight:600;margin-bottom:4px;color:${c.strong}">${escapeHtml(bucket.label)}</div>
           <div>家数：<b>${bucket.count}</b> 只（${share}%）</div>
           <div style="margin-top:4px;color:${c.label};font-size:10px">点击柱子跳转选股清单筛选</div>
         </div>`
@@ -312,9 +313,11 @@ const historyOption = computed<EChartsCoreOption | null>(() => {
         if (!p) return ''
         const meta = sentimentMeta(p.sentiment)
         const shColor = p.shChangePct > 0 ? c.danger : p.shChangePct < 0 ? c.emerald : c.label
-        const leads = p.leadSectors?.length ? `<div style="margin-top:4px;color:${c.label}">主线：${p.leadSectors.join(' · ')}</div>` : ''
+        const leads = p.leadSectors?.length
+          ? `<div style="margin-top:4px;color:${c.label}">主线：${p.leadSectors.map(escapeHtml).join(' · ')}</div>`
+          : ''
         return `<div style="min-width:170px;line-height:1.6">
-          <div style="font-weight:600;color:${c.strong};margin-bottom:4px">${p.tradeDate}</div>
+          <div style="font-weight:600;color:${c.strong};margin-bottom:4px">${escapeHtml(p.tradeDate)}</div>
           <div>情绪温度：<b style="color:${meta.color}">${Math.round(p.sentiment)} · ${meta.level}</b></div>
           <div>两市成交：<b>${formatAmount(p.totalAmount)}</b></div>
           <div>上证指数：<b style="color:${shColor}">${formatSignedPct(p.shChangePct)}</b></div>

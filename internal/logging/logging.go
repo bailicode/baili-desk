@@ -155,11 +155,11 @@ func New(cfg config.Log) (zerolog.Logger, func(), error) {
 // 业务初始化，只做一次追加写，因此只要它留下了记录，就说明 Go 代码确实跑到了 main。
 func MarkStartup() string {
 	dir := DefaultLogDir()
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return ""
 	}
 	path := filepath.Join(dir, startupName)
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		return ""
 	}
@@ -181,11 +181,11 @@ func MarkStartupNote(note string) {
 		return
 	}
 	dir := DefaultLogDir()
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return
 	}
 	path := filepath.Join(dir, startupName)
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		return
 	}
@@ -206,11 +206,11 @@ func WriteCrashLog(err error) (string, error) {
 		return "", nil
 	}
 	dir := DefaultLogDir()
-	if mkErr := os.MkdirAll(dir, 0o755); mkErr != nil {
+	if mkErr := os.MkdirAll(dir, 0o700); mkErr != nil {
 		return "", mkErr
 	}
 	path := filepath.Join(dir, crashName)
-	f, openErr := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	f, openErr := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if openErr != nil {
 		return "", openErr
 	}
@@ -232,10 +232,10 @@ func openLogFile(path string) (*os.File, error) {
 		}
 		path = abs
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("创建日志目录失败: %w", err)
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("打开日志文件失败: %w", err)
 	}

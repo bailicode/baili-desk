@@ -121,8 +121,29 @@ func TestPoolPragmaAndShrinkMemory(t *testing.T) {
 	if err := st.DB().QueryRow("PRAGMA cache_size").Scan(&cacheSize); err != nil {
 		t.Fatalf("failed to read PRAGMA cache_size: %v", err)
 	}
-	if cacheSize != -1000 {
-		t.Fatalf("expected PRAGMA cache_size=-1000, got %d", cacheSize)
+	if cacheSize != -4000 {
+		t.Fatalf("expected PRAGMA cache_size=-4000, got %d", cacheSize)
+	}
+	var journalMode string
+	if err := st.DB().QueryRow("PRAGMA journal_mode").Scan(&journalMode); err != nil {
+		t.Fatalf("failed to read PRAGMA journal_mode: %v", err)
+	}
+	if !strings.EqualFold(journalMode, "wal") {
+		t.Fatalf("expected PRAGMA journal_mode=wal, got %q", journalMode)
+	}
+	var syncMode int
+	if err := st.DB().QueryRow("PRAGMA synchronous").Scan(&syncMode); err != nil {
+		t.Fatalf("failed to read PRAGMA synchronous: %v", err)
+	}
+	if syncMode != 1 {
+		t.Fatalf("expected PRAGMA synchronous=1 (NORMAL), got %d", syncMode)
+	}
+	var tempStore int
+	if err := st.DB().QueryRow("PRAGMA temp_store").Scan(&tempStore); err != nil {
+		t.Fatalf("failed to read PRAGMA temp_store: %v", err)
+	}
+	if tempStore != 2 {
+		t.Fatalf("expected PRAGMA temp_store=2 (MEMORY), got %d", tempStore)
 	}
 	// Verify nested query while iterating rows does not deadlock.
 	_ = st.PutSetting("k1", "v1")

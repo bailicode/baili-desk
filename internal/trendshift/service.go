@@ -149,7 +149,7 @@ func New(db *sql.DB) *Service {
 		trendDB: db,
 		byID:    map[string]*Board{},
 	}
-	_ = s.loadOnce()
+	_ = s.loadMetaOnly()
 	return s
 }
 
@@ -170,6 +170,27 @@ type ZhInterp struct {
 // 由调用方保留自己的原有值。绝不回退到任何 JSON 文件。
 func (s *Service) Interpretation(repo string) (ZhInterp, bool) {
 	return s.profileZH(strings.TrimSpace(repo))
+}
+
+// InterpretationsBatch returns persisted Chinese interpretations for multiple repos
+// in batched queries, avoiding N+1 reads.
+func (s *Service) InterpretationsBatch(repos []string) map[string]ZhInterp {
+	out := make(map[string]ZhInterp, len(repos))
+	if len(repos) == 0 {
+		return out
+	}
+	conn := s.trendDBConn()
+	if conn == nil {
+		return out
+	}
+	batch, err := trendstore.GetProfilesZHBatch(conn, repos)
+	if err != nil {
+		return out
+	}
+	for repo, pair := range batch {
+		out[repo] = ZhInterp{DescriptionZh: pair[0], ProblemSolvedZh: pair[1]}
+	}
+	return out
 }
 
 // profileZH 直查 repo_profiles，不持有 s.mu —— Detail() 在持读锁时也要复用它，
@@ -212,6 +233,40 @@ func (s *Service) SetFetcher(fn func(ctx context.Context, onProgress func(src st
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.fetcher = fn
+}
+
+func (s *Service) loadMetaOnly() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	fail := func(err error, isEmpty bool) error {
+		s.load = err
+		s.empty = isEmpty
+		s.snap = nil
+		s.byID = map[string]*Board{}
+		s.released = false
+		s.cachedMeta = nil
+		s.version++
+		return s.load
+	}
+	conn := s.trendDBConn()
+	if conn == nil {
+		return fail(fmt.Errorf("工作台库未连接：应用启动时未能打开工作台库，请检查数据目录是否可写"), false)
+	}
+	meta, err := s.loadMetaOnlyFromTrendStore()
+	if err != nil {
+		if errors.Is(err, ErrNoData) {
+			return fail(ErrNoData, true)
+		}
+		return fail(fmt.Errorf("从工作台库加载榜单概览失败: %w", err), false)
+	}
+	s.cachedMeta = meta
+	s.snap = nil
+	s.byID = map[string]*Board{}
+	s.load = nil
+	s.empty = false
+	s.released = true
+	s.version++
+	return nil
 }
 
 func (s *Service) loadOnce() error {

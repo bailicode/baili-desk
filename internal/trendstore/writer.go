@@ -361,6 +361,59 @@ func GetProfileZH(conn *sql.DB, repo string) (descriptionZH, problemSolvedZH str
 	return desc.String, problem.String, desc.String != "" || problem.String != "", nil
 }
 
+// GetProfilesZHBatch fetches persisted Chinese interpretations for multiple repos
+// in chunked IN-clause queries, avoiding N+1 lookups.
+func GetProfilesZHBatch(conn *sql.DB, repos []string) (map[string][2]string, error) {
+	out := make(map[string][2]string, len(repos))
+	if conn == nil || len(repos) == 0 {
+		return out, nil
+	}
+	seen := make(map[string]bool, len(repos))
+	unique := make([]string, 0, len(repos))
+	for _, r := range repos {
+		r = strings.TrimSpace(r)
+		if r == "" || seen[r] {
+			continue
+		}
+		seen[r] = true
+		unique = append(unique, r)
+	}
+	const chunkSize = 400
+	for start := 0; start < len(unique); start += chunkSize {
+		end := start + chunkSize
+		if end > len(unique) {
+			end = len(unique)
+		}
+		chunk := unique[start:end]
+		placeholders := strings.Repeat("?,", len(chunk))
+		placeholders = placeholders[:len(placeholders)-1]
+		args := make([]any, len(chunk))
+		for i, r := range chunk {
+			args[i] = r
+		}
+		rows, err := conn.Query(
+			`SELECT repo, COALESCE(description_zh, ''), COALESCE(problem_solved_zh, '')
+			 FROM repo_profiles WHERE repo IN (`+placeholders+`)`,
+			args...,
+		)
+		if err != nil {
+			return out, fmt.Errorf("批量读取仓库中文解读失败: %w", err)
+		}
+		for rows.Next() {
+			var repo, desc, prob string
+			if scanErr := rows.Scan(&repo, &desc, &prob); scanErr == nil && (desc != "" || prob != "") {
+				out[repo] = [2]string{desc, prob}
+			}
+		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return out, err
+		}
+		_ = rows.Close()
+	}
+	return out, nil
+}
+
 // ---------------------------------------------------------------------------
 // 解读回填（一次性迁移：历史数据 → repo_profiles）
 // ---------------------------------------------------------------------------

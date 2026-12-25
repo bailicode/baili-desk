@@ -1,19 +1,23 @@
 // Package streamproxy 提供进程内的本地音频转发端点。
 //
 // 曲库服务返回的播放地址带防盗链约束（要求特定 Referer）且有时效，直接交给
-// 前端 <audio> 会被 CDN 拒绝。本包在随机端口上监听所有网卡：前端仍用
-// 127.0.0.1 访问，DLNA 音箱则用局域网地址访问同一端点，由 Go 侧带 Referer
-// 向上游取流再转发；上游地址始终不越过 Wails 绑定边界。
-// 端点随应用启动创建、随退出关闭，不引入 Node 运行时，也无需用户部署服务。
+// 前端 <audio> 会被 CDN 拒绝。本包默认仅在 127.0.0.1 随机端口监听供本地播放；
+// 仅在活跃 DLNA 投屏期间按需开启局域网监听，并强制 128-bit 随机路径 Token +
+// 当前投屏曲目 + 目标音箱 IP 白名单，投屏结束立即关闭局域网端口。
+// 上游地址始终不越过 Wails 绑定边界；端点随应用退出关闭。
 package streamproxy
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,6 +25,7 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"github.com/bailicode/baili-desk/internal/httpx"
 	"github.com/bailicode/baili-desk/internal/music"
 )
 
@@ -38,6 +43,9 @@ const (
 	defaultURLCacheTTL = 2 * time.Minute
 	minURLCacheTTL     = 30 * time.Second
 	maxURLCacheTTL     = 5 * time.Minute
+	maxURLCacheEntries = 64
+	maxLANHitEntries   = 64
+	maxUpstreamRedirs  = 5
 )
 
 // CredentialLoader 由 App 注入，按需读取解密后的音乐凭证。
@@ -48,53 +56,80 @@ type cachedURL struct {
 	expiresAt time.Time
 }
 
-// Proxy 是本地音频转发端点。
-type Proxy struct {
-	catalog  music.Catalog
-	load     CredentialLoader
-	log      zerolog.Logger
-	server   *http.Server
-	listener net.Listener
-	baseURL  string
-	port     int
-
-	mu       sync.Mutex
-	urlCache map[string]cachedURL
-	lanHits  map[string]time.Time
+type dlnaSession struct {
+	token     string
+	trackID   string
+	allowedIP net.IP
 }
 
-// New 创建并启动转发端点，监听所有网卡的随机端口。
-// 前端用 127.0.0.1 访问（见 BaseURL），DLNA 设备用局域网地址访问（见 LANBaseURL）。
+// Proxy 是本地音频转发端点。
+type Proxy struct {
+	catalog        music.Catalog
+	load           CredentialLoader
+	log            zerolog.Logger
+	upstreamClient *http.Client
+	server         *http.Server
+	listener       net.Listener
+	baseURL        string
+	port           int
+
+	mu          sync.Mutex
+	lanServer   *http.Server
+	lanListener net.Listener
+	lanBindIP   string
+	lanPort     int
+	activeDLNA  *dlnaSession
+	urlCache    map[string]cachedURL
+	lanHits     map[string]time.Time
+}
+
+func newUpstreamClient() *http.Client {
+	return &http.Client{
+		Transport: httpx.DefaultTransport(),
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= maxUpstreamRedirs {
+				return errors.New("上游重定向次数过多")
+			}
+			if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
+				return fmt.Errorf("拒绝跳转到非 HTTP(S) 协议: %s", req.URL.Scheme)
+			}
+			return nil
+		},
+	}
+}
+
+// New 创建并启动本地回环转发端点（仅监听 127.0.0.1 随机端口）。
+// 局域网监听仅在 StartDLNASession 调用期间按需开启，未投屏时不暴露任何局域网端口。
 func New(catalog music.Catalog, load CredentialLoader, log zerolog.Logger) (*Proxy, error) {
 	if catalog == nil {
 		return nil, errors.New("曲库服务未就绪，无法启动音频转发")
 	}
-	// 监听所有网卡而非仅 127.0.0.1：DLNA 音箱需要主动拉取音频流，
-	// 只监听回环地址时设备拿到的地址永远不可达。
-	listener, err := net.Listen("tcp", ":0")
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return nil, fmt.Errorf("监听本地音频转发端口失败：%w", err)
 	}
 	port := listener.Addr().(*net.TCPAddr).Port
 	p := &Proxy{
-		catalog:  catalog,
-		load:     load,
-		log:      log,
-		listener: listener,
-		baseURL:  "http://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(port)),
-		port:     port,
-		urlCache: make(map[string]cachedURL),
-		lanHits:  make(map[string]time.Time),
+		catalog:        catalog,
+		load:           load,
+		log:            log,
+		upstreamClient: newUpstreamClient(),
+		listener:       listener,
+		baseURL:        "http://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(port)),
+		port:           port,
+		urlCache:       make(map[string]cachedURL),
+		lanHits:        make(map[string]time.Time),
 	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("/stream/", p.handleStream)
+	mux.HandleFunc("/stream/", p.handleLocalStream)
 	p.server = &http.Server{
 		Handler:           mux,
 		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       30 * time.Second,
 	}
 	go func() {
 		if err := p.server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Warn().Err(err).Msg("音频转发端点异常退出")
+			log.Warn().Err(err).Msg("本地音频转发端点异常退出")
 		}
 	}()
 	return p, nil
@@ -119,14 +154,38 @@ func (p *Proxy) CachePlayURL(trackID string, u *music.PlayURL) {
 	if p.urlCache == nil {
 		p.urlCache = make(map[string]cachedURL)
 	}
+	now := time.Now()
+	p.evictURLCacheLocked(now)
 	p.urlCache[trackID] = cachedURL{
 		playURL:   &copied,
-		expiresAt: time.Now().Add(ttl),
+		expiresAt: now.Add(ttl),
 	}
 	p.mu.Unlock()
 }
 
-// HasLANHit 返回指定曲目在 since 之后是否收到过非回环（局域网设备）的 GET/HEAD 请求。
+func (p *Proxy) evictURLCacheLocked(now time.Time) {
+	for k, v := range p.urlCache {
+		if !now.Before(v.expiresAt) {
+			delete(p.urlCache, k)
+		}
+	}
+	for len(p.urlCache) >= maxURLCacheEntries {
+		var oldestKey string
+		var oldestAt time.Time
+		for k, v := range p.urlCache {
+			if oldestKey == "" || v.expiresAt.Before(oldestAt) {
+				oldestKey = k
+				oldestAt = v.expiresAt
+			}
+		}
+		if oldestKey == "" {
+			break
+		}
+		delete(p.urlCache, oldestKey)
+	}
+}
+
+// HasLANHit 返回指定曲目在 since 之后是否收到过授权 DLNA 设备的 GET/HEAD 请求。
 func (p *Proxy) HasLANHit(trackID string, since time.Time) bool {
 	if p == nil || trackID == "" {
 		return false
@@ -144,6 +203,19 @@ func (p *Proxy) recordLANHit(trackID string) {
 	p.mu.Lock()
 	if p.lanHits == nil {
 		p.lanHits = make(map[string]time.Time)
+	}
+	if _, exists := p.lanHits[trackID]; !exists && len(p.lanHits) >= maxLANHitEntries {
+		var oldestKey string
+		var oldestAt time.Time
+		for k, t := range p.lanHits {
+			if oldestKey == "" || t.Before(oldestAt) {
+				oldestKey = k
+				oldestAt = t
+			}
+		}
+		if oldestKey != "" {
+			delete(p.lanHits, oldestKey)
+		}
 	}
 	p.lanHits[trackID] = time.Now()
 	p.mu.Unlock()
@@ -189,13 +261,113 @@ func AudioExtension(upstreamURL string) string {
 	}
 }
 
-// LANBaseURL 返回 DLNA 设备可访问的转发基址。
-//
-// remoteHost 传入已发现设备的 IP：优先匹配包含该目标的本地网段网卡（避免
-// Clash/Mihomo 等 TUN 默认路由干扰），其次用 UDP 路由探测。
+// StartDLNASession 按需启动（或复用同一绑定网卡的）局域网音频转发监听器，
+// 生成 128-bit 随机一次性路径 Token 并仅允许目标音箱 IP 拉取当前投屏曲目。
+func (p *Proxy) StartDLNASession(remoteHost, trackID, ext string) (string, error) {
+	if p == nil {
+		return "", errors.New("音频转发端点未初始化")
+	}
+	trackID = strings.TrimSpace(trackID)
+	if trackID == "" {
+		return "", errors.New("缺少曲目标识")
+	}
+	allowedIP := net.ParseIP(strings.TrimSpace(remoteHost))
+	var bindIP string
+	if allowedIP != nil && allowedIP.IsLoopback() {
+		bindIP = "127.0.0.1"
+	} else {
+		bindIP = localIPFor(remoteHost)
+	}
+	if bindIP == "" {
+		return "", errors.New("无法确定本机局域网出口 IP")
+	}
+
+	var tokenBytes [16]byte
+	if _, err := rand.Read(tokenBytes[:]); err != nil {
+		return "", fmt.Errorf("生成投屏会话令牌失败: %w", err)
+	}
+	token := hex.EncodeToString(tokenBytes[:])
+
+	var oldSrv *http.Server
+	p.mu.Lock()
+	if p.lanServer == nil || p.lanBindIP != bindIP {
+		ln, err := net.Listen("tcp", net.JoinHostPort(bindIP, "0"))
+		if err != nil {
+			p.mu.Unlock()
+			return "", fmt.Errorf("监听局域网音频转发端口失败：%w", err)
+		}
+		oldSrv = p.lanServer
+		lanMux := http.NewServeMux()
+		lanMux.HandleFunc("/stream/", p.handleLANStream)
+		srv := &http.Server{
+			Handler:           lanMux,
+			ReadHeaderTimeout: 10 * time.Second,
+			IdleTimeout:       30 * time.Second,
+		}
+		p.lanListener = ln
+		p.lanServer = srv
+		p.lanBindIP = bindIP
+		p.lanPort = ln.Addr().(*net.TCPAddr).Port
+		go func(s *http.Server, l net.Listener) {
+			if err := s.Serve(l); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				p.log.Warn().Err(err).Msg("局域网 DLNA 转发端点异常退出")
+			}
+		}(srv, ln)
+	}
+	p.activeDLNA = &dlnaSession{
+		token:     token,
+		trackID:   trackID,
+		allowedIP: allowedIP,
+	}
+	lanPort := p.lanPort
+	p.mu.Unlock()
+
+	if oldSrv != nil {
+		_ = oldSrv.Close()
+	}
+
+	if ext == "" {
+		ext = ".mp3"
+	}
+	if !strings.HasPrefix(ext, ".") {
+		ext = "." + ext
+	}
+	base := "http://" + net.JoinHostPort(bindIP, strconv.Itoa(lanPort))
+	return base + "/stream/" + token + "/" + url.PathEscape(trackID) + ext, nil
+}
+
+// StopDLNASession 撤销当前投屏会话令牌并立即关闭局域网监听端口。
+func (p *Proxy) StopDLNASession() {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	p.activeDLNA = nil
+	srv := p.lanServer
+	p.lanServer = nil
+	p.lanListener = nil
+	p.lanBindIP = ""
+	p.lanPort = 0
+	p.mu.Unlock()
+
+	if srv != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(ctx)
+	}
+}
+
+// LANBaseURL 返回当前或目标网卡的 DLNA 基址（供兼容调试使用）。
 func (p *Proxy) LANBaseURL(remoteHost string) string {
-	if p == nil || p.port == 0 {
+	if p == nil {
 		return ""
+	}
+	p.mu.Lock()
+	lanPort := p.lanPort
+	lanBindIP := p.lanBindIP
+	p.mu.Unlock()
+	if lanPort != 0 && lanBindIP != "" {
+		return "http://" + net.JoinHostPort(lanBindIP, strconv.Itoa(lanPort))
 	}
 	ip := localIPFor(remoteHost)
 	if ip == "" {
@@ -348,36 +520,78 @@ func isPrivate172(ip string) bool {
 	return err == nil && second >= 16 && second <= 31
 }
 
-// Close 平滑关闭转发端点；未启动或已关闭时为空操作。
+// Close 平滑关闭本地与局域网转发端点；未启动或已关闭时为空操作。
 func (p *Proxy) Close(ctx context.Context) error {
-	if p == nil || p.server == nil {
+	if p == nil {
+		return nil
+	}
+	p.StopDLNASession()
+	if p.server == nil {
 		return nil
 	}
 	return p.server.Shutdown(ctx)
 }
 
-func parseTrackID(urlPath string) string {
-	raw := strings.TrimPrefix(urlPath, "/stream/")
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return ""
-	}
+func stripAudioExt(raw string) string {
 	lower := strings.ToLower(raw)
 	for _, ext := range []string{".mp3", ".flac", ".m4a", ".ogg", ".wav"} {
 		if strings.HasSuffix(lower, ext) {
-			raw = raw[:len(raw)-len(ext)]
-			break
+			return raw[:len(raw)-len(ext)]
 		}
 	}
 	return raw
 }
 
-func isLoopbackRemote(remoteAddr string) bool {
+func parseTrackID(urlPath string) string {
+	raw := strings.TrimPrefix(urlPath, "/stream/")
+	raw = strings.TrimSpace(raw)
+	if raw == "" || strings.Contains(raw, "/") {
+		return ""
+	}
+	return stripAudioExt(raw)
+}
+
+func parseLANStreamPath(urlPath string) (token, trackID string) {
+	rest := strings.TrimPrefix(urlPath, "/stream/")
+	rest = strings.TrimSpace(rest)
+	idx := strings.IndexByte(rest, '/')
+	if idx <= 0 || idx+1 >= len(rest) {
+		return "", ""
+	}
+	token = rest[:idx]
+	track := rest[idx+1:]
+	if strings.Contains(track, "/") {
+		return "", ""
+	}
+	return token, stripAudioExt(track)
+}
+
+func isLoopbackHostHeader(hostHeader string) bool {
+	host := strings.TrimSpace(hostHeader)
+	if host == "" {
+		return false
+	}
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	host = strings.Trim(strings.ToLower(host), "[]")
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+func remoteIPOf(remoteAddr string) net.IP {
 	host := remoteAddr
 	if h, _, err := net.SplitHostPort(remoteAddr); err == nil {
 		host = h
 	}
-	ip := net.ParseIP(strings.TrimSpace(host))
+	return net.ParseIP(strings.TrimSpace(host))
+}
+
+func isLoopbackRemote(remoteAddr string) bool {
+	ip := remoteIPOf(remoteAddr)
 	return ip != nil && ip.IsLoopback()
 }
 
@@ -422,7 +636,11 @@ func (p *Proxy) fetchUpstream(ctx context.Context, method, rawURL, rangeHeader s
 	if rangeHeader != "" {
 		req.Header.Set("Range", rangeHeader)
 	}
-	return http.DefaultClient.Do(req)
+	client := p.upstreamClient
+	if client == nil {
+		client = newUpstreamClient()
+	}
+	return client.Do(req)
 }
 
 func totalSizeFromContentRange(header string) string {
@@ -447,12 +665,15 @@ func setDLNAHeaders(h http.Header, mime string) {
 	h.Set("contentFeatures.dlna.org", dlnaContentFeatures)
 }
 
-// handleStream 按曲目 ID 实时解析播放地址并转发音频流。
-// 支持 GET 与 HEAD，兼容 /stream/{trackID} 与 /stream/{trackID}.{ext}，并附带 DLNA 响应头。
-func (p *Proxy) handleStream(w http.ResponseWriter, r *http.Request) {
+// handleLocalStream 仅服务本地 WebView 回环播放（/stream/{trackID}）。
+func (p *Proxy) handleLocalStream(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
 		http.Error(w, "不支持的请求方法", http.StatusMethodNotAllowed)
+		return
+	}
+	if !isLoopbackRemote(r.RemoteAddr) || (r.Host != "" && !isLoopbackHostHeader(r.Host)) {
+		http.Error(w, "仅允许本机回环访问", http.StatusForbidden)
 		return
 	}
 	trackID := parseTrackID(r.URL.Path)
@@ -460,12 +681,54 @@ func (p *Proxy) handleStream(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "缺少曲目标识", http.StatusBadRequest)
 		return
 	}
+	p.serveTrackStream(w, r, trackID, false)
+}
 
-	isLAN := !isLoopbackRemote(r.RemoteAddr)
-	if isLAN {
-		p.recordLANHit(trackID)
+// handleLANStream 仅在活跃 DLNA 投屏期间服务已授权音箱（/stream/{token}/{trackID}.{ext}）。
+func (p *Proxy) handleLANStream(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "不支持的请求方法", http.StatusMethodNotAllowed)
+		return
+	}
+	token, trackID := parseLANStreamPath(r.URL.Path)
+	if token == "" || trackID == "" {
+		http.NotFound(w, r)
+		return
 	}
 
+	p.mu.Lock()
+	active := p.activeDLNA
+	p.mu.Unlock()
+	if active == nil {
+		http.NotFound(w, r)
+		return
+	}
+	if subtle.ConstantTimeCompare([]byte(token), []byte(active.token)) != 1 || trackID != active.trackID {
+		http.Error(w, "投屏令牌无效或曲目不匹配", http.StatusForbidden)
+		return
+	}
+	if active.allowedIP != nil {
+		remoteIP := remoteIPOf(r.RemoteAddr)
+		allowed := remoteIP != nil && (remoteIP.Equal(active.allowedIP) || (active.allowedIP.IsLoopback() && remoteIP.IsLoopback()))
+		if !allowed {
+			http.Error(w, "来源地址未授权", http.StatusForbidden)
+			return
+		}
+	}
+
+	p.recordLANHit(trackID)
+	p.serveTrackStream(w, r, trackID, true)
+}
+
+// handleStream 保留为包内本地处理入口（等价 handleLocalStream）。
+func (p *Proxy) handleStream(w http.ResponseWriter, r *http.Request) {
+	p.handleLocalStream(w, r)
+}
+
+// serveTrackStream 按曲目 ID 实时解析播放地址并转发音频流。
+// 支持 GET 与 HEAD，兼容 /stream/{trackID} 与 /stream/{trackID}.{ext}，并附带 DLNA 响应头。
+func (p *Proxy) serveTrackStream(w http.ResponseWriter, r *http.Request, trackID string, isLAN bool) {
 	playURL, fromCache, errCode, errMsg := p.resolvePlayURL(r.Context(), trackID, false)
 	if errCode != 0 {
 		http.Error(w, errMsg, errCode)

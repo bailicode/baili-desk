@@ -123,8 +123,9 @@ func Open(path string, kp KeyProvider) (*Store, error) {
 	//    （如同时触发 GameProfile 起步笔与 TODO 状态变更）时的 "database is locked"。
 	//  - journal_mode=WAL：读不阻塞写、写不阻塞读，进一步降低锁竞争面。
 	// 不设 SetMaxOpenConns(1)：仓库内 Atlas/Profile 存在「rows 遍历后再发查询」的
-	// 模式，单连接会导致自死锁；这里使用 4 最大连接 / 1 空闲 / 30 秒回收 + 1MB 页缓存上限与关闭 mmap。
-	dsn := path + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=cache_size(-1000)&_pragma=temp_store(FILE)&_pragma=mmap_size(0)"
+	// 模式，单连接会导致自死锁；这里使用 4 最大连接 / 1 空闲 / 30 秒回收 + 4MB 页缓存上限与关闭 mmap。
+	// journal_mode=WAL 只需在建库/打开时执行一次（持久化在库头），避免连接池每次重连争抢 WAL 锁。
+	dsn := path + "?_pragma=busy_timeout(5000)&_pragma=synchronous(NORMAL)&_pragma=cache_size(-4000)&_pragma=temp_store(MEMORY)&_pragma=mmap_size(0)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("打开 SQLite 库 %s 失败: %w", path, err)
@@ -135,6 +136,10 @@ func Open(path string, kp KeyProvider) (*Store, error) {
 	if err := db.Ping(); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("连接 SQLite 库 %s 失败: %w", path, err)
+	}
+	if _, err := db.Exec("PRAGMA journal_mode=WAL"); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("启用 SQLite WAL 模式失败: %w", err)
 	}
 	// 在建表前判定是否为全新空库，避免后续启动流程写入主题/语言等默认项后误判。
 	var existingSettings string
@@ -178,6 +183,8 @@ func (s *Store) PutSetting(k, v string) error {
 }
 
 // GetSecret 读取并解密命名密钥；不存在时 ok=false、返回空串。
+// 优先使用 name 作为 GCM AAD 解密；兼容旧版 nil-AAD 与 StaticKeyProvider 密文，
+// 命中旧格式时自动以当前主密钥 + AAD 透明重加密升级。
 func (s *Store) GetSecret(name string) (string, bool, error) {
 	var ct, nonce []byte
 	err := s.db.QueryRow(
@@ -193,20 +200,39 @@ func (s *Store) GetSecret(name string) (string, bool, error) {
 	if err != nil {
 		return "", false, fmt.Errorf("派生密钥失败: %w", err)
 	}
-	pt, err := decrypt(key, ct, nonce)
-	if err != nil {
-		return "", false, fmt.Errorf("解密密钥 %s 失败: %w", name, err)
+	aad := []byte(name)
+	if pt, err := decryptWithAAD(key, ct, nonce, aad); err == nil {
+		return string(pt), true, nil
 	}
-	return string(pt), true, nil
+	if pt, err := decryptWithAAD(key, ct, nonce, nil); err == nil {
+		// Legacy nil-AAD secret encrypted under current key: re-seal with AAD.
+		_ = s.PutSecret(name, string(pt))
+		return string(pt), true, nil
+	}
+	if fkp, ok := s.kp.(FallbackKeyProvider); ok {
+		if fallbacks, ferr := fkp.FallbackKeys(); ferr == nil {
+			for _, fk := range fallbacks {
+				if pt, err := decryptWithAAD(fk, ct, nonce, aad); err == nil {
+					_ = s.PutSecret(name, string(pt))
+					return string(pt), true, nil
+				}
+				if pt, err := decryptWithAAD(fk, ct, nonce, nil); err == nil {
+					_ = s.PutSecret(name, string(pt))
+					return string(pt), true, nil
+				}
+			}
+		}
+	}
+	return "", false, fmt.Errorf("解密密钥 %s 失败（密文或密钥不匹配）", name)
 }
 
-// PutSecret 加密并写入命名密钥（明文不落盘）。
+// PutSecret 加密并写入命名密钥（绑定 name 作为 GCM AAD，明文不落盘）。
 func (s *Store) PutSecret(name, plaintext string) error {
 	key, err := s.kp.DeriveKey()
 	if err != nil {
 		return fmt.Errorf("派生密钥失败: %w", err)
 	}
-	ct, nonce, err := Seal(key, []byte(plaintext))
+	ct, nonce, err := SealWithAAD(key, []byte(plaintext), []byte(name))
 	if err != nil {
 		return fmt.Errorf("加密密钥 %s 失败: %w", name, err)
 	}

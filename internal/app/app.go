@@ -107,7 +107,9 @@ type App struct {
 	agentBridgeMu sync.Mutex
 	agentBridge   *agentbridge.Server
 	// ledgerStop 控制投资管理后台刷新 goroutine，退出时先停再关库。
+	ledgerMu   sync.Mutex
 	ledgerStop chan struct{}
+	ledgerDone chan struct{}
 	// musicCatalog 曲库服务的可注入边界。由装配层传入懒工厂或测试传入替身；
 	// 为 nil 且无工厂时音乐模块返回明确提示，不影响其他模块。
 	musicInitMu         sync.Mutex
@@ -135,7 +137,24 @@ type App struct {
 	modules   modules.Config
 	// autoRefreshTimer 是「启动后延迟一次」的自动采集定时器；nil 表示未启用或已触发。
 	// 每次保存设置会 Stop 旧定时器并按新间隔重新安排；触发后不再重复。
+	autoRefreshMu    sync.Mutex
 	autoRefreshTimer *time.Timer
+
+	// Unified lifecycle & race-protection locks (T16).
+	lifecycleMu sync.Mutex
+	appCtx      context.Context
+	appCancel   context.CancelFunc
+	bgWG        sync.WaitGroup
+	ctxMu       sync.RWMutex
+	cfgMu       sync.RWMutex
+
+	// Server-side allowlist of backup ZIP paths chosen via native OpenFileDialog (T11).
+	backupAllowedMu    sync.Mutex
+	backupAllowedPaths map[string]struct{}
+
+	// IPC mask -> raw API key table so renderer never receives plaintext AI keys (T12).
+	aiKeyMaskMu    sync.Mutex
+	aiKeyMaskToRaw map[string]string
 	// trendUpdateMu 串行化手动「更新数据」与后台自动采集，避免两个采集同时写工作台库。
 	trendUpdateMu sync.Mutex
 	// initialTrendMu 保护首次空库自动采集的一次性触发标记。
@@ -211,6 +230,10 @@ type App struct {
 	startupTrimTimer *time.Timer
 	activeViewMu     sync.RWMutex
 	activeView       string
+	windowVisible    bool
+	windowVisibleSet bool
+	trimTreeFn       func() int
+	trimSelfFn       func()
 	// windowTitle 记录最近一次写进窗口标题的字符串：任务栏按钮在不合并模式下
 	// 直接显示窗口标题，2 秒刷新一次时只有内容真的变了才调 SetWindowText，
 	// 否则会让任务栏按钮无谓重绘。
@@ -242,6 +265,7 @@ type App struct {
 	updateStopping        bool
 	updateState           UpdateStatus
 	updateRelease         *selfupdate.Release
+	updateVerifiedHash    string
 	updateNotifiedVersion string
 }
 
@@ -301,29 +325,34 @@ func New(
 	mods modules.Config,
 	opts ...Option,
 ) *App {
+	appCtx, appCancel := context.WithCancel(context.Background())
 	a := &App{
-		cfg:          cfg,
-		log:          log,
-		nav:          nav,
-		ts:           ts,
-		aiNews:       aiNewsSvc,
-		ports:        portSvc,
-		gpu:          gpuSvc,
-		procs:        procSvc,
-		store:        st,
-		todo:         todoSvc,
-		game:         gameSvc,
-		checkin:      checkinSvc,
-		countdown:    countdownSvc,
-		badge:        badgeSvc,
-		fav:          favSvc,
-		ledger:       ledgerSvc,
-		noteSvc:      noteService,
-		musicCatalog: catalog,
-		musicLiked:   likedSvc,
-		poetryClient: poetry.New(),
-		modules:      mods,
-		autoStartMgr: autostart.Default(),
+		cfg:              cfg,
+		log:              log,
+		nav:              nav,
+		ts:               ts,
+		aiNews:           aiNewsSvc,
+		ports:            portSvc,
+		gpu:              gpuSvc,
+		procs:            procSvc,
+		store:            st,
+		todo:             todoSvc,
+		game:             gameSvc,
+		checkin:          checkinSvc,
+		countdown:        countdownSvc,
+		badge:            badgeSvc,
+		fav:              favSvc,
+		ledger:           ledgerSvc,
+		noteSvc:          noteService,
+		musicCatalog:     catalog,
+		musicLiked:       likedSvc,
+		poetryClient:     poetry.New(),
+		modules:          mods,
+		autoStartMgr:     autostart.Default(),
+		windowVisible:    true,
+		windowVisibleSet: true,
+		appCtx:           appCtx,
+		appCancel:        appCancel,
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -447,12 +476,60 @@ func (a *App) visibleTree() []*navigation.Node {
 
 // Ctx 返回 Wails 启动时保存的上下文，供启动链路里的系统托盘回调使用。
 func (a *App) Ctx() context.Context {
+	return a.wailsCtx()
+}
+
+func (a *App) wailsCtx() context.Context {
+	a.ctxMu.RLock()
+	defer a.ctxMu.RUnlock()
 	return a.ctx
+}
+
+func (a *App) setWailsCtx(ctx context.Context) {
+	a.ctxMu.Lock()
+	a.ctx = ctx
+	a.ctxMu.Unlock()
+}
+
+func (a *App) rootContext() context.Context {
+	a.lifecycleMu.Lock()
+	defer a.lifecycleMu.Unlock()
+	if a.appCtx == nil {
+		a.appCtx, a.appCancel = context.WithCancel(context.Background())
+	}
+	return a.appCtx
+}
+
+func (a *App) cancelRootContext() {
+	a.lifecycleMu.Lock()
+	cancel := a.appCancel
+	a.appCancel = nil
+	if a.appCtx == nil {
+		var c context.Context
+		c, cancel = context.WithCancel(context.Background())
+		a.appCtx = c
+	}
+	a.lifecycleMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+func (a *App) goBackground(fn func(ctx context.Context)) {
+	ctx := a.rootContext()
+	if ctx.Err() != nil {
+		return
+	}
+	a.bgWG.Add(1)
+	go func() {
+		defer a.bgWG.Done()
+		fn(ctx)
+	}()
 }
 
 // Startup Wails 启动回调，保存 context 以便调用 runtime 能力。
 func (a *App) Startup(ctx context.Context) {
-	a.ctx = ctx
+	a.setWailsCtx(ctx)
 	a.startedAt = time.Now()
 	a.log.Info().
 		Str("app", a.cfg.App.Name).
@@ -481,17 +558,22 @@ func (a *App) Startup(ctx context.Context) {
 
 		// 当天已经采集过时定时器会跳过；开启「抓取后一次补全」时启动后补跑一次，
 		// 避免本次抓取遗留的解读缺口一直留到明天。
-		if a.cfg.TrendShift.AutoInterpretOnFetch && a.trendUpdatedToday() {
-			go func() {
-				interpret := a.autoFillInterpretations()
-				if interpret == nil || interpret.Succeeded == 0 || a.ctx == nil {
+		a.cfgMu.RLock()
+		autoInterpret := a.cfg.TrendShift.AutoInterpretOnFetch
+		a.cfgMu.RUnlock()
+		if autoInterpret && a.trendUpdatedToday() {
+			a.goBackground(func(bgCtx context.Context) {
+				interpret := a.autoFillInterpretationsCtx(bgCtx)
+				if bgCtx.Err() != nil || interpret == nil || interpret.Succeeded == 0 {
 					return
 				}
-				wailsruntime.EventsEmit(a.ctx, "trend:updated", TrendUpdatedEvent{
-					Meta:          a.ts.Meta(),
-					AutoInterpret: interpret,
-				})
-			}()
+				if wctx := a.wailsCtx(); wctx != nil {
+					wailsruntime.EventsEmit(wctx, "trend:updated", TrendUpdatedEvent{
+						Meta:          a.ts.Meta(),
+						AutoInterpret: interpret,
+					})
+				}
+			})
 		}
 
 		// 首次安装且引导已完成（或无需引导）且榜单库为空时，后台自动拉取一次榜单数据。
@@ -546,17 +628,13 @@ func (a *App) Startup(ctx context.Context) {
 
 // Shutdown Wails 退出回调。
 func (a *App) Shutdown(ctx context.Context) {
+	// 1. 立即取消全局后台上下文，中止在途网络请求与长循环。
+	a.cancelRootContext()
 	a.stopMemoryTimers()
-	if a.autoRefreshTimer != nil {
-		a.autoRefreshTimer.Stop()
-		a.autoRefreshTimer = nil
-	}
+	a.stopAutoRefresh()
 	// 自更新定时器会访问 SQLite 并可能广播事件，必须在 store.Close 之前停掉。
 	a.stopUpdateCheck()
-	if a.ledgerStop != nil {
-		close(a.ledgerStop)
-		a.ledgerStop = nil
-	}
+	a.stopLedgerAutoRefresh()
 	// 到点提醒会查 SQLite 且会发系统通知，必须在 store.Close 之前停掉并等 goroutine 退出
 	a.stopTodoReminder()
 	// AI 额度重置通知轮询会读写 SQLite 去重基线与发系统通知，同样在 store.Close 之前停掉
@@ -570,6 +648,8 @@ func (a *App) Shutdown(ctx context.Context) {
 	a.cleanupNotifications()
 	// 资源采样会读进程与 GPU 计数器，必须在 procs/gpu 释放之前停掉
 	a.stopResourceBar()
+	// 等待全部经由 goBackground 派发的异步任务退出，避免关闭 SQLite 后继续读写。
+	a.bgWG.Wait()
 	// 后台 AI 补全会读 SQLite 里的密钥，必须在 store.Close 之前先停掉
 	if a.names != nil {
 		a.names.Close()
@@ -969,24 +1049,41 @@ func (a *App) ListFavorites() ([]favorites.Favorite, error) {
 		a.log.Warn().Err(err).Msg("读取收藏列表失败")
 		return nil, err
 	}
-	if a.ts != nil {
+	if a.ts != nil && len(list) > 0 {
+		missing := make([]string, 0)
 		for i := range list {
-			f := &list[i]
-			if f.DescriptionZh != "" && f.ProblemSolvedZh != "" {
-				continue
+			if list[i].DescriptionZh == "" || list[i].ProblemSolvedZh == "" {
+				missing = append(missing, list[i].Repo)
 			}
-			c, ok := a.ts.Interpretation(f.Repo)
-			if !ok {
-				continue
+		}
+		if len(missing) > 0 {
+			interps := a.ts.InterpretationsBatch(missing)
+			toFill := make([]favorites.InterpretationFill, 0, len(interps))
+			for i := range list {
+				f := &list[i]
+				if f.DescriptionZh != "" && f.ProblemSolvedZh != "" {
+					continue
+				}
+				c, ok := interps[f.Repo]
+				if !ok {
+					continue
+				}
+				if f.DescriptionZh == "" {
+					f.DescriptionZh = c.DescriptionZh
+				}
+				if f.ProblemSolvedZh == "" {
+					f.ProblemSolvedZh = c.ProblemSolvedZh
+				}
+				toFill = append(toFill, favorites.InterpretationFill{
+					Repo:            f.Repo,
+					DescriptionZh:   c.DescriptionZh,
+					ProblemSolvedZh: c.ProblemSolvedZh,
+				})
 			}
-			if f.DescriptionZh == "" {
-				f.DescriptionZh = c.DescriptionZh
-			}
-			if f.ProblemSolvedZh == "" {
-				f.ProblemSolvedZh = c.ProblemSolvedZh
-			}
-			if err := a.fav.FillInterpretation(f.Repo, c.DescriptionZh, c.ProblemSolvedZh); err != nil {
-				a.log.Warn().Str("repo", f.Repo).Err(err).Msg("回填收藏的中文解读失败")
+			if len(toFill) > 0 {
+				if err := a.fav.FillInterpretationsBatch(toFill); err != nil {
+					a.log.Warn().Int("count", len(toFill)).Err(err).Msg("批量回填收藏的中文解读失败")
+				}
 			}
 		}
 	}
@@ -1096,16 +1193,96 @@ type AppSettings struct {
 	AINewsNotify         AINewsNotifySettings `json:"aiNewsNotify"`
 }
 
+// maskAIKeyForDisplay converts a raw API key into a non-secret display token
+// while preserving the last 4 characters for card fingerprinting and avoiding
+// collisions when multiple distinct keys share the same suffix.
+func maskAIKeyForDisplay(raw string, used map[string]string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	var base string
+	if len(trimmed) <= 6 {
+		base = "••••••"
+	} else {
+		suffix := trimmed[len(trimmed)-4:]
+		base = "••••••••" + suffix
+	}
+	if prev, exists := used[base]; !exists || prev == trimmed {
+		used[base] = trimmed
+		return base
+	}
+	for n := 2; ; n++ {
+		var alt string
+		if len(trimmed) <= 6 {
+			alt = fmt.Sprintf("••••••·%d", n)
+		} else {
+			alt = fmt.Sprintf("••••••••·%d·%s", n, trimmed[len(trimmed)-4:])
+		}
+		if prev, exists := used[alt]; !exists || prev == trimmed {
+			used[alt] = trimmed
+			return alt
+		}
+	}
+}
+
+func (a *App) maskAISettingsForIPC(s AISettings) AISettings {
+	used := make(map[string]string, len(s.Candidates))
+	masked := make([]AICandidate, len(s.Candidates))
+	for i, c := range s.Candidates {
+		cp := c
+		cp.APIKey = maskAIKeyForDisplay(c.APIKey, used)
+		masked[i] = cp
+	}
+	a.aiKeyMaskMu.Lock()
+	a.aiKeyMaskToRaw = used
+	a.aiKeyMaskMu.Unlock()
+	s.Candidates = masked
+	return s
+}
+
+func (a *App) resolveMaskedAISettings(in AISettings) (AISettings, error) {
+	fallbackUsed := make(map[string]string)
+	for _, c := range a.getAISettings().Candidates {
+		_ = maskAIKeyForDisplay(c.APIKey, fallbackUsed)
+	}
+	a.aiKeyMaskMu.Lock()
+	known := make(map[string]string, len(a.aiKeyMaskToRaw)+len(fallbackUsed))
+	for k, v := range fallbackUsed {
+		known[k] = v
+	}
+	for k, v := range a.aiKeyMaskToRaw {
+		known[k] = v
+	}
+	a.aiKeyMaskMu.Unlock()
+
+	resolved := make([]AICandidate, len(in.Candidates))
+	for i, c := range in.Candidates {
+		cp := c
+		if raw, ok := known[c.APIKey]; ok {
+			cp.APIKey = raw
+		} else if strings.HasPrefix(strings.TrimSpace(c.APIKey), "••••") {
+			return AISettings{}, fmt.Errorf("请清空原掩码后输入完整的新 API Key（候选 #%d）", i+1)
+		}
+		resolved[i] = cp
+	}
+	in.Candidates = resolved
+	return in, nil
+}
+
 // GetSettings 返回当前设置（AI 配置 + 榜单自动更新 + 路径信息）。
 //
-// AI 配置优先从 SQLite 读取（含解密后的 API Key）；若 store 未就绪则回退到
-// config.yaml。榜单相关字段始终来自 config.yaml。
+// AI API Key 在返回渲染层前统一做掩码处理；明文仅保留在后端内存中。
 func (a *App) GetSettings() AppSettings {
+	a.cfgMu.RLock()
+	autoRefresh := a.cfg.TrendShift.AutoRefreshMinutes
+	autoInterpret := a.cfg.TrendShift.AutoInterpretOnFetch
+	a.cfgMu.RUnlock()
 	return AppSettings{
 		WorkspaceName:        a.getWorkspaceName(),
-		AI:                   a.getAISettings(),
-		AutoRefreshMinutes:   a.cfg.TrendShift.AutoRefreshMinutes,
-		AutoInterpretOnFetch: a.cfg.TrendShift.AutoInterpretOnFetch,
+		AI:                   a.maskAISettingsForIPC(a.getAISettings()),
+		AutoRefreshMinutes:   autoRefresh,
+		AutoInterpretOnFetch: autoInterpret,
 		AutoStart:            a.GetAutoStart(),
 		AutoStartSupported:   a.autoStartSupported(),
 		AutoUpdate:           AutoUpdateSettings{Enabled: a.autoUpdateEnabled()},
@@ -1120,6 +1297,12 @@ func (a *App) GetSettings() AppSettings {
 // AI 配置（含 API Key 加密）写入 SQLite；榜单自动更新间隔仍写入 config.yaml。
 // 保存后 AI 配置即时生效（内存 cfg.AI 同步更新），自动更新间隔变化会重启后台定时器。
 func (a *App) SaveSettings(s AppSettings) error {
+	resolvedAI, err := a.resolveMaskedAISettings(s.AI)
+	if err != nil {
+		return err
+	}
+	s.AI = resolvedAI
+
 	// 1) 工作台名称 → SQLite（仅当用户实际修改或清空已有自定义名称时写入，避免影响未设置过的老用户）
 	prevName := a.getWorkspaceName()
 	nextName := sanitizeWorkspaceName(s.WorkspaceName)
@@ -1142,13 +1325,20 @@ func (a *App) SaveSettings(s AppSettings) error {
 	if err := a.saveAIToStore(s.AI); err != nil {
 		a.log.Warn().Err(err).Msg("保存 AI 配置失败（已跳过，不影响其他设置）")
 	}
+	_ = a.maskAISettingsForIPC(s.AI)
 	newFP := aiFingerprint(s.AI, a.aiEndpoints(s.AI))
 	if newFP != prevFP {
 		a.resetAIProbeState()
 	}
 	// 内存配置即时生效（旧版单档镜像），供 config.yaml 回退路径与超时计算使用。
 	// 真正的请求入口每次仍从 SQLite 重读完整候选列表。
+	a.cfgMu.Lock()
 	applyAIToConfig(a.cfg, s.AI)
+	a.cfg.TrendShift.AutoRefreshMinutes = s.AutoRefreshMinutes
+	a.cfg.TrendShift.AutoInterpretOnFetch = s.AutoInterpretOnFetch
+	a.cfg.Normalize()
+	saveErr := a.cfg.Save()
+	a.cfgMu.Unlock()
 
 	// 2) 资源显示偏好 → SQLite（失败只告警，不阻断后面的设置）。
 	//    先写内存再落库并立即应用到任务栏，用户点「保存」当轮就能看到变化。
@@ -1158,13 +1348,10 @@ func (a *App) SaveSettings(s AppSettings) error {
 	}
 	a.applyResourceBarSettings(s.ResourceBar)
 
-	// 3) 榜单自动更新间隔 + 抓取后一次补全开关 → config.yaml
-	a.cfg.TrendShift.AutoRefreshMinutes = s.AutoRefreshMinutes
-	a.cfg.TrendShift.AutoInterpretOnFetch = s.AutoInterpretOnFetch
-	a.cfg.Normalize()
-	if err := a.cfg.Save(); err != nil {
-		a.log.Warn().Err(err).Msg("保存配置失败")
-		return err
+	// 3) 检查 config.yaml 写回结果
+	if saveErr != nil {
+		a.log.Warn().Err(saveErr).Msg("保存配置失败")
+		return saveErr
 	}
 
 	// 4) 模块开关 → SQLite，同时更新内存快照让导航树即时按新开关过滤。
@@ -1396,7 +1583,9 @@ func (a *App) migrateAIFromConfig() {
 	if _, ok, err := a.store.GetSetting(store.SettingAI); err == nil && ok {
 		return // 已迁移过，跳过
 	}
+	a.cfgMu.RLock()
 	c := a.cfg.AI
+	a.cfgMu.RUnlock()
 	// 仅当 config.yaml 里确有用户配置（开关已开或填了密钥）才迁移，避免写入全空记录
 	if !c.Enabled && c.APIKey == "" {
 		return
@@ -1414,6 +1603,15 @@ func (a *App) migrateAIFromConfig() {
 		a.log.Warn().Err(err).Msg("首次迁移 AI 配置到 SQLite 失败，回退为读取 config.yaml")
 	} else {
 		a.log.Info().Msg("已将 config.yaml 中的 AI 配置迁移至本机 SQLite（加密）")
+		if strings.TrimSpace(c.APIKey) != "" {
+			a.cfgMu.Lock()
+			a.cfg.AI.APIKey = ""
+			saveErr := a.cfg.Save()
+			a.cfgMu.Unlock()
+			if saveErr != nil {
+				a.log.Warn().Err(saveErr).Msg("迁移后清理 config.yaml 中的明文密钥失败")
+			}
+		}
 	}
 }
 
@@ -1423,7 +1621,10 @@ func (a *App) loadAIFromStoreIntoConfig() {
 	if a.store == nil {
 		return
 	}
-	applyAIToConfig(a.cfg, a.getAISettings())
+	aiCfg := a.getAISettings()
+	a.cfgMu.Lock()
+	applyAIToConfig(a.cfg, aiCfg)
+	a.cfgMu.Unlock()
 }
 
 // currentAIConfig 返回当前生效的 AI 配置（候选列表首项的镜像）。
@@ -1775,6 +1976,10 @@ func (a *App) FillPendingInterpretations(limit int) (FillInterpretResult, error)
 // 与手动批量补全的区别：没有条数上限，且范围严格限定在最新快照日期的仓库，
 // 不扫全库历史队列，避免用户刚设置的「一次补全」被更早的无关仓库占满额度。
 func (a *App) fillLatestSnapshotInterpretations() (FillInterpretResult, error) {
+	return a.fillLatestSnapshotInterpretationsCtx(a.rootContext())
+}
+
+func (a *App) fillLatestSnapshotInterpretationsCtx(bgCtx context.Context) (FillInterpretResult, error) {
 	res := FillInterpretResult{Errors: map[string]string{}}
 	if a.ts == nil || !a.ts.ProfileZHReady() {
 		return res, fmt.Errorf("榜单数据不可用，中文解读无法保存（请检查工作台库路径是否可写）")
@@ -1787,11 +1992,15 @@ func (a *App) fillLatestSnapshotInterpretations() (FillInterpretResult, error) {
 	if err != nil {
 		return res, err
 	}
-	return a.fillProfiles(pending)
+	return a.fillProfilesCtx(bgCtx, pending)
 }
 
 // fillProfiles 按给定待补列表逐条生成解读并写库，供手动批量与抓取后一次补全共用。
 func (a *App) fillProfiles(pending []trendstore.PendingProfile) (FillInterpretResult, error) {
+	return a.fillProfilesCtx(a.rootContext(), pending)
+}
+
+func (a *App) fillProfilesCtx(bgCtx context.Context, pending []trendstore.PendingProfile) (FillInterpretResult, error) {
 	res := FillInterpretResult{Errors: map[string]string{}}
 	client, err := a.aiClient()
 	if err != nil {
@@ -1805,14 +2014,20 @@ func (a *App) fillProfiles(pending []trendstore.PendingProfile) (FillInterpretRe
 	}
 
 	for _, p := range pending {
+		if bgCtx.Err() != nil {
+			return res, bgCtx.Err()
+		}
 		// 没有英文原文时模型无从判断，跳过而不是硬编。
 		if strings.TrimSpace(p.RawDescription) == "" {
 			res.Skipped++
 			continue
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), aiTimeout)
+		ctx, cancel := context.WithTimeout(bgCtx, aiTimeout)
 		interp, err := ai.InterpretRepo(ctx, client, p.Repo, "", p.RawDescription, 0)
 		cancel()
+		if bgCtx.Err() != nil {
+			return res, bgCtx.Err()
+		}
 		if err != nil {
 			res.Failed++
 			res.Errors[p.Repo] = err.Error()
@@ -1845,6 +2060,12 @@ func (a *App) fillProfiles(pending []trendstore.PendingProfile) (FillInterpretRe
 // 密钥与地址是否正确，测试结果通过 noteAITestResult 同步到候选健康状态。
 func (a *App) TestAICandidate(index int, s AppSettings) (AITestResult, error) {
 	res := AITestResult{Index: index}
+	resolvedAI, err := a.resolveMaskedAISettings(s.AI)
+	if err != nil {
+		res.Message = err.Error()
+		return res, nil
+	}
+	s.AI = resolvedAI
 	if index < 0 || index >= len(s.AI.Candidates) {
 		res.Message = "候选下标越界"
 		return res, nil
@@ -1880,6 +2101,11 @@ func (a *App) TestAICandidate(index int, s AppSettings) (AITestResult, error) {
 // 空行（model / baseURL / apiKey 全空）由 aiEndpoints 跳过，不计入结果；
 // 各候选独立上下文与超时，互不阻塞，整体耗时约等于最慢的一档而非累加。
 func (a *App) TestAllAICandidates(s AppSettings) ([]AITestResult, error) {
+	resolvedAI, err := a.resolveMaskedAISettings(s.AI)
+	if err != nil {
+		return nil, err
+	}
+	s.AI = resolvedAI
 	eps := a.aiEndpoints(s.AI)
 	if len(eps) == 0 {
 		return nil, fmt.Errorf("请至少配置一个模型")

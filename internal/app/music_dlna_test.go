@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +21,7 @@ import (
 
 func newDLNATestApp(t *testing.T, cat music.Catalog, speakerURL string) *App {
 	t.Helper()
+	t.Cleanup(dlna.AllowLoopbackForTest())
 	a, _ := newMusicTestApp(t, cat)
 	if err := a.saveMusicCredential(&music.Credential{UserID: "u-1", Cookie: "MUSIC_U=tok"}); err != nil {
 		t.Fatalf("写入测试凭证失败: %v", err)
@@ -134,10 +136,11 @@ func TestMusicDLNACastFallbackToProxyWithExt(t *testing.T) {
 	if !res.OK {
 		t.Fatalf("直链失败后回退本地代理应成功: %+v", res)
 	}
-	// 注：setAVTransportURI 内部会先重试空元数据，因此前两次都是直链，第 3 次是代理 URL。
+	// 注：setAVTransportURI 内部会先重试空元数据，因此前两次都是直链，第 3 次是带 128-bit token 的代理 URL。
 	last := pushedURIs[len(pushedURIs)-1]
-	if !strings.Contains(last, "/stream/200.flac") {
-		t.Fatalf("回退 URL 应指向本地 /stream/200.flac，实际 %q (all=%v)", last, pushedURIs)
+	wantRe := regexp.MustCompile(`^http://[^/]+/stream/[0-9a-f]{32}/200\.flac$`)
+	if !wantRe.MatchString(last) {
+		t.Fatalf("回退 URL 应匹配 /stream/<32hex>/200.flac，实际 %q (all=%v)", last, pushedURIs)
 	}
 }
 

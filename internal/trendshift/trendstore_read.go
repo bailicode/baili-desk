@@ -61,17 +61,28 @@ var sourceOrder = []string{
 //
 // is_new 用 1/0 而非 TRUE/FALSE，兼容 SQLite 与 DuckDB 两种引擎的布尔语义。
 const sqlListView = `
-WITH hist AS (
-    SELECT repo, COUNT(*) AS times_listed, MIN(snapshot_date) AS first_seen_date
-    FROM snapshots WHERE source = ? AND snapshot_date <= ? GROUP BY repo
+WITH target AS (
+    SELECT rank, repo, repo_url, stars, forks, stars_gained, score,
+           language, description, tags, period_label, repo_created_at,
+           best_ranking, featured_count, contributors, license_name,
+           mention_platforms, like_count, bookmark_count
+    FROM snapshots
+    WHERE source = ? AND snapshot_date = ?
+),
+hist AS (
+    SELECT s.repo, COUNT(*) AS times_listed, MIN(s.snapshot_date) AS first_seen_date
+    FROM snapshots s
+    WHERE s.source = ? AND s.snapshot_date <= ? AND s.repo IN (SELECT repo FROM target)
+    GROUP BY s.repo
 ),
 prev AS (
     SELECT p.repo, p.rank AS prev_rank, p.snapshot_date AS last_seen_date
     FROM snapshots p
     WHERE p.source = ?
+      AND p.repo IN (SELECT repo FROM target)
       AND p.snapshot_date = (
           SELECT MAX(q.snapshot_date) FROM snapshots q
-          WHERE q.repo = p.repo AND q.source = p.source AND q.snapshot_date < ?
+          WHERE q.source = p.source AND q.repo = p.repo AND q.snapshot_date < ?
       )
 )
 SELECT
@@ -83,11 +94,10 @@ SELECT
     CASE WHEN p.prev_rank IS NULL THEN NULL ELSE p.prev_rank - s.rank END,
     CASE WHEN h.times_listed IS NULL OR h.times_listed <= 1 THEN 1 ELSE 0 END,
     COALESCE(pr.description_zh, ''), COALESCE(pr.problem_solved_zh, '')
-FROM snapshots s
+FROM target s
 LEFT JOIN hist h ON h.repo = s.repo
 LEFT JOIN prev p ON p.repo = s.repo
 LEFT JOIN repo_profiles pr ON pr.repo = s.repo
-WHERE s.source = ? AND s.snapshot_date = ?
 ORDER BY s.rank ASC`
 
 // trendDBConn 返回可用的工作台库连接；未注入时为 nil。
@@ -97,6 +107,222 @@ func (s *Service) trendDBConn() *sql.DB {
 		return nil
 	}
 	return s.trendDB
+}
+
+// DashboardAgg holds lightweight aggregated metrics for the Dashboard view
+// without loading the full TrendShift Snapshot into memory.
+type DashboardAgg struct {
+	NewCount  int
+	Languages map[string]int64
+	Licenses  map[string]int64
+	Tags      map[string]int64
+	RepoMax   map[string]DashboardRepoAgg
+	Daily     map[string]int64
+}
+
+// DashboardRepoAgg captures the max-stars snapshot record for one repository.
+type DashboardRepoAgg struct {
+	Repo     string
+	Stars    int64
+	Language string
+}
+
+// loadMetaOnlyFromTrendStore reads only aggregate counts and board dates from SQLite
+// without running sqlListView or decoding item JSON arrays.
+func (s *Service) loadMetaOnlyFromTrendStore() (*Meta, error) {
+	conn := s.trendDBConn()
+	if conn == nil {
+		return nil, fmt.Errorf("工作台库连接不可用（未注入或未打开）")
+	}
+
+	type srcStat struct {
+		source       string
+		latest       time.Time
+		latestCount  int
+		snapshotDays int
+	}
+	statRows, err := conn.Query(`
+		SELECT s.source, MAX(s.snapshot_date), COUNT(DISTINCT s.snapshot_date),
+		       (SELECT COUNT(*) FROM snapshots l
+		        WHERE l.source = s.source AND l.snapshot_date = MAX(s.snapshot_date))
+		FROM snapshots s GROUP BY s.source`)
+	if err != nil {
+		return nil, fmt.Errorf("查询榜单概览失败: %w", err)
+	}
+	statBySource := map[string]srcStat{}
+	for statRows.Next() {
+		var st srcStat
+		var latest string
+		if err := statRows.Scan(&st.source, &latest, &st.snapshotDays, &st.latestCount); err != nil {
+			statRows.Close()
+			return nil, fmt.Errorf("扫描榜单概览失败: %w", err)
+		}
+		st.latest = parseDateValue(latest)
+		statBySource[st.source] = st
+	}
+	if err := statRows.Err(); err != nil {
+		statRows.Close()
+		return nil, fmt.Errorf("遍历榜单概览失败: %w", err)
+	}
+	statRows.Close()
+	if len(statBySource) == 0 {
+		return nil, ErrNoData
+	}
+
+	var (
+		total, distinctRepos, snapshotDays, profilesWithZh int64
+		ovLatest, ovOldest                                 string
+	)
+	if err := conn.QueryRow(`
+		SELECT COUNT(*), COUNT(DISTINCT repo), COUNT(DISTINCT snapshot_date),
+		       (SELECT COUNT(*) FROM repo_profiles WHERE description_zh IS NOT NULL AND description_zh <> ''),
+		       MAX(snapshot_date), MIN(snapshot_date)
+		FROM snapshots`).Scan(&total, &distinctRepos, &snapshotDays, &profilesWithZh,
+		&ovLatest, &ovOldest); err != nil {
+		return nil, fmt.Errorf("查询全局概况失败: %w", err)
+	}
+
+	var genAt sql.NullTime
+	_ = conn.QueryRow(`SELECT MAX(captured_at) FROM snapshots`).Scan(&genAt)
+	generatedAt := time.Now()
+	if genAt.Valid {
+		generatedAt = genAt.Time
+	}
+
+	boards := make([]BoardBrief, 0, len(sourceOrder))
+	for _, src := range sourceOrder {
+		st, ok := statBySource[src]
+		if !ok {
+			continue
+		}
+		meta := sourceMeta[src]
+		boards = append(boards, BoardBrief{
+			Source:       src,
+			Label:        meta.Label,
+			URL:          meta.URL,
+			Count:        st.latestCount,
+			LatestDate:   dateStr(st.latest),
+			SnapshotDays: st.snapshotDays,
+			HasHistory:   st.snapshotDays >= 2,
+		})
+	}
+	latestTime := parseDateValue(ovLatest)
+	latestStr := dateStr(latestTime)
+	staleDays := 0
+	if latestStr != "" {
+		staleDays = int(time.Since(latestTime).Hours() / 24)
+	}
+	return &Meta{
+		GeneratedAt:  generatedAt.Format("2006-01-02 15:04:05"),
+		LatestDate:   latestStr,
+		OldestDate:   dateStr(parseDateValue(ovOldest)),
+		SnapshotDays: int(snapshotDays),
+		StaleDays:    staleDays,
+		IsStale:      latestStr != "" && staleDays > 1,
+		HasHistory:   int(snapshotDays) >= 2,
+		TotalRepos:   int(distinctRepos),
+		TotalRows:    int(total),
+		ProfiledZh:   int(profilesWithZh),
+		Boards:       boards,
+	}, nil
+}
+
+// DashboardSummary computes Dashboard trend aggregates directly via lightweight SQL
+// without loading the full in-memory TrendShift Snapshot.
+func (s *Service) DashboardSummary() (*DashboardAgg, error) {
+	conn := s.trendDBConn()
+	if conn == nil {
+		return nil, fmt.Errorf("工作台库连接不可用（未注入或未打开）")
+	}
+	agg := &DashboardAgg{
+		Languages: map[string]int64{},
+		Licenses:  map[string]int64{},
+		Tags:      map[string]int64{},
+		RepoMax:   map[string]DashboardRepoAgg{},
+		Daily:     map[string]int64{},
+	}
+
+	rows, err := conn.Query(`
+		WITH latest AS (
+			SELECT source, MAX(snapshot_date) AS max_date
+			FROM snapshots GROUP BY source
+		)
+		SELECT s.repo, COALESCE(s.stars, 0), COALESCE(s.language, ''),
+		       COALESCE(s.license_name, ''), COALESCE(s.tags, ''),
+		       CASE WHEN EXISTS (
+		           SELECT 1 FROM snapshots p
+		           WHERE p.source = s.source AND p.repo = s.repo AND p.snapshot_date < s.snapshot_date
+		       ) THEN 0 ELSE 1 END AS is_new
+		FROM snapshots s
+		JOIN latest l ON l.source = s.source AND l.max_date = s.snapshot_date`)
+	if err != nil {
+		return nil, fmt.Errorf("查询仪表盘榜单聚合失败: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var repo, lang, lic, tagsRaw string
+		var stars int64
+		var isNew int
+		if err := rows.Scan(&repo, &stars, &lang, &lic, &tagsRaw, &isNew); err != nil {
+			return nil, fmt.Errorf("扫描仪表盘榜单聚合失败: %w", err)
+		}
+		if isNew == 1 {
+			agg.NewCount++
+		}
+		lang = strings.TrimSpace(lang)
+		if lang == "" {
+			lang = "未知"
+		}
+		agg.Languages[lang]++
+		lic = strings.TrimSpace(lic)
+		if lic == "" {
+			lic = "未知"
+		}
+		agg.Licenses[lic]++
+		if tagsRaw != "" {
+			for _, t := range jsonArrayToStrings(tagsRaw) {
+				if t = strings.TrimSpace(t); t != "" {
+					agg.Tags[t]++
+				}
+			}
+		}
+		if repo != "" {
+			prev, ok := agg.RepoMax[repo]
+			if !ok || stars > prev.Stars {
+				agg.RepoMax[repo] = DashboardRepoAgg{Repo: repo, Stars: stars, Language: lang}
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("遍历仪表盘榜单聚合失败: %w", err)
+	}
+
+	dayRows, err := conn.Query(`
+		SELECT snapshot_date, COUNT(*)
+		FROM snapshots
+		GROUP BY snapshot_date
+		ORDER BY snapshot_date DESC
+		LIMIT 30`)
+	if err != nil {
+		return nil, fmt.Errorf("查询仪表盘每日条数失败: %w", err)
+	}
+	defer dayRows.Close()
+	for dayRows.Next() {
+		var d sql.NullString
+		var cnt int64
+		if err := dayRows.Scan(&d, &cnt); err != nil {
+			return nil, fmt.Errorf("扫描仪表盘每日条数失败: %w", err)
+		}
+		dayKey := dateStr(parseDateValue(d.String))
+		if dayKey != "" {
+			agg.Daily[dayKey] = cnt
+		}
+	}
+	if err := dayRows.Err(); err != nil {
+		return nil, fmt.Errorf("遍历仪表盘每日条数失败: %w", err)
+	}
+	return agg, nil
 }
 
 // loadFromTrendStore 从工作台库重建内存 Snapshot（与 JSON 路径产出同构，供 List/Meta/Detail 复用）。

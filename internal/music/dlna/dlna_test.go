@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -100,7 +101,15 @@ func TestRelTime(t *testing.T) {
 	}
 }
 
+func withLoopbackAllowed(t *testing.T) {
+	t.Helper()
+	prev := allowLoopbackForTest
+	allowLoopbackForTest = true
+	t.Cleanup(func() { allowLoopbackForTest = prev })
+}
+
 func TestSOAPArgOrderDIDLLiteAndHTTP500Fault(t *testing.T) {
+	withLoopbackAllowed(t)
 	var setURICalls atomic.Int32
 	var receivedBodies []string
 	var srv *httptest.Server
@@ -198,6 +207,7 @@ func TestDirectHTTPClientIgnoresEnvProxy(t *testing.T) {
 }
 
 func TestVerifyStartedAndStatusPreservation(t *testing.T) {
+	withLoopbackAllowed(t)
 	t.Run("stalled STOPPED with no LAN hit returns ErrStreamUnreachable", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			action := strings.Trim(strings.TrimSpace(r.Header.Get("SOAPACTION")), `"`)
@@ -311,6 +321,7 @@ func TestVerifyStartedAndStatusPreservation(t *testing.T) {
 }
 
 func TestDescribeAndRenderer(t *testing.T) {
+	withLoopbackAllowed(t)
 	var pushedURL string
 	var actions []string
 	var srv *httptest.Server
@@ -415,4 +426,66 @@ func extractTag(xml, tag string) string {
 		return ""
 	}
 	return xml[i : i+j]
+}
+
+func TestValidateDeviceURLBlocksSSRF(t *testing.T) {
+	expected := net.ParseIP("192.168.1.23")
+	if _, err := validateDeviceURL("http://192.168.1.23:49152/desc.xml", expected); err != nil {
+		t.Fatalf("expected matching LAN URL to pass, got: %v", err)
+	}
+	rejected := []string{
+		"http://127.0.0.1:8080/desc.xml",
+		"http://[::1]:8080/desc.xml",
+		"http://169.254.169.254/latest/meta-data/",
+		"http://8.8.8.8:80/desc.xml",
+		"http://evil.com/desc.xml",
+		"http://user:pass@192.168.1.23:49152/desc.xml",
+		"http://192.168.1.24:49152/desc.xml", // mismatches expected sender IP
+		"file:///etc/passwd",
+	}
+	for _, raw := range rejected {
+		if _, err := validateDeviceURL(raw, expected); err == nil {
+			t.Errorf("expected SSRF URL %q to be rejected", raw)
+		}
+	}
+}
+
+func TestDescribeBlocksCrossHostControlURLAndRedirect(t *testing.T) {
+	withLoopbackAllowed(t)
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/redirect.xml":
+			http.Redirect(w, r, srv.URL+"/desc.xml", http.StatusFound)
+		case "/desc.xml":
+			w.Header().Set("Content-Type", "text/xml; charset=utf-8")
+			fmt.Fprint(w, `<?xml version="1.0"?>
+<root xmlns="urn:schemas-upnp-org:device-1-0">
+ <URLBase>http://169.254.169.254/</URLBase>
+ <device>
+  <friendlyName>恶搞音箱</friendlyName>
+  <UDN>uuid:evil</UDN>
+  <serviceList>
+   <service><serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType><controlURL>http://192.168.1.99:8080/evil</controlURL></service>
+   <service><serviceType>urn:schemas-upnp-org:service:RenderingControl:1</serviceType><controlURL>/safe/render</controlURL></service>
+  </serviceList>
+ </device>
+</root>`)
+		}
+	}))
+	defer srv.Close()
+
+	if _, err := describe(context.Background(), srv.URL+"/redirect.xml"); err == nil {
+		t.Fatal("describe should reject HTTP redirects")
+	}
+	dev, err := describe(context.Background(), srv.URL+"/desc.xml")
+	if err != nil {
+		t.Fatalf("describe failed: %v", err)
+	}
+	if dev.AVTransportControlURL != "" {
+		t.Fatalf("cross-host AVTransport controlURL must be stripped, got %q", dev.AVTransportControlURL)
+	}
+	if !strings.HasPrefix(dev.RenderingControlURL, srv.URL+"/") {
+		t.Fatalf("relative controlURL should resolve against location (ignoring invalid URLBase), got %q", dev.RenderingControlURL)
+	}
 }

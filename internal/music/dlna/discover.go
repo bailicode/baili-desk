@@ -15,7 +15,15 @@ import (
 	"github.com/rs/zerolog"
 )
 
-const ssdpMulticast = "239.255.255.250:1900"
+const (
+	ssdpMulticast    = "239.255.255.250:1900"
+	maxSSDPLocations = 32
+)
+
+type ssdpCandidate struct {
+	location string
+	senderIP net.IP
+}
 
 // Discover 搜索局域网内的 DLNA 渲染设备并读取其描述。
 //
@@ -23,16 +31,16 @@ const ssdpMulticast = "239.255.255.250:1900"
 // 接了 Wi-Fi、网线与虚拟网卡时选错出口；响应中的 LOCATION 去重后再逐个读取
 // 设备描述，只有同时具备 AVTransport 服务的设备才算可用渲染器。
 func Discover(ctx context.Context, log zerolog.Logger) ([]Device, error) {
-	locations := ssdpSearch(ctx, log)
-	if len(locations) == 0 {
+	candidates := ssdpSearch(ctx, log)
+	if len(candidates) == 0 {
 		return nil, ErrNoDevices
 	}
-	devices := make([]Device, 0, len(locations))
-	seen := make(map[string]bool, len(locations))
-	for _, loc := range locations {
-		dev, err := describe(ctx, loc)
+	devices := make([]Device, 0, len(candidates))
+	seen := make(map[string]bool, len(candidates))
+	for _, cand := range candidates {
+		dev, err := describeFromPeer(ctx, cand.location, cand.senderIP)
 		if err != nil {
-			log.Debug().Err(err).Str("location", loc).Msg("读取 DLNA 设备描述失败，已跳过")
+			log.Debug().Err(err).Str("location", cand.location).Msg("读取 DLNA 设备描述失败，已跳过")
 			continue
 		}
 		if dev.AVTransportControlURL == "" {
@@ -41,7 +49,7 @@ func Discover(ctx context.Context, log zerolog.Logger) ([]Device, error) {
 		}
 		key := dev.ID
 		if key == "" {
-			key = loc
+			key = cand.location
 		}
 		if seen[key] {
 			continue
@@ -56,8 +64,8 @@ func Discover(ctx context.Context, log zerolog.Logger) ([]Device, error) {
 	return devices, nil
 }
 
-// ssdpSearch 发送 M-SEARCH 并收集所有响应的 LOCATION。
-func ssdpSearch(ctx context.Context, log zerolog.Logger) []string {
+// ssdpSearch 发送 M-SEARCH 并收集所有来源校验通过的 LOCATION。
+func ssdpSearch(ctx context.Context, log zerolog.Logger) []ssdpCandidate {
 	request := strings.Join([]string{
 		"M-SEARCH * HTTP/1.1",
 		"HOST: " + ssdpMulticast,
@@ -79,10 +87,10 @@ func ssdpSearch(ctx context.Context, log zerolog.Logger) []string {
 	}
 
 	var (
-		mu        sync.Mutex
-		wg        sync.WaitGroup
-		locations []string
-		seen      = make(map[string]bool)
+		mu         sync.Mutex
+		wg         sync.WaitGroup
+		candidates []ssdpCandidate
+		seen       = make(map[string]bool)
 	)
 	ifaces, err := net.Interfaces()
 	if err != nil {
@@ -123,18 +131,30 @@ func ssdpSearch(ctx context.Context, log zerolog.Logger) []string {
 				}
 				buf := make([]byte, 8192)
 				for {
-					n, _, err := conn.ReadFromUDP(buf)
+					n, remoteAddr, err := conn.ReadFromUDP(buf)
 					if err != nil {
 						return
+					}
+					if remoteAddr == nil || !isPrivateLANIP(remoteAddr.IP) {
+						continue
 					}
 					loc := parseSSDPLocation(string(buf[:n]))
 					if loc == "" {
 						continue
 					}
+					senderIP := append(net.IP(nil), remoteAddr.IP...)
+					if _, err := validateDeviceURL(loc, senderIP); err != nil {
+						log.Debug().Err(err).Str("location", loc).Str("sender", senderIP.String()).Msg("SSDP LOCATION 未通过局域网校验，已忽略")
+						continue
+					}
 					mu.Lock()
+					if len(candidates) >= maxSSDPLocations {
+						mu.Unlock()
+						return
+					}
 					if !seen[loc] {
 						seen[loc] = true
-						locations = append(locations, loc)
+						candidates = append(candidates, ssdpCandidate{location: loc, senderIP: senderIP})
 					}
 					mu.Unlock()
 				}
@@ -142,7 +162,7 @@ func ssdpSearch(ctx context.Context, log zerolog.Logger) []string {
 		}
 	}
 	wg.Wait()
-	return locations
+	return candidates
 }
 
 // parseSSDPLocation 从一条 SSDP 响应报文里取出 LOCATION 头。
@@ -183,7 +203,20 @@ type deviceDescription struct {
 
 // describe 读取设备描述 XML，解析 friendlyName / UDN 与控制地址。
 func describe(ctx context.Context, location string) (*Device, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, location, nil)
+	return describeFromPeer(ctx, location, nil)
+}
+
+func describeFromPeer(ctx context.Context, location string, expectedIP net.IP) (*Device, error) {
+	locURL, err := validateDeviceURL(location, expectedIP)
+	if err != nil {
+		return nil, err
+	}
+	peerIP := expectedIP
+	if peerIP == nil {
+		peerIP = net.ParseIP(locURL.Hostname())
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, locURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -205,12 +238,9 @@ func describe(ctx context.Context, location string) (*Device, error) {
 		return nil, err
 	}
 
-	base, err := url.Parse(location)
-	if err != nil {
-		return nil, err
-	}
-	if strings.TrimSpace(desc.URLBase) != "" {
-		if ub, e := url.Parse(strings.TrimSpace(desc.URLBase)); e == nil && ub.Host != "" {
+	base := locURL
+	if rawBase := strings.TrimSpace(desc.URLBase); rawBase != "" {
+		if ub, e := validateDeviceURL(rawBase, peerIP); e == nil {
 			base = ub
 		}
 	}
@@ -248,10 +278,10 @@ func describe(ctx context.Context, location string) (*Device, error) {
 	return dev, nil
 }
 
-// resolveControlURL 把描述里的相对 controlURL 解析为绝对地址。
+// resolveControlURL 把描述里的相对 controlURL 解析为绝对地址，并强制与 base 同 IP 且为合法局域网地址。
 func resolveControlURL(base *url.URL, ref string) string {
 	ref = strings.TrimSpace(ref)
-	if ref == "" {
+	if ref == "" || base == nil {
 		return ""
 	}
 	u, err := url.Parse(ref)
@@ -260,6 +290,10 @@ func resolveControlURL(base *url.URL, ref string) string {
 	}
 	resolved := base.ResolveReference(u)
 	if resolved.Host == "" {
+		return ""
+	}
+	peerIP := net.ParseIP(base.Hostname())
+	if _, err := validateDeviceURL(resolved.String(), peerIP); err != nil {
 		return ""
 	}
 	return resolved.String()

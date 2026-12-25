@@ -238,10 +238,10 @@ func EnsureUserConfigReport() (bool, string, error) {
 	case err != nil && !errors.Is(err, os.ErrNotExist):
 		return false, p, fmt.Errorf("检查用户配置失败: %w", err)
 	}
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		return false, p, fmt.Errorf("创建用户配置目录失败: %w", err)
 	}
-	if err := os.WriteFile(p, []byte(configExample), 0o644); err != nil {
+	if err := os.WriteFile(p, []byte(configExample), 0o600); err != nil {
 		return false, p, fmt.Errorf("写入默认配置失败: %w", err)
 	}
 	return true, p, nil
@@ -448,11 +448,11 @@ func (c *Config) Save() error {
 	}
 	dir := filepath.Dir(c.ConfigFilePath)
 	if dir != "" {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return fmt.Errorf("创建配置目录失败: %w", err)
 		}
 	}
-	if err := os.WriteFile(c.ConfigFilePath, data, 0o644); err != nil {
+	if err := os.WriteFile(c.ConfigFilePath, data, 0o600); err != nil {
 		return fmt.Errorf("写入配置文件失败: %w", err)
 	}
 	return nil

@@ -2,7 +2,6 @@ package health
 
 import (
 	"context"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -10,6 +9,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"github.com/bailicode/baili-desk/internal/store"
+	"github.com/bailicode/baili-desk/internal/userdir"
 )
 
 // EventHooks 允许宿主（internal/app）订阅健康引擎的实时状态与事件广播。
@@ -34,8 +34,9 @@ type Service struct {
 	mu       sync.Mutex
 	engine   *Engine
 	repo     *repo
-	platform Platform
-	log      zerolog.Logger
+	platform  Platform
+	assetsDir string
+	log       zerolog.Logger
 	nowFn    func() time.Time
 	hooks    EventHooks
 
@@ -57,10 +58,14 @@ type Service struct {
 
 // NewWithStore 使用共享工作台库创建健康管理服务。st 为 nil 时优雅降级为纯内存模式。
 func NewWithStore(st *store.Store, log zerolog.Logger) (*Service, error) {
-	return newService(st, newDefaultPlatform(log), log, time.Now)
+	return newServiceWithAssetsDir(st, newDefaultPlatform(log), userdir.HealthAssetsDir(), log, time.Now)
 }
 
 func newService(st *store.Store, plat Platform, log zerolog.Logger, nowFn func() time.Time) (*Service, error) {
+	return newServiceWithAssetsDir(st, plat, userdir.HealthAssetsDir(), log, nowFn)
+}
+
+func newServiceWithAssetsDir(st *store.Store, plat Platform, assetsDir string, log zerolog.Logger, nowFn func() time.Time) (*Service, error) {
 	r, err := newRepo(st)
 	if err != nil {
 		return nil, err
@@ -71,11 +76,35 @@ func newService(st *store.Store, plat Platform, log zerolog.Logger, nowFn func()
 	if nowFn == nil {
 		nowFn = time.Now
 	}
+	if strings.TrimSpace(assetsDir) == "" {
+		assetsDir = userdir.HealthAssetsDir()
+	}
 	cfg := r.loadConfig()
+	migrated := false
+	if rawBg := strings.TrimSpace(cfg.Settings.LockBgImagePath); rawBg != "" && !isManagedAssetRef(rawBg) {
+		if ref, err := ImportAssetFile(rawBg, assetsDir, true); err == nil {
+			cfg.Settings.LockBgImagePath = ref
+		} else {
+			cfg.Settings.LockBgImagePath = ""
+		}
+		migrated = true
+	}
+	if rawSnd := strings.TrimSpace(cfg.Settings.CustomSoundPath); rawSnd != "" && !isManagedAssetRef(rawSnd) {
+		if ref, err := ImportAssetFile(rawSnd, assetsDir, false); err == nil {
+			cfg.Settings.CustomSoundPath = ref
+		} else {
+			cfg.Settings.CustomSoundPath = ""
+		}
+		migrated = true
+	}
+	if migrated {
+		_ = r.saveConfig(cfg)
+	}
 	return &Service{
 		engine:        NewEngine(cfg, nowFn()),
 		repo:          r,
 		platform:      plat,
+		assetsDir:     assetsDir,
 		log:           log,
 		nowFn:         nowFn,
 		windowVisible: true,
@@ -234,8 +263,28 @@ func (s *Service) currentBgImagePath() string {
 	return strings.TrimSpace(s.engine.cfg.Settings.LockBgImagePath)
 }
 
+// ImportBgImage copies a user-selected lock screen background image into the managed assets directory.
+func (s *Service) ImportBgImage(srcPath string) (string, error) {
+	return ImportAssetFile(srcPath, s.assetsDir, true)
+}
+
+// ImportSoundFile copies a user-selected notification sound into the managed assets directory.
+func (s *Service) ImportSoundFile(srcPath string) (string, error) {
+	return ImportAssetFile(srcPath, s.assetsDir, false)
+}
+
 // UpdateSettings 校验、应用并持久化全局设置。
 func (s *Service) UpdateSettings(settings Settings) (Snapshot, error) {
+	if strings.TrimSpace(settings.LockBgImagePath) != "" {
+		if _, _, ok := ResolveManagedAssetPath(settings.LockBgImagePath, s.assetsDir, true); !ok {
+			return Snapshot{}, ErrInvalidAssetType
+		}
+	}
+	if strings.TrimSpace(settings.CustomSoundPath) != "" {
+		if _, _, ok := ResolveManagedAssetPath(settings.CustomSoundPath, s.assetsDir, false); !ok {
+			return Snapshot{}, ErrInvalidAssetType
+		}
+	}
 	s.mu.Lock()
 	if _, err := s.engine.UpdateSettings(settings); err != nil {
 		s.mu.Unlock()
@@ -558,21 +607,21 @@ func (s *Service) EmergencyUnlock() (Snapshot, error) {
 	return snap, nil
 }
 
-// PreviewSound 试听指定内置提示音或自定义音频文件。
+// PreviewSound 试听指定内置提示音或受管自定义音频文件。
 func (s *Service) PreviewSound(preset string, customPath string, volume int) error {
 	if !IsValidSoundPreset(preset) {
 		return ErrInvalidSoundPreset
 	}
 	trimmed := strings.TrimSpace(customPath)
+	resolved := ""
 	if trimmed != "" {
-		if _, ok := AllowedAudioContentType(trimmed); !ok {
+		abs, _, ok := ResolveManagedAssetPath(trimmed, s.assetsDir, false)
+		if !ok {
 			return ErrInvalidAssetType
 		}
-		if _, err := os.Stat(trimmed); err != nil {
-			return err
-		}
+		resolved = abs
 	}
-	return s.platform.PlaySound(preset, trimmed, volume)
+	return s.platform.PlaySound(preset, resolved, volume)
 }
 
 // StepOnce 推进 1 秒时钟并执行副作用（由后台 ticker 每秒调用，也供测试确定性驱动）。
@@ -688,10 +737,16 @@ func (s *Service) activatePlatformLock(
 	if lock == nil {
 		return
 	}
-	// 1) 提示音（异步不阻塞锁屏弹出）
+	// 1) 提示音（异步不阻塞锁屏弹出）；仅播放受管资产目录中的音频文件。
 	if playSound && s.platform != nil {
+		resolvedSound := ""
+		if strings.TrimSpace(customSound) != "" {
+			if abs, _, ok := ResolveManagedAssetPath(customSound, s.assetsDir, false); ok {
+				resolvedSound = abs
+			}
+		}
 		go func() {
-			if err := s.platform.PlaySound(soundPreset, customSound, soundVol); err != nil {
+			if err := s.platform.PlaySound(soundPreset, resolvedSound, soundVol); err != nil {
 				s.log.Warn().Err(err).Msg("播放健康提醒提示音失败")
 			}
 		}()

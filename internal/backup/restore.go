@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"crypto/subtle"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
@@ -57,75 +58,137 @@ type ApplyReport struct {
 
 var sqliteMagicHeader = []byte("SQLite format 3\x00")
 
-// Inspect 校验备份 ZIP 的清单、路径安全性与全量 SHA-256 哈希。
-func Inspect(zipPath string) (*InspectResult, error) {
-	zr, err := zip.OpenReader(zipPath)
-	if err != nil {
-		return nil, fmt.Errorf("无法打开备份压缩包: %w", err)
+func openAndValidateZip(zipPath string) (*os.File, *zip.Reader, map[string]*zip.File, Manifest, error) {
+	if strings.TrimSpace(zipPath) == "" {
+		return nil, nil, nil, Manifest{}, errors.New("备份文件路径不能为空")
 	}
-	defer func() { _ = zr.Close() }()
+	if isUNCPath(zipPath) {
+		return nil, nil, nil, Manifest{}, errors.New("不允许从网络共享路径（UNC）读取备份包")
+	}
+	f, err := os.Open(zipPath)
+	if err != nil {
+		return nil, nil, nil, Manifest{}, fmt.Errorf("无法打开备份压缩包: %w", err)
+	}
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		_ = f.Close()
+		return nil, nil, nil, Manifest{}, errors.New("备份路径不是有效普通文件")
+	}
+	zr, err := zip.NewReader(f, info.Size())
+	if err != nil {
+		_ = f.Close()
+		return nil, nil, nil, Manifest{}, fmt.Errorf("无法解析备份压缩包: %w", err)
+	}
+	if len(zr.File) > maxZipEntries {
+		_ = f.Close()
+		return nil, nil, nil, Manifest{}, fmt.Errorf("备份包条目数超出安全上限（%d）", maxZipEntries)
+	}
 
 	byPath := make(map[string]*zip.File, len(zr.File))
-	for _, f := range zr.File {
-		if err := validateZipEntry(f); err != nil {
-			return nil, err
+	for _, zf := range zr.File {
+		if err := validateZipEntry(zf); err != nil {
+			_ = f.Close()
+			return nil, nil, nil, Manifest{}, err
 		}
-		clean := path.Clean(strings.ReplaceAll(f.Name, "\\", "/"))
-		byPath[clean] = f
+		clean := path.Clean(strings.ReplaceAll(zf.Name, "\\", "/"))
+		if _, dup := byPath[clean]; dup {
+			_ = f.Close()
+			return nil, nil, nil, Manifest{}, fmt.Errorf("备份包包含重复条目: %s", clean)
+		}
+		byPath[clean] = zf
 	}
 
 	mf, ok := byPath[manifestFileName]
 	if !ok {
-		return nil, errors.New("备份包缺少 manifest.json，不是有效的百里觅码备份文件")
+		_ = f.Close()
+		return nil, nil, nil, Manifest{}, errors.New("备份包缺少 manifest.json，不是有效的百里觅码备份文件")
 	}
 	manifestRaw, err := readZipFileLimited(mf, 4<<20)
 	if err != nil {
-		return nil, fmt.Errorf("读取备份清单失败: %w", err)
+		_ = f.Close()
+		return nil, nil, nil, Manifest{}, fmt.Errorf("读取备份清单失败: %w", err)
 	}
 	var manifest Manifest
 	if err := json.Unmarshal(manifestRaw, &manifest); err != nil {
-		return nil, fmt.Errorf("解析备份清单失败: %w", err)
+		_ = f.Close()
+		return nil, nil, nil, Manifest{}, fmt.Errorf("解析备份清单失败: %w", err)
 	}
 	if manifest.SchemaVersion != SchemaVersion {
-		return nil, fmt.Errorf("不支持的备份格式版本: %d", manifest.SchemaVersion)
+		_ = f.Close()
+		return nil, nil, nil, Manifest{}, fmt.Errorf("不支持的备份格式版本: %d", manifest.SchemaVersion)
 	}
 	if len(manifest.Files) == 0 {
-		return nil, errors.New("备份清单为空，无法恢复")
+		_ = f.Close()
+		return nil, nil, nil, Manifest{}, errors.New("备份清单为空，无法恢复")
+	}
+	if len(manifest.Files) > maxZipEntries {
+		_ = f.Close()
+		return nil, nil, nil, Manifest{}, fmt.Errorf("备份清单条目数超出安全上限（%d）", maxZipEntries)
 	}
 
+	seen := make(map[string]bool, len(manifest.Files))
 	hasDB := false
-	notesAssetCount := 0
-	var totalBytes int64
-
 	for _, fe := range manifest.Files {
 		if err := validateAllowedArchivePath(fe.Path); err != nil {
-			return nil, err
+			_ = f.Close()
+			return nil, nil, nil, Manifest{}, err
 		}
-		zf, exists := byPath[fe.Path]
-		if !exists {
-			return nil, fmt.Errorf("备份包缺少清单记录的文件: %s", fe.Path)
+		if seen[fe.Path] {
+			_ = f.Close()
+			return nil, nil, nil, Manifest{}, fmt.Errorf("备份清单包含重复文件条目: %s", fe.Path)
 		}
-		sum, size, header, err := hashZipFile(zf)
+		seen[fe.Path] = true
+		if _, exists := byPath[fe.Path]; !exists {
+			_ = f.Close()
+			return nil, nil, nil, Manifest{}, fmt.Errorf("备份包缺少清单记录的文件: %s", fe.Path)
+		}
+		if fe.Path == dbEntryName {
+			hasDB = true
+		}
+	}
+	if !hasDB {
+		_ = f.Close()
+		return nil, nil, nil, Manifest{}, errors.New("备份包缺少核心工作台库 baili-desk.db")
+	}
+	return f, zr, byPath, manifest, nil
+}
+
+// Inspect 校验备份 ZIP 的清单、路径安全性与全量 SHA-256 哈希。
+func Inspect(zipPath string) (*InspectResult, error) {
+	f, _, byPath, manifest, err := openAndValidateZip(zipPath)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+
+	notesAssetCount := 0
+	var totalBytes int64
+	for _, fe := range manifest.Files {
+		zf := byPath[fe.Path]
+		remaining := maxZipTotalBytes - totalBytes
+		if remaining <= 0 {
+			return nil, fmt.Errorf("备份包解压总大小超出安全上限（%d 字节）", maxZipTotalBytes)
+		}
+		limit := int64(maxZipFileBytes)
+		if remaining < limit {
+			limit = remaining
+		}
+		sum, size, header, err := hashZipFile(zf, limit)
 		if err != nil {
 			return nil, fmt.Errorf("校验备份文件 %s 失败: %w", fe.Path, err)
 		}
-		if size != fe.Size || !strings.EqualFold(sum, fe.SHA256) {
+		if size != fe.Size || !equalHexDigest(sum, fe.SHA256) {
 			return nil, fmt.Errorf("备份文件 %s 校验和不匹配，文件可能已损坏或被篡改", fe.Path)
 		}
 		if fe.Path == dbEntryName {
 			if len(header) < len(sqliteMagicHeader) || !bytes.Equal(header[:len(sqliteMagicHeader)], sqliteMagicHeader) {
 				return nil, errors.New("备份包中的 baili-desk.db 不是合法的 SQLite 数据库文件")
 			}
-			hasDB = true
 		}
 		if strings.HasPrefix(fe.Path, assetsPrefix) {
 			notesAssetCount++
 		}
 		totalBytes += size
-	}
-
-	if !hasDB {
-		return nil, errors.New("备份包缺少核心工作台库 baili-desk.db")
 	}
 
 	return &InspectResult{
@@ -137,25 +200,29 @@ func Inspect(zipPath string) (*InspectResult, error) {
 	}, nil
 }
 
-// StageRestore 校验备份包、验证 SQLite 完整性、生成恢复前安全快照，并写入暂存目录待下次启动应用。
+// StageRestore 单句柄读取备份包、流式解包并同步校验 SHA-256（消除 TOCTOU）、
+// 验证 SQLite 完整性、生成恢复前安全快照，并写入暂存目录待下次启动应用。
 func StageRestore(ctx context.Context, zipPath string, opts StageOptions) (*PendingInfo, error) {
 	if strings.TrimSpace(opts.StagingDir) == "" {
 		return nil, errors.New("恢复暂存目录不能为空")
 	}
-	inspected, err := Inspect(zipPath)
-	if err != nil {
-		return nil, err
-	}
 
-	// 1. 先解包到独立临时目录并跑 SQLite integrity_check，避免脏数据污染正式暂存区。
+	// 1. 单句柄打开并在单次流式解包中完成 SHA-256 / 体积 / SQLite 文件头校验。
 	tmpStage, err := os.MkdirTemp("", "BailiDesk-restore-check-*")
 	if err != nil {
 		return nil, fmt.Errorf("创建恢复校验目录失败: %w", err)
 	}
 	defer func() { _ = os.RemoveAll(tmpStage) }()
+	_ = os.Chmod(tmpStage, 0o700)
 
-	if err := extractVerifiedFiles(zipPath, inspected.Manifest.Files, tmpStage); err != nil {
+	f, _, byPath, manifest, err := openAndValidateZip(zipPath)
+	if err != nil {
 		return nil, err
+	}
+	extractErr := extractAndVerifyFromReader(byPath, manifest.Files, tmpStage)
+	_ = f.Close()
+	if extractErr != nil {
+		return nil, extractErr
 	}
 	if err := verifySQLiteIntegrity(ctx, filepath.Join(tmpStage, dbEntryName)); err != nil {
 		return nil, err
@@ -193,7 +260,7 @@ func StageRestore(ctx context.Context, zipPath string, opts StageOptions) (*Pend
 		SourceZip:        zipPath,
 		PreRestoreBackup: preBackupPath,
 		StagedAt:         time.Now().UTC().Format(time.RFC3339),
-		Manifest:         inspected.Manifest,
+		Manifest:         manifest,
 	}
 	raw, err := json.MarshalIndent(pending, "", "  ")
 	if err != nil {
@@ -246,7 +313,7 @@ func ApplyPendingRestore(stagingDir, dbPath, configPath, processNamesPath, notes
 	}
 
 	// 1. 替换工作台库（必须先删旧 WAL/SHM，避免 SQLite 拿旧日志重放到新库上）
-	if err := os.MkdirAll(filepath.Dir(dbPath), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(dbPath), 0o700); err != nil {
 		return nil, fmt.Errorf("创建工作台库目录失败: %w", err)
 	}
 	_ = os.Remove(dbPath + "-wal")
@@ -259,7 +326,7 @@ func ApplyPendingRestore(stagingDir, dbPath, configPath, processNamesPath, notes
 	// 2. 替换配置文件（仅当备份包含时）
 	stagedCfg := filepath.Join(stagingDir, configEntryName)
 	if fileExists(stagedCfg) && strings.TrimSpace(configPath) != "" {
-		if err := os.MkdirAll(filepath.Dir(configPath), 0o755); err == nil {
+		if err := os.MkdirAll(filepath.Dir(configPath), 0o700); err == nil {
 			if err := replaceFile(stagedCfg, configPath); err != nil {
 				return nil, fmt.Errorf("恢复配置文件失败: %w", err)
 			}
@@ -270,7 +337,7 @@ func ApplyPendingRestore(stagingDir, dbPath, configPath, processNamesPath, notes
 	// 3. 替换进程中文名缓存（仅当备份包含时）
 	stagedProc := filepath.Join(stagingDir, procEntryName)
 	if fileExists(stagedProc) && strings.TrimSpace(processNamesPath) != "" {
-		if err := os.MkdirAll(filepath.Dir(processNamesPath), 0o755); err == nil {
+		if err := os.MkdirAll(filepath.Dir(processNamesPath), 0o700); err == nil {
 			if err := replaceFile(stagedProc, processNamesPath); err != nil {
 				return nil, fmt.Errorf("恢复进程名缓存失败: %w", err)
 			}
@@ -295,6 +362,15 @@ func ApplyPendingRestore(stagingDir, dbPath, configPath, processNamesPath, notes
 // ---------------------------------------------------------------------------
 // 内部安全校验与文件操作
 // ---------------------------------------------------------------------------
+
+func equalHexDigest(gotHex, wantHex string) bool {
+	got, err1 := hex.DecodeString(strings.ToLower(strings.TrimSpace(gotHex)))
+	want, err2 := hex.DecodeString(strings.ToLower(strings.TrimSpace(wantHex)))
+	if err1 != nil || err2 != nil || len(got) != sha256.Size || len(want) != sha256.Size {
+		return false
+	}
+	return subtle.ConstantTimeCompare(got, want) == 1
+}
 
 func validateZipEntry(f *zip.File) error {
 	if f.Mode()&os.ModeSymlink != 0 {
@@ -347,7 +423,7 @@ func readZipFileLimited(f *zip.File, limit int64) ([]byte, error) {
 	return data, nil
 }
 
-func hashZipFile(f *zip.File) (string, int64, []byte, error) {
+func hashZipFile(f *zip.File, limit int64) (string, int64, []byte, error) {
 	rc, err := f.Open()
 	if err != nil {
 		return "", 0, nil, err
@@ -362,8 +438,8 @@ func hashZipFile(f *zip.File) (string, int64, []byte, error) {
 		n, rerr := rc.Read(buf)
 		if n > 0 {
 			total += int64(n)
-			if total > maxZipFileBytes {
-				return "", 0, nil, fmt.Errorf("文件 %s 超出单文件上限", f.Name)
+			if total > limit {
+				return "", 0, nil, fmt.Errorf("文件 %s 超出大小上限", f.Name)
 			}
 			if len(header) < len(sqliteMagicHeader) {
 				need := len(sqliteMagicHeader) - len(header)
@@ -384,32 +460,31 @@ func hashZipFile(f *zip.File) (string, int64, []byte, error) {
 	return hex.EncodeToString(h.Sum(nil)), total, header, nil
 }
 
-func extractVerifiedFiles(zipPath string, entries []FileEntry, destDir string) error {
-	zr, err := zip.OpenReader(zipPath)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = zr.Close() }()
-
-	byPath := make(map[string]*zip.File, len(zr.File))
-	for _, f := range zr.File {
-		byPath[path.Clean(strings.ReplaceAll(f.Name, "\\", "/"))] = f
-	}
-
+func extractAndVerifyFromReader(byPath map[string]*zip.File, entries []FileEntry, destDir string) error {
 	absRoot, err := filepath.Abs(destDir)
 	if err != nil {
 		return err
 	}
+	var cumulative int64
+	buf := make([]byte, 32*1024)
 	for _, fe := range entries {
 		zf, ok := byPath[fe.Path]
 		if !ok {
 			return fmt.Errorf("缺少文件 %s", fe.Path)
 		}
+		remaining := maxZipTotalBytes - cumulative
+		if remaining <= 0 {
+			return fmt.Errorf("备份包解压总大小超出安全上限（%d 字节）", maxZipTotalBytes)
+		}
+		limit := int64(maxZipFileBytes)
+		if remaining < limit {
+			limit = remaining
+		}
 		target := filepath.Join(absRoot, filepath.FromSlash(fe.Path))
 		if !strings.HasPrefix(target, absRoot+string(os.PathSeparator)) {
 			return fmt.Errorf("目标路径越界: %s", fe.Path)
 		}
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 			return err
 		}
 		rc, err := zf.Open()
@@ -421,15 +496,61 @@ func extractVerifiedFiles(zipPath string, entries []FileEntry, destDir string) e
 			_ = rc.Close()
 			return err
 		}
-		_, copyErr := io.Copy(out, io.LimitReader(rc, maxZipFileBytes))
+		h := sha256.New()
+		var header []byte
+		var written int64
+		var copyErr error
+		for {
+			n, rerr := rc.Read(buf)
+			if n > 0 {
+				written += int64(n)
+				if written > limit {
+					copyErr = fmt.Errorf("文件 %s 超出大小上限", fe.Path)
+					break
+				}
+				if len(header) < len(sqliteMagicHeader) {
+					need := len(sqliteMagicHeader) - len(header)
+					if need > n {
+						need = n
+					}
+					header = append(header, buf[:need]...)
+				}
+				if _, werr := out.Write(buf[:n]); werr != nil {
+					copyErr = werr
+					break
+				}
+				_, _ = h.Write(buf[:n])
+			}
+			if rerr == io.EOF {
+				break
+			}
+			if rerr != nil {
+				copyErr = rerr
+				break
+			}
+		}
 		closeErr := out.Close()
 		_ = rc.Close()
 		if copyErr != nil {
+			_ = os.Remove(target)
 			return copyErr
 		}
 		if closeErr != nil {
+			_ = os.Remove(target)
 			return closeErr
 		}
+		sum := hex.EncodeToString(h.Sum(nil))
+		if written != fe.Size || !equalHexDigest(sum, fe.SHA256) {
+			_ = os.Remove(target)
+			return fmt.Errorf("备份文件 %s 校验和不匹配，文件可能已损坏或被篡改", fe.Path)
+		}
+		if fe.Path == dbEntryName {
+			if len(header) < len(sqliteMagicHeader) || !bytes.Equal(header[:len(sqliteMagicHeader)], sqliteMagicHeader) {
+				_ = os.Remove(target)
+				return errors.New("备份包中的 baili-desk.db 不是合法的 SQLite 数据库文件")
+			}
+		}
+		cumulative += written
 	}
 	return nil
 }
@@ -462,14 +583,14 @@ func copyDirRecursive(src, dst string) error {
 		}
 		target := filepath.Join(dst, rel)
 		if d.IsDir() {
-			return os.MkdirAll(target, 0o755)
+			return os.MkdirAll(target, 0o700)
 		}
 		return copyFile(p, target)
 	})
 }
 
 func copyFile(src, dst string) error {
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
 		return err
 	}
 	in, err := os.Open(src)

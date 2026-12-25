@@ -176,12 +176,13 @@ func newVersionCmd() *cobra.Command {
 
 // run 完成依赖装配并启动 Wails 应用。
 func run(_ context.Context, f *flags) error {
-	// Tune Go GC for a low-memory desktop footprint unless overridden by env vars.
+	// Tune Go GC for a low-memory desktop footprint without GC thrashing
+	// (respects the <= 32 MiB ceiling enforced by scripts/check-conventions.mjs).
 	if os.Getenv("GOGC") == "" {
-		debug.SetGCPercent(25)
+		debug.SetGCPercent(50)
 	}
 	if os.Getenv("GOMEMLIMIT") == "" {
-		debug.SetMemoryLimit(24 << 20)
+		debug.SetMemoryLimit(32 << 20)
 	}
 
 	// 单实例保护：点 X 会隐藏到托盘而非退出，用户很容易忘记程序仍在后台，
@@ -285,12 +286,16 @@ func run(_ context.Context, f *flags) error {
 	// 打开失败不阻断启动，降级为 nil：AI 配置回退只读 config.yaml，榜单功能显示明确错误。
 	// 连接生命周期由 store 拥有，app.Shutdown 统一关闭。
 	dbPath := cfg.ResolveSQLitePath()
-	if dir := filepath.Dir(dbPath); dir != "" && dir != "." {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			logger.Warn().Str("dir", dir).Err(err).Msg("创建数据目录失败")
+	dataDir := filepath.Dir(dbPath)
+	if dataDir != "" && dataDir != "." {
+		if err := os.MkdirAll(dataDir, 0o700); err != nil {
+			logger.Warn().Str("dir", dataDir).Err(err).Msg("创建数据目录失败")
+		} else {
+			_ = os.Chmod(dataDir, 0o700)
 		}
 	}
-	st, err := store.Open(dbPath, store.DefaultKeyProvider)
+	kp := store.NewLocalKeyProvider(dataDir)
+	st, err := store.Open(dbPath, kp)
 	if err != nil {
 		logger.Warn().
 			Str("path", dbPath).
@@ -298,6 +303,9 @@ func run(_ context.Context, f *flags) error {
 			Msg("工作台库打开失败，AI 配置回退 config.yaml（TODO / 收藏 / 榜单功能不可用）")
 		st = nil
 	} else {
+		for _, p := range []string{dbPath, dbPath + "-wal", dbPath + "-shm"} {
+			_ = os.Chmod(p, 0o600)
+		}
 		logger.Info().Str("path", dbPath).Msg("工作台库已就绪")
 	}
 
@@ -677,6 +685,12 @@ func run(_ context.Context, f *flags) error {
 		prev := assetMiddleware
 		assetMiddleware = func(next http.Handler) http.Handler {
 			return prev(healthSvc.AssetMiddleware(next))
+		}
+	}
+	{
+		prev := assetMiddleware
+		assetMiddleware = func(next http.Handler) http.Handler {
+			return securityHeadersMiddleware(prev(next))
 		}
 	}
 

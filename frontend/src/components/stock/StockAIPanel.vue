@@ -19,7 +19,7 @@ import {
   MagicStick,
   TopRight,
 } from '@element-plus/icons-vue'
-import MarkdownIt from 'markdown-it'
+import { createSafeMarkdown, handleSafeMarkdownClick } from '@/utils/safe-markdown'
 
 import { isWailsRuntime, openExternal } from '@/api/backend'
 import {
@@ -55,7 +55,7 @@ const props = defineProps<{
 type RightTab = 'ai' | 'news'
 type FeedFilter = 'all' | 'notice' | 'news'
 
-const md = new MarkdownIt({ html: false, linkify: true, breaks: true })
+const md = createSafeMarkdown({ allowImages: false })
 
 const rightTab = ref<RightTab>(props.initialRightTab ?? 'ai')
 const mode = ref<StockAIMode>('quick')
@@ -206,14 +206,7 @@ async function openExternalSafe(rawUrl: string): Promise<void> {
 }
 
 function onMarkdownClick(ev: MouseEvent): void {
-  const target = ev.target as HTMLElement | null
-  const anchor = target?.closest('a') as HTMLAnchorElement | null
-  if (!anchor) return
-  const href = anchor.getAttribute('href') || ''
-  if (/^https?:\/\//i.test(href)) {
-    ev.preventDefault()
-    void openExternalSafe(href)
-  }
+  handleSafeMarkdownClick(ev, openExternalSafe)
 }
 
 // ---------------------------------------------------------------------------

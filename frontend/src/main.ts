@@ -11,11 +11,14 @@ import './styles/index.css'
 
 import { logger } from '@/api/backend'
 import { installI18n } from '@/i18n'
+import { installImeInputScrollGuard } from '@/utils/ime'
 import { useAppStore } from '@/stores/app'
 import { useLocaleStore } from '@/stores/locale'
 import { useNavigationStore } from '@/stores/navigation'
 import { useTabsStore } from '@/stores/tabs'
 import { useThemeStore } from '@/stores/theme'
+
+installImeInputScrollGuard()
 
 const app = createApp(App)
 

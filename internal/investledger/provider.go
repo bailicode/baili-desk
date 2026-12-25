@@ -31,6 +31,12 @@ type PriceProvider interface {
 	FetchHistory(ctx context.Context, h Holding) ([]PricePoint, error)
 }
 
+// IncrementalPriceProvider 是可选的增量历史抓取接口：
+// 调用方给出起始日期（YYYY-MM-DD），实现方可提前终止翻页或下推查询起点。
+type IncrementalPriceProvider interface {
+	FetchHistorySince(ctx context.Context, h Holding, sinceDate string) ([]PricePoint, error)
+}
+
 // ProviderOptions 配置东方财富数据源地址，便于测试注入本地服务。
 type ProviderOptions struct {
 	FundBaseURL       string
@@ -109,13 +115,21 @@ func NewEastmoneyProvider(opt ProviderOptions) *EastmoneyProvider {
 }
 
 func (p *EastmoneyProvider) FetchHistory(ctx context.Context, h Holding) ([]PricePoint, error) {
+	return p.FetchHistorySince(ctx, h, "")
+}
+
+// FetchHistorySince 按可选起始日期（YYYY-MM-DD）增量抓取历史行情。
+// 基金接口传入 startDate 并在分页结果早于 sinceDate 时提前结束翻页；
+// 股票接口下推 beg 参数。
+func (p *EastmoneyProvider) FetchHistorySince(ctx context.Context, h Holding, sinceDate string) ([]PricePoint, error) {
 	if strings.TrimSpace(h.Code) == "" {
 		return nil, fmt.Errorf("标的代码为空")
 	}
+	sinceDate = strings.TrimSpace(sinceDate)
 	if h.AssetType == AssetTypeStock {
-		return p.fetchStock(ctx, h.Code)
+		return p.fetchStockSince(ctx, h.Code, sinceDate)
 	}
-	return p.fetchFund(ctx, h.Code)
+	return p.fetchFundSince(ctx, h.Code, sinceDate)
 }
 
 type fundHistoryRow struct {
@@ -125,6 +139,10 @@ type fundHistoryRow struct {
 }
 
 func (p *EastmoneyProvider) fetchFundRows(ctx context.Context, code string, size int) ([]fundHistoryRow, error) {
+	return p.fetchFundRowsSince(ctx, code, size, "")
+}
+
+func (p *EastmoneyProvider) fetchFundRowsSince(ctx context.Context, code string, size int, sinceDate string) ([]fundHistoryRow, error) {
 	// 东方财富接口单页最多返回 20 条，按页补齐到 size 条以覆盖长区间回填。
 	const pageSize = 20
 	if size <= 0 {
@@ -135,13 +153,13 @@ func (p *EastmoneyProvider) fetchFundRows(ctx context.Context, code string, size
 	if size < firstPageSize {
 		firstPageSize = size
 	}
-	all := make([]fundHistoryRow, 0, size)
+	all := make([]fundHistoryRow, 0, min(size, 64))
 	for page := 1; len(all) < size; page++ {
 		q := url.Values{}
 		q.Set("fundCode", code)
 		q.Set("pageIndex", strconv.Itoa(page))
 		q.Set("pageSize", strconv.Itoa(firstPageSize))
-		q.Set("startDate", "")
+		q.Set("startDate", sinceDate)
 		q.Set("endDate", "")
 		data, err := p.get(ctx, p.fundBaseURL+"?"+q.Encode(), map[string]string{
 			"Referer": "https://fundf10.eastmoney.com/",
@@ -165,6 +183,20 @@ func (p *EastmoneyProvider) fetchFundRows(ctx context.Context, code string, size
 			break
 		}
 		all = append(all, resp.Data.LSJZList...)
+		// 增量抓取：若本页已出现早于 sinceDate 的记录（接口按日期倒序），无需继续翻页。
+		if sinceDate != "" {
+			reachedCutoff := false
+			for _, row := range resp.Data.LSJZList {
+				d := strings.TrimSpace(row.FSRQ)
+				if d != "" && d < sinceDate {
+					reachedCutoff = true
+					break
+				}
+			}
+			if reachedCutoff {
+				break
+			}
+		}
 		// 返回不足一页说明已到历史尽头，无需继续翻页。
 		if len(resp.Data.LSJZList) < firstPageSize {
 			break
@@ -176,8 +208,8 @@ func (p *EastmoneyProvider) fetchFundRows(ctx context.Context, code string, size
 	return all, nil
 }
 
-func (p *EastmoneyProvider) fetchFund(ctx context.Context, code string) ([]PricePoint, error) {
-	rows, err := p.fetchFundRows(ctx, code, p.limit)
+func (p *EastmoneyProvider) fetchFundSince(ctx context.Context, code, sinceDate string) ([]PricePoint, error) {
+	rows, err := p.fetchFundRowsSince(ctx, code, p.limit, sinceDate)
 	if err != nil {
 		return nil, err
 	}
@@ -194,7 +226,7 @@ func (p *EastmoneyProvider) fetchFund(ctx context.Context, code string) ([]Price
 	return sortPoints(points), nil
 }
 
-func (p *EastmoneyProvider) fetchStock(ctx context.Context, code string) ([]PricePoint, error) {
+func (p *EastmoneyProvider) fetchStockSince(ctx context.Context, code, sinceDate string) ([]PricePoint, error) {
 	secid, err := stockSecID(code)
 	if err != nil {
 		return nil, err
@@ -205,6 +237,9 @@ func (p *EastmoneyProvider) fetchStock(ctx context.Context, code string) ([]Pric
 	q.Set("fields2", "f51,f53")
 	q.Set("klt", "101")
 	q.Set("fqt", "1")
+	if sinceDate != "" {
+		q.Set("beg", strings.ReplaceAll(sinceDate, "-", ""))
+	}
 	q.Set("end", "20500101")
 	q.Set("lmt", strconv.Itoa(p.limit))
 	data, err := p.get(ctx, p.stockBaseURL+"?"+q.Encode(), map[string]string{

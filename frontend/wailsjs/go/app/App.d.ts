@@ -315,6 +315,8 @@ export function NoteList(arg1:string,arg2:string,arg3:boolean):Promise<Array<not
 
 export function NotePurge(arg1:number):Promise<void>;
 
+export function NoteReadAssetDataURL(arg1:string):Promise<string>;
+
 export function NoteRestore(arg1:number):Promise<void>;
 
 export function NoteSaveAsset(arg1:string,arg2:string):Promise<string>;

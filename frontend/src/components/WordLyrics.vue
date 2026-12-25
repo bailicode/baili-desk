@@ -6,20 +6,22 @@
  * 普通歌词视图只读每行的 Text 降级展示。播放进度与 seek 复用播放器 store，
  * 不另建播放器；无歌词、加载失败都给空状态，不阻断播放。
  */
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { Document, EditPen, Headset, WarningFilled } from '@element-plus/icons-vue'
 
 import { musicLyrics } from '@/api/backend'
+import { useTabActive } from '@/composables/useTabActive'
 import { useI18n } from '@/i18n'
 import { useMusicPlayerStore } from '@/stores/musicPlayer'
-import { MUSIC_REASON, type MusicLyricLine, type MusicLyricWord, type MusicLyrics } from '@/types/music'
+import { MUSIC_REASON, type MusicLyricLine, type MusicLyrics } from '@/types/music'
+import { findActiveLineIndex, findActiveWordIndex, normalizeLyricLines } from '@/utils/lyrics-index'
 
 type LyricMode = 'word' | 'plain'
 
 const { t } = useI18n()
 const player = useMusicPlayerStore()
 
-const lyrics = ref<MusicLyrics | null>(null)
+const lyrics = shallowRef<MusicLyrics | null>(null)
 const loading = ref(false)
 const emptyBackendMessage = ref('')
 const loadFailed = ref(false)
@@ -31,49 +33,37 @@ const emptyMessage = computed(() => {
 })
 const mode = ref<LyricMode>('word')
 const scrollRef = ref<HTMLElement | null>(null)
-const lineRefs = ref<HTMLElement[]>([])
+let lineEls: Array<HTMLElement | null> = []
 
 const track = computed(() => player.currentTrack)
-const lines = computed<MusicLyricLine[]>(() => lyrics.value?.lines ?? [])
-const hasLines = computed(() => lines.value.length > 0)
+const preparedLines = computed(() => normalizeLyricLines(lyrics.value?.lines))
+const hasLines = computed(() => preparedLines.value.length > 0)
 const showEmpty = computed(() => !loading.value && !hasLines.value)
 
-/** 当前毫秒位置，播放器进度以秒计。 */
-const positionMs = computed(() => player.currentTime * 1000)
-
-/** 当前行：优先落在时间区间内，空档时保持上一行高亮。 */
-const activeLineIndex = computed(() => {
-  if (!hasLines.value || positionMs.value < lines.value[0].start_ms) return -1
-  let found = -1
-  for (let i = 0; i < lines.value.length; i++) {
-    if (lines.value[i].start_ms <= positionMs.value) found = i
-    else break
+/** 隐藏的 KeepAlive 标签暂停同步进度，避免后台播放时无谓重算与 DOM 补丁。 */
+const syncedTimeMs = ref(player.currentTime * 1000)
+const tabActive = useTabActive((active) => {
+  if (active) {
+    syncedTimeMs.value = player.currentTime * 1000
+    if (activeLineIndex.value >= 0) void scrollToActive()
   }
-  return found
 })
+watch(
+  () => player.currentTime,
+  (sec) => {
+    if (tabActive.value) syncedTimeMs.value = sec * 1000
+  },
+)
 
-/** 当前字：只计算当前行内的字级区间。 */
+/** 当前行：O(log N) 二分查找。 */
+const activeLineIndex = computed(() => findActiveLineIndex(preparedLines.value, syncedTimeMs.value))
+
+/** 当前字：O(log W) 二分查找（仅当前行）。 */
 const activeWordIndex = computed(() => {
   const index = activeLineIndex.value
   if (index < 0) return -1
-  const words = displayWords(lines.value[index])
-  if (!words.length || positionMs.value < words[0].start_ms) return -1
-  let found = -1
-  for (let i = 0; i < words.length; i++) {
-    if (words[i].start_ms <= positionMs.value) found = i
-    else break
-  }
-  return found
+  return findActiveWordIndex(preparedLines.value[index].words, syncedTimeMs.value)
 })
-
-function displayWords(line: MusicLyricLine): MusicLyricWord[] {
-  if (line.words?.length) return line.words
-  return [{ text: line.text, start_ms: line.start_ms, end_ms: line.end_ms }]
-}
-
-function lineText(line: MusicLyricLine): string {
-  return line.text || displayWords(line).map((w) => w.text).join('')
-}
 
 function wordState(lineIndex: number, wordIndex: number): string {
   if (lineIndex < activeLineIndex.value) return 'is-sung'
@@ -81,6 +71,12 @@ function wordState(lineIndex: number, wordIndex: number): string {
   if (wordIndex < activeWordIndex.value) return 'is-sung'
   if (wordIndex === activeWordIndex.value) return 'is-current'
   return ''
+}
+
+function lineMemoKey(index: number): number {
+  if (index < activeLineIndex.value) return -1
+  if (index > activeLineIndex.value) return 1
+  return 1000 + activeWordIndex.value
 }
 
 /** 点击歌词行跳转播放位置（复用播放器的 seek 能力）。 */
@@ -95,9 +91,10 @@ function prefersReducedMotion(): boolean {
 
 /** 当前行居中滚动；用容器 scrollTo 避免带动整页滚动。 */
 async function scrollToActive(): Promise<void> {
+  if (!tabActive.value) return
   await nextTick()
   const container = scrollRef.value
-  const target = lineRefs.value[activeLineIndex.value]
+  const target = lineEls[activeLineIndex.value]
   if (!container || !target) return
   const top = target.offsetTop - container.clientHeight / 2 + target.clientHeight / 2
   const behavior: ScrollBehavior = prefersReducedMotion() ? 'auto' : 'smooth'
@@ -106,7 +103,9 @@ async function scrollToActive(): Promise<void> {
 
 function setLineRef(el: unknown, index: number): void {
   if (el && typeof el === 'object' && 'offsetTop' in el) {
-    lineRefs.value[index] = el as HTMLElement
+    lineEls[index] = el as HTMLElement
+  } else {
+    lineEls[index] = null
   }
 }
 
@@ -136,7 +135,7 @@ async function loadLyrics(trackID: string): Promise<void> {
 watch(
   () => player.currentTrack?.id,
   (id) => {
-    lineRefs.value = []
+    lineEls = []
     if (!id) {
       lyrics.value = null
       emptyBackendMessage.value = ''
@@ -148,8 +147,8 @@ watch(
   { immediate: true },
 )
 
-watch(activeLineIndex, () => {
-  if (activeLineIndex.value >= 0) void scrollToActive()
+watch(activeLineIndex, (idx) => {
+  if (tabActive.value && idx >= 0) void scrollToActive()
 })
 </script>
 
@@ -205,27 +204,28 @@ watch(activeLineIndex, () => {
 
     <div v-else ref="scrollRef" class="lyrics-scroll" tabindex="0" :aria-label="t('music.lyrics.listAria')">
       <div
-        v-for="(line, index) in lines"
-        :key="`${line.start_ms}-${index}`"
+        v-for="(item, index) in preparedLines"
+        :key="`${item.startMs}-${index}`"
+        v-memo="[mode, lineMemoKey(index), item]"
         :ref="(el) => setLineRef(el, index)"
         class="lyric-line"
         :class="{ 'is-active': index === activeLineIndex, 'is-passed': index < activeLineIndex }"
         role="button"
         tabindex="0"
-        :aria-label="t('music.lyrics.jumpAria', { sec: (line.start_ms / 1000).toFixed(0), text: lineText(line) })"
-        @click="jumpTo(line)"
-        @keydown.enter="jumpTo(line)"
-        @keydown.space.prevent="jumpTo(line)"
+        :aria-label="t('music.lyrics.jumpAria', { sec: (item.startMs / 1000).toFixed(0), text: item.plainText })"
+        @click="jumpTo(item.line)"
+        @keydown.enter="jumpTo(item.line)"
+        @keydown.space.prevent="jumpTo(item.line)"
       >
         <template v-if="mode === 'word'">
           <span
-            v-for="(word, wi) in displayWords(line)"
+            v-for="(word, wi) in item.words"
             :key="wi"
             class="lyric-word"
             :class="wordState(index, wi)"
           >{{ word.text }}</span>
         </template>
-        <span v-else class="lyric-plain">{{ lineText(line) }}</span>
+        <span v-else class="lyric-plain">{{ item.plainText }}</span>
       </div>
     </div>
 

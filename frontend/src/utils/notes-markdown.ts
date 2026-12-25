@@ -1,8 +1,11 @@
 import MarkdownIt from 'markdown-it'
 
+import { isAllowedMarkdownLink } from '@/utils/html'
+
 type MarkdownItInstance = InstanceType<typeof MarkdownIt>
 
 let sharedMd: MarkdownItInstance | null = null
+let sharedRichMd: MarkdownItInstance | null = null
 let activeCopyLabel = 'Copy'
 
 /**
@@ -12,6 +15,7 @@ export function getNotesMarkdown(copyLabel: string): MarkdownItInstance {
   activeCopyLabel = copyLabel
   if (!sharedMd) {
     const md = new MarkdownIt({ html: false, linkify: true, breaks: true })
+    md.validateLink = (url: string) => isAllowedMarkdownLink(url, true)
 
     md.renderer.rules.heading_open = (tokens, idx, options, _env, self) => {
       const token = tokens[idx]
@@ -48,4 +52,25 @@ export function getNotesMarkdown(copyLabel: string): MarkdownItInstance {
     sharedMd = md
   }
   return sharedMd
+}
+
+/**
+ * 返回用于剪贴板富文本导出的纯净 MarkdownIt 单例：
+ * 不注入交互式复制按钮、data-source-line 或标题锚点 ID。
+ */
+export function getNotesRichMarkdown(): MarkdownItInstance {
+  if (!sharedRichMd) {
+    const md = new MarkdownIt({ html: false, linkify: true, breaks: true })
+
+    md.renderer.rules.fence = (tokens, idx) => {
+      const token = tokens[idx]
+      const lang = (token.info || '').trim().split(/\s+/)[0] || ''
+      const escapedCode = md.utils.escapeHtml(token.content)
+      const langAttr = lang ? ` class="language-${md.utils.escapeHtml(lang)}"` : ''
+      return `<pre><code${langAttr}>${escapedCode}</code></pre>\n`
+    }
+
+    sharedRichMd = md
+  }
+  return sharedRichMd
 }

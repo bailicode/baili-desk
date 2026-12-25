@@ -15,6 +15,12 @@ import (
 	"syscall"
 )
 
+const (
+	maxArchiveEntries    = 2000
+	maxArchiveFileBytes  = 512 << 20
+	maxArchiveTotalBytes = 1 << 30
+)
+
 // install Linux：安全解压 tar.gz，替换当前二进制并拉起新进程。
 // 当前安装位置不可写时不提权，保留解压目录供用户手动替换。
 func install(_ context.Context, req InstallRequest) (InstallResult, error) {
@@ -23,7 +29,12 @@ func install(_ context.Context, req InstallRequest) (InstallResult, error) {
 	}
 	rootName := strings.TrimSuffix(filepath.Base(req.DownloadPath), ".tar.gz")
 	extractDir := filepath.Join(req.UpdatesDir, rootName)
+	_ = os.RemoveAll(extractDir)
+	if err := os.MkdirAll(extractDir, 0o700); err != nil {
+		return InstallResult{}, fmt.Errorf("创建解压目录失败: %w", err)
+	}
 	if err := extractArchive(req.DownloadPath, extractDir); err != nil {
+		_ = os.RemoveAll(extractDir)
 		return InstallResult{}, err
 	}
 	newBinary := filepath.Join(extractDir, rootName, "BailiDesk")
@@ -91,6 +102,8 @@ func extractArchive(archive, destDir string) error {
 	defer gz.Close()
 
 	tr := tar.NewReader(gz)
+	entryCount := 0
+	var totalBytes int64
 	for {
 		header, err := tr.Next()
 		if err == io.EOF {
@@ -98,6 +111,10 @@ func extractArchive(archive, destDir string) error {
 		}
 		if err != nil {
 			return fmt.Errorf("读取更新归档失败: %w", err)
+		}
+		entryCount++
+		if entryCount > maxArchiveEntries {
+			return fmt.Errorf("更新归档条目数超出安全上限（%d）", maxArchiveEntries)
 		}
 		name := filepath.Clean(header.Name)
 		if !filepath.IsLocal(name) {
@@ -112,16 +129,26 @@ func extractArchive(archive, destDir string) error {
 		}
 		switch header.Typeflag {
 		case tar.TypeDir:
-			if err := os.MkdirAll(target, 0o755); err != nil {
+			if err := os.MkdirAll(target, 0o700); err != nil {
 				return fmt.Errorf("创建归档目录失败: %w", err)
 			}
 		case tar.TypeReg:
-			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 				return fmt.Errorf("创建归档文件目录失败: %w", err)
 			}
-			if err := writeArchiveFile(target, tr, header.FileInfo().Mode()); err != nil {
+			remaining := maxArchiveTotalBytes - totalBytes
+			if remaining <= 0 {
+				return fmt.Errorf("更新归档解压总大小超出安全上限（%d 字节）", maxArchiveTotalBytes)
+			}
+			limit := int64(maxArchiveFileBytes)
+			if remaining < limit {
+				limit = remaining
+			}
+			written, err := writeArchiveFile(target, tr, header.FileInfo().Mode(), limit)
+			if err != nil {
 				return err
 			}
+			totalBytes += written
 		default:
 			// 链接、设备节点等在发布包中不需要，直接拒绝以缩小攻击面。
 			return fmt.Errorf("更新归档包含不支持的文件类型: %s", header.Name)
@@ -130,16 +157,27 @@ func extractArchive(archive, destDir string) error {
 	return nil
 }
 
-func writeArchiveFile(path string, src io.Reader, mode os.FileMode) error {
-	out, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode.Perm())
+func writeArchiveFile(path string, src io.Reader, mode os.FileMode, limit int64) (int64, error) {
+	safePerm := mode.Perm() & 0o755
+	out, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, safePerm)
 	if err != nil {
-		return fmt.Errorf("写入归档文件失败: %w", err)
+		return 0, fmt.Errorf("写入归档文件失败: %w", err)
 	}
-	if _, err := io.Copy(out, src); err != nil {
+	n, err := io.Copy(out, io.LimitReader(src, limit+1))
+	if err != nil {
 		_ = out.Close()
-		return fmt.Errorf("解压归档文件失败: %w", err)
+		_ = os.Remove(path)
+		return 0, fmt.Errorf("解压归档文件失败: %w", err)
 	}
-	return out.Close()
+	if n > limit {
+		_ = out.Close()
+		_ = os.Remove(path)
+		return 0, fmt.Errorf("归档文件体积超出安全上限（%d 字节）", limit)
+	}
+	if err := out.Close(); err != nil {
+		return 0, err
+	}
+	return n, nil
 }
 
 func copyExecutable(src, dst string) error {

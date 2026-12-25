@@ -159,3 +159,83 @@ func TestInspectRejectsTamperedAndZipSlip(t *testing.T) {
 		t.Fatal("SHA-256 校验不匹配的备份包应被拒绝")
 	}
 }
+
+func TestExportScrubsLegacyConfigAPIKeyAndInspectRejectsDuplicatesAndUNC(t *testing.T) {
+	ctx := context.Background()
+	userDir := t.TempDir()
+	dbPath := filepath.Join(userDir, "baili-desk.db")
+	cfgPath := filepath.Join(userDir, "config.yaml")
+
+	st, err := store.Open(dbPath, store.DefaultKeyProvider)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := os.WriteFile(cfgPath, []byte("ai:\n  enabled: true\n  apiKey: sk-leak-me\ntrendshift:\n  autoRefreshMinutes: 5\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	outZip := filepath.Join(t.TempDir(), "scrubbed.zip")
+	if _, err := Export(ctx, ExportOptions{
+		DB:             st.DB(),
+		DBPath:         dbPath,
+		ConfigPath:     cfgPath,
+		DestZipPath:    outZip,
+		IncludeSecrets: false,
+	}); err != nil {
+		t.Fatalf("Export failed: %v", err)
+	}
+
+	zr, err := zip.OpenReader(outZip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer zr.Close()
+	for _, f := range zr.File {
+		if f.Name == configEntryName {
+			raw, err := readZipFileLimited(f, 1<<20)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(raw) == "" || containsString(string(raw), "sk-leak-me") {
+				t.Fatalf("scrubbed config.yaml must not contain legacy apiKey, got:\n%s", raw)
+			}
+		}
+	}
+
+	// UNC paths rejected
+	if _, err := Inspect(`\\server\share\backup.zip`); err == nil {
+		t.Fatal("Inspect must reject UNC paths")
+	}
+
+	// Duplicate manifest entries rejected
+	dupZip := filepath.Join(t.TempDir(), "dup.zip")
+	f, err := os.Create(dupZip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw := zip.NewWriter(f)
+	mw, _ := zw.Create(manifestFileName)
+	_, _ = mw.Write([]byte(`{"schemaVersion":1,"files":[{"path":"baili-desk.db","size":16,"sha256":"0000000000000000000000000000000000000000000000000000000000000000"},{"path":"baili-desk.db","size":16,"sha256":"0000000000000000000000000000000000000000000000000000000000000000"}]}`))
+	dw, _ := zw.Create(dbEntryName)
+	_, _ = dw.Write(sqliteMagicHeader)
+	_ = zw.Close()
+	_ = f.Close()
+
+	if _, err := Inspect(dupZip); err == nil {
+		t.Fatal("Inspect must reject duplicate manifest entries")
+	}
+}
+
+func containsString(s, sub string) bool {
+	return len(sub) > 0 && len(s) >= len(sub) && (s == sub || indexOf(s, sub) >= 0)
+}
+
+func indexOf(s, sub string) int {
+	for i := 0; i+len(sub) <= len(s); i++ {
+		if s[i:i+len(sub)] == sub {
+			return i
+		}
+	}
+	return -1
+}

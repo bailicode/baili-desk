@@ -21,20 +21,30 @@ func (a *App) requireLedger() (*investledger.Service, error) {
 }
 
 func (a *App) notifyLedgerUpdated() {
-	if a.ctx != nil {
-		wailsruntime.EventsEmit(a.ctx, ledgerUpdatedEvent)
+	if ctx := a.wailsCtx(); ctx != nil {
+		wailsruntime.EventsEmit(ctx, ledgerUpdatedEvent)
 	}
 }
 
 // startLedgerAutoRefresh 启动后补一次昨日收益，此后每 6 小时检查一次。
 // 单个标的抓取失败只记日志，不阻断其他持仓。
 func (a *App) startLedgerAutoRefresh() {
-	if _, err := a.requireLedger(); err != nil || a.ledgerStop != nil {
+	if _, err := a.requireLedger(); err != nil {
+		return
+	}
+	a.ledgerMu.Lock()
+	if a.ledgerStop != nil {
+		a.ledgerMu.Unlock()
 		return
 	}
 	stop := make(chan struct{})
+	done := make(chan struct{})
 	a.ledgerStop = stop
+	a.ledgerDone = done
+	a.ledgerMu.Unlock()
+
 	go func() {
+		defer close(done)
 		timer := time.NewTimer(3 * time.Second)
 		defer timer.Stop()
 		select {
@@ -46,6 +56,9 @@ func (a *App) startLedgerAutoRefresh() {
 		defer ticker.Stop()
 		for {
 			if _, err := a.refreshLedgerOnce(); err != nil {
+				if a.rootContext().Err() != nil {
+					return
+				}
 				a.log.Warn().Err(err).Msg("投资管理自动刷新失败")
 			}
 			select {
@@ -57,12 +70,27 @@ func (a *App) startLedgerAutoRefresh() {
 	}()
 }
 
+func (a *App) stopLedgerAutoRefresh() {
+	a.ledgerMu.Lock()
+	stop := a.ledgerStop
+	done := a.ledgerDone
+	a.ledgerStop = nil
+	a.ledgerDone = nil
+	a.ledgerMu.Unlock()
+	if stop != nil {
+		close(stop)
+	}
+	if done != nil {
+		<-done
+	}
+}
+
 func (a *App) refreshLedgerOnce() (investledger.RefreshResult, error) {
 	ledger, err := a.requireLedger()
 	if err != nil {
 		return investledger.RefreshResult{}, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	ctx, cancel := context.WithTimeout(a.rootContext(), 90*time.Second)
 	defer cancel()
 	res, err := ledger.RefreshDaily(ctx)
 	if err != nil {

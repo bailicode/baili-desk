@@ -144,6 +144,7 @@ export const useAppStore = defineStore('app', () => {
         : { ...PREVIEW_BOOTSTRAP.runtime }
       useNavigationStore().setTree(
         filterMenuByModules(PREVIEW_BOOTSTRAP.menu ?? [], readPreviewModules()),
+        { preserveExpanded: true },
       )
       modulesRevision.value += 1
       return
@@ -154,11 +155,11 @@ export const useAppStore = defineStore('app', () => {
     const savedCollapsed = readSavedCollapsed()
     preferences.value = {
       ...data.preferences,
-      sidebarWidth: savedWidth ?? clampSidebarWidth(data.preferences.sidebarWidth || 200),
-      sidebarCollapsed: savedCollapsed ?? data.preferences.sidebarCollapsed,
+      sidebarWidth: savedWidth ?? preferences.value.sidebarWidth,
+      sidebarCollapsed: savedCollapsed ?? sidebarCollapsed.value,
     }
     sidebarCollapsed.value = preferences.value.sidebarCollapsed
-    useNavigationStore().setTree(data.menu ?? [])
+    useNavigationStore().setTree(data.menu ?? [], { preserveExpanded: true })
     modulesRevision.value += 1
   }
 
