@@ -6,7 +6,7 @@
  * - 右辅栏（38%）：一键「AI 今日盘面与政策复盘」+ 历史解读归档切换 + 结构化利好/利空影响卡片 + 可折叠 Markdown 完整报告
  */
 import { computed, ref, watch } from 'vue'
-import MarkdownIt from 'markdown-it'
+import { createSafeMarkdown, handleSafeMarkdownClick } from '@/utils/safe-markdown'
 import { ElMessage, ElPopconfirm } from 'element-plus'
 import 'element-plus/es/components/popconfirm/style/css'
 import {
@@ -60,7 +60,7 @@ const deletingDigest = ref(false)
 const activeDigestId = ref<number>(0)
 const showFullReport = ref(false)
 
-const md = new MarkdownIt({ html: false, linkify: true, breaks: true })
+const md = createSafeMarkdown({ allowImages: false })
 
 const filteredNews = computed<NewsItem[]>(() => {
   const list = props.newsResult?.items ?? []
@@ -158,6 +158,10 @@ function formatDigestTime(ts: number): string {
   const hh = String(d.getHours()).padStart(2, '0')
   const mi = String(d.getMinutes()).padStart(2, '0')
   return `${mm}-${dd} ${hh}:${mi}`
+}
+
+function onReportMarkdownClick(ev: MouseEvent): void {
+  handleSafeMarkdownClick(ev, openNewsUrl)
 }
 
 function openNewsUrl(url: string): void {
@@ -480,7 +484,7 @@ async function removeActiveDigest(): Promise<void> {
                 <ArrowDown v-else />
               </el-icon>
             </button>
-            <div v-if="showFullReport" class="md-prose" v-html="activeReportHtml" />
+            <div v-if="showFullReport" class="md-prose" @click="onReportMarkdownClick" v-html="activeReportHtml" />
           </div>
         </div>
 

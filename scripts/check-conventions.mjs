@@ -625,6 +625,153 @@ for (const rel of docNamingTargets) {
   }
 }
 
+// 20. P0 security & performance permanent guardrails (/baili-fix strict gates).
+{
+  const htmlIdx = read('frontend/index.html')
+  if (!/src=["']\.\/boot-theme\.js["']/.test(htmlIdx) || /<script(?![^>]*\bsrc=)[^>]*>/i.test(htmlIdx)) {
+    note('security: frontend/index.html must load ./boot-theme.js externally with no inline <script> (CSP script-src \'self\')')
+  }
+  for (const rel of [
+    'frontend/src/components/stock/StockSectorsTab.vue',
+    'frontend/src/components/stock/StockBarometerTab.vue',
+    'frontend/src/views/ProcessMonitorView.vue',
+  ]) {
+    if (!/import\s*\{[^}]*\bescapeHtml\b[^}]*\}\s*from\s*['"]@\/utils\/html['"]/.test(read(rel))) {
+      note(`security: ${rel} must import escapeHtml from '@/utils/html' to sanitize ECharts HTML tooltips`)
+    }
+  }
+  for (const rel of [
+    'frontend/src/components/stock/StockAIPanel.vue',
+    'frontend/src/components/stock/StockNewsTab.vue',
+    'frontend/src/views/InvestLedgerView.vue',
+  ]) {
+    const src = read(rel)
+    if (!/createSafeMarkdown\(/.test(src) || /new\s+MarkdownIt\(/.test(src)) {
+      note(`security: ${rel} must use createSafeMarkdown() instead of raw new MarkdownIt()`)
+    }
+  }
+  for (const rel of [
+    'frontend/src/components/stock/StockAIPanel.vue',
+    'frontend/src/components/stock/StockNewsTab.vue',
+    'frontend/src/views/InvestLedgerView.vue',
+    'frontend/src/views/NotesView.vue',
+  ]) {
+    const src = read(rel)
+    for (const m of src.matchAll(/<[a-z0-9-]+\b[^>]*\bv-html=[^>]*>/gis)) {
+      if (!/@click=/.test(m[0])) {
+        note(`security: ${rel} has a v-html element without a fail-closed @click link interceptor: ${m[0].slice(0, 80)}`)
+      }
+    }
+  }
+  const nvmlWin = read('internal/gpu/nvml_windows.go')
+  if (!/windows\.NewLazySystemDLL\("nvml\.dll"\)/.test(nvmlWin) || /NewLazyDLL\("nvml\.dll"\)/.test(nvmlWin)) {
+    note('security: internal/gpu/nvml_windows.go must load bare "nvml.dll" with NewLazySystemDLL (no DLL search-order hijacking)')
+  }
+  const proxyGo = read('internal/music/streamproxy/proxy.go')
+  if (!/net\.Listen\("tcp",\s*"127\.0\.0\.1:0"\)/.test(proxyGo) || /net\.Listen\("tcp",\s*":0"\)/.test(proxyGo)) {
+    note('security: internal/music/streamproxy/proxy.go must bind default listener strictly to 127.0.0.1:0')
+  }
+  const iss = read('build/installer.iss')
+  if (/profile=any/i.test(iss)) {
+    note('security: build/installer.iss must not create firewall rules with profile=any (use profile=private)')
+  }
+  const aiGo = read('internal/ai/ai.go')
+  if (/\?key=/.test(aiGo) || !/io\.LimitReader\(/.test(aiGo) || !/http\.ErrUseLastResponse/.test(aiGo)) {
+    note('security: internal/ai/ai.go must not pass ?key= in URLs, must block redirects (ErrUseLastResponse), and must use io.LimitReader')
+  }
+  const selfUpdApp = read('internal/app/selfupdate.go')
+  if (/selfupdate\.Download\([^)]*selfupdate\.NewClient\(\)\.HTTP/.test(selfUpdApp)) {
+    note('perf: internal/app/selfupdate.go must not pass the 15s metadata client to selfupdate.Download')
+  }
+  const memApp = read('internal/app/memory.go')
+  if (!/a\.isWindowVisible\(\)/.test(memApp)) {
+    note('perf: internal/app/memory.go must gate working-set trimming behind a.isWindowVisible()')
+  }
+}
+
+// 21. P1 security & performance permanent guardrails (/baili-fix strict gates).
+{
+  for (const rel of ['internal/selfupdate/download.go', 'internal/selfupdate/github.go']) {
+    if (!/validateUpdateURL\(/.test(read(rel))) {
+      note(`security: ${rel} must enforce validateUpdateURL (HTTPS + GitHub host pinning)`)
+    }
+  }
+  const appSelfUpd = read('internal/app/selfupdate.go')
+  if (!/VerifyFileWithHash\(status\.DownloadPath,\s*verifiedHash\)/.test(appSelfUpd) || !/os\.Remove\(/.test(appSelfUpd)) {
+    note('security: internal/app/selfupdate.go must re-verify SHA256 before Install and remove tampered files')
+  }
+  const dlnaGo = read('internal/music/dlna/dlna.go')
+  if (!/http\.ErrUseLastResponse/.test(dlnaGo) || !/isPrivateLANIP\(/.test(dlnaGo)) {
+    note('security: internal/music/dlna/dlna.go must block redirects (ErrUseLastResponse) and enforce isPrivateLANIP')
+  }
+  const dlnaDisc = read('internal/music/dlna/discover.go')
+  if (!/ReadFromUDP\(/.test(dlnaDisc) || !/maxSSDPLocations/.test(dlnaDisc)) {
+    note('security: internal/music/dlna/discover.go must capture SSDP sender IP and cap maxSSDPLocations')
+  }
+  const healthStorage = read('internal/health/storage.go')
+  if (!/ResolveManagedAssetPath\(/.test(healthStorage) || /os\.Open\(bgPath\)/.test(healthStorage)) {
+    note('security: internal/health/storage.go must serve only ResolveManagedAssetPath files')
+  }
+  const appBackup = read('internal/app/backup.go')
+  if (!/isAllowedRestoreZipPath\(/.test(appBackup)) {
+    note('security: internal/app/backup.go must enforce isAllowedRestoreZipPath in BackupStageRestore')
+  }
+  const restoreGo = read('internal/backup/restore.go')
+  if (!/maxZipEntries/.test(restoreGo) || !/maxZipTotalBytes/.test(restoreGo)) {
+    note('security: internal/backup/restore.go must enforce maxZipEntries and maxZipTotalBytes')
+  }
+  const cliGo = read('internal/cli/cli.go')
+  if (!/store\.NewLocalKeyProvider\(/.test(cliGo)) {
+    note('security: internal/cli/cli.go must pass store.NewLocalKeyProvider to store.Open')
+  }
+  const appGo = read('internal/app/app.go')
+  if (!/maskAISettingsForIPC\(/.test(appGo)) {
+    note('security: internal/app/app.go must mask AI API keys via maskAISettingsForIPC in GetSettings')
+  }
+  const verifyYml = read('.github/workflows/verify.yml')
+  if (!/permissions:\s*\r?\n\s*contents:\s*read/.test(verifyYml)) {
+    note('security: .github/workflows/verify.yml must set top-level permissions: contents: read')
+  }
+  const buildYmlP1 = read('.github/workflows/build.yml')
+  if (!/^permissions:\s*\r?\n\s*contents:\s*read/m.test(buildYmlP1)) {
+    note('security: .github/workflows/build.yml must set top-level permissions: contents: read')
+  }
+  if (/raw\.githubusercontent\.com\/jrsoftware\/issrc\/main\//.test(buildYmlP1)) {
+    note('security: .github/workflows/build.yml must pin ChineseSimplified.isl to a commit SHA and verify SHA256')
+  }
+  if (!/\/DMyAppArch=/.test(buildYmlP1)) {
+    note('security: .github/workflows/build.yml must pass /DMyAppArch= to iscc')
+  }
+  const issP1 = read('build/installer.iss')
+  if (!/ArchitecturesAllowed=/.test(issP1) || !/ArchitecturesInstallIn64BitMode=/.test(issP1)) {
+    note('security: build/installer.iss must declare ArchitecturesAllowed and ArchitecturesInstallIn64BitMode')
+  }
+  const storeGoP1 = read('internal/store/store.go')
+  if (!/synchronous\(NORMAL\)/.test(storeGoP1) || !/temp_store\(MEMORY\)/.test(storeGoP1)) {
+    note('perf: internal/store/store.go must configure synchronous(NORMAL) and temp_store(MEMORY)')
+  }
+  const resBarGo = read('internal/app/resource_bar.go')
+  if (!/\.SampleSummary\(/.test(resBarGo)) {
+    note('perf: internal/app/resource_bar.go must use O(1) SampleSummary on summary-only ticks')
+  }
+  const winApiGo = read('internal/winui/windows_api_windows.go')
+  if (!/trayOldProc\s+atomic\.Uintptr/.test(winApiGo)) {
+    note('perf: internal/winui/windows_api_windows.go must store trayOldProc in atomic.Uintptr')
+  }
+  const lyricsVue = read('frontend/src/components/WordLyrics.vue')
+  if (!/useTabActive/.test(lyricsVue) || !/shallowRef/.test(lyricsVue) || !/v-memo=/.test(lyricsVue)) {
+    note('perf: frontend/src/components/WordLyrics.vue must use useTabActive, shallowRef, and v-memo')
+  }
+  const notesVue = read('frontend/src/views/NotesView.vue')
+  if (!/viewMode\.value === 'edit'/.test(notesVue) || !/bytesToBase64/.test(notesVue)) {
+    note('perf: frontend/src/views/NotesView.vue must skip preview in edit mode and use bytesToBase64')
+  }
+  const wbSearchGo = read('internal/app/workbench_search.go')
+  if (!/\.SearchHoldings\(/.test(wbSearchGo) || /a\.ledger\.Overview\(/.test(wbSearchGo)) {
+    note('perf: internal/app/workbench_search.go must call SearchHoldings instead of Overview()')
+  }
+}
+
 if (errors.length) {
   console.error(`check-conventions: ${errors.length} violation(s)`)
   for (const e of errors) console.error(`  - ${e}`)

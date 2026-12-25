@@ -53,8 +53,11 @@ CREATE TABLE IF NOT EXISTS repo_profiles (
     raw_description   TEXT
 );
 
-CREATE INDEX IF NOT EXISTS idx_snap_repo   ON snapshots (repo);
-CREATE INDEX IF NOT EXISTS idx_snap_source ON snapshots (source, snapshot_date);
+CREATE INDEX IF NOT EXISTS idx_snap_repo ON snapshots (repo);
+CREATE INDEX IF NOT EXISTS idx_snap_source_repo_date ON snapshots (source, repo, snapshot_date DESC);
+CREATE INDEX IF NOT EXISTS idx_snap_date ON snapshots (snapshot_date);
+CREATE INDEX IF NOT EXISTS idx_snap_repo_lower ON snapshots (LOWER(repo));
+DROP INDEX IF EXISTS idx_snap_source;
 `
 
 // InitSchema 在已打开的连接上初始化表结构。conn 必须非空。

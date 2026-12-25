@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS invest_snapshots (
   UNIQUE(holding_id, date)
 );
 CREATE INDEX IF NOT EXISTS idx_invest_snapshots_date ON invest_snapshots(date);
+CREATE INDEX IF NOT EXISTS idx_invest_snapshots_holding_source_date ON invest_snapshots(holding_id, source, date DESC, id DESC);
 CREATE TABLE IF NOT EXISTS invest_reports (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   holding_id INTEGER NOT NULL,
@@ -391,6 +392,10 @@ func (s *Service) Overview() (Overview, error) {
 	defer rows.Close()
 
 	out := Overview{Holdings: []Summary{}, Allocation: []Allocation{}, Daily: []DailyProfitPoint{}}
+	latestProfits, err := s.latestDailyProfitsForActive()
+	if err != nil {
+		return Overview{}, err
+	}
 	byType := map[string]float64{}
 	var totalProfit, totalDaily, totalPrincipal, totalBalance float64
 	for rows.Next() {
@@ -399,10 +404,7 @@ func (s *Service) Overview() (Overview, error) {
 			&h.Shares, &h.ShareBasis, &h.CurrentBalance, &h.Nav, &h.NavDate, &h.Note, &h.CreatedAt, &h.UpdatedAt); err != nil {
 			return Overview{}, fmt.Errorf("扫描持仓失败: %w", err)
 		}
-		daily, err := s.latestDailyProfit(h.ID)
-		if err != nil {
-			return Overview{}, err
-		}
+		daily := latestProfits[h.ID]
 		sum := summarize(h, daily, s.now())
 		out.Holdings = append(out.Holdings, sum)
 		totalPrincipal += h.Principal
@@ -451,6 +453,77 @@ func (s *Service) Overview() (Overview, error) {
 		out.Daily[i], out.Daily[j] = out.Daily[j], out.Daily[i]
 	}
 	return out, nil
+}
+
+// latestDailyProfitsForActive fetches the latest daily_profit for all active
+// holdings in a single window-function query (provider snapshots preferred over manual).
+func (s *Service) latestDailyProfitsForActive() (map[int64]float64, error) {
+	out := make(map[int64]float64)
+	rows, err := s.db.Query(`
+		SELECT holding_id, daily_profit FROM (
+			SELECT sn.holding_id, sn.daily_profit,
+			       ROW_NUMBER() OVER (
+			           PARTITION BY sn.holding_id
+			           ORDER BY CASE WHEN sn.source = ? THEN 0 ELSE 1 END, sn.date DESC, sn.id DESC
+			       ) AS rn
+			FROM invest_snapshots sn
+			JOIN invest_holdings h ON h.id = sn.holding_id AND h.archived_at = 0
+		) WHERE rn = 1`, SourceProvider)
+	if err != nil {
+		return nil, fmt.Errorf("批量读取最新日收益失败: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var hid int64
+		var profit float64
+		if err := rows.Scan(&hid, &profit); err != nil {
+			return nil, err
+		}
+		out[hid] = profit
+	}
+	return out, rows.Err()
+}
+
+// SearchHoldings performs a lightweight indexed LIKE search over active holdings
+// with SQL LIMIT, avoiding full Overview() aggregation and snapshot joins.
+func (s *Service) SearchHoldings(query string, limit int) ([]Holding, error) {
+	q := strings.TrimSpace(query)
+	if q == "" {
+		return []Holding{}, nil
+	}
+	if limit <= 0 {
+		limit = 5
+	}
+	like := "%" + escapeSQLiteLike(q) + "%"
+	rows, err := s.db.Query(`
+		SELECT id, platform, code, name, asset_type, buy_date, principal, shares, share_basis, current_balance,
+		       nav, COALESCE(nav_date,''), note, created_at, updated_at
+		FROM invest_holdings
+		WHERE archived_at = 0
+		  AND (name LIKE ? ESCAPE '\' OR code LIKE ? ESCAPE '\' OR platform LIKE ? ESCAPE '\' OR note LIKE ? ESCAPE '\')
+		ORDER BY updated_at DESC
+		LIMIT ?`, like, like, like, like, limit)
+	if err != nil {
+		return nil, fmt.Errorf("搜索持仓失败: %w", err)
+	}
+	defer rows.Close()
+	out := make([]Holding, 0, limit)
+	for rows.Next() {
+		var h Holding
+		if err := rows.Scan(&h.ID, &h.Platform, &h.Code, &h.Name, &h.AssetType, &h.BuyDate, &h.Principal,
+			&h.Shares, &h.ShareBasis, &h.CurrentBalance, &h.Nav, &h.NavDate, &h.Note, &h.CreatedAt, &h.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, h)
+	}
+	return out, rows.Err()
+}
+
+func escapeSQLiteLike(s string) string {
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	s = strings.ReplaceAll(s, `%`, `\%`)
+	s = strings.ReplaceAll(s, `_`, `\_`)
+	return s
 }
 
 func (s *Service) latestDailyProfit(holdingID int64) (float64, error) {
@@ -506,8 +579,16 @@ func (s *Service) UpsertSnapshot(holdingID int64, in SnapshotInput) error {
 	return s.syncHoldingFromLatest(holdingID, h)
 }
 
-// Snapshots 读取历史快照（升序）。
-func (s *Service) Snapshots(holdingID int64, limit int) ([]Snapshot, error) {
+// sqlQuerier abstracts *sql.DB and *sql.Tx so snapshot helpers run atomically inside a transaction.
+type sqlQuerier interface {
+	Query(query string, args ...any) (*sql.Rows, error)
+	QueryRow(query string, args ...any) *sql.Row
+	Exec(query string, args ...any) (sql.Result, error)
+}
+
+const snapshotFloatEpsilon = 1e-9
+
+func snapshotsQ(q sqlQuerier, holdingID int64, limit int) ([]Snapshot, error) {
 	query := `
 		SELECT id, holding_id, date, balance, nav, daily_profit, cumulative_profit, source, created_at
 		FROM invest_snapshots WHERE holding_id=? ORDER BY date ASC, id ASC`
@@ -516,7 +597,7 @@ func (s *Service) Snapshots(holdingID int64, limit int) ([]Snapshot, error) {
 		query += " LIMIT ?"
 		args = append(args, limit)
 	}
-	rows, err := s.db.Query(query, args...)
+	rows, err := q.Query(query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("读取历史快照失败: %w", err)
 	}
@@ -531,6 +612,11 @@ func (s *Service) Snapshots(holdingID int64, limit int) ([]Snapshot, error) {
 		out = append(out, sn)
 	}
 	return out, rows.Err()
+}
+
+// Snapshots 读取历史快照（升序）。
+func (s *Service) Snapshots(holdingID int64, limit int) ([]Snapshot, error) {
+	return snapshotsQ(s.db, holdingID, limit)
 }
 
 // Lookup 根据代码查询标的基本信息（名称 / 最新净值），用于录入时自动填充。
@@ -562,13 +648,25 @@ func (s *Service) History(holdingID int64, limit int) (HistoryResult, error) {
 	}, nil
 }
 
-// recomputeSnapshots 以「份额 × 每日净值」为唯一口径重算余额与收益。
+// recomputeSnapshots 以「份额 × 每日净值」为唯一口径重算余额与收益（单事务批处理，跳过无变更行）。
 //
 // 关键：每日收益来自相邻两个交易日的净值差（shares × Δnav），
 // 而不是「本次录入余额 − 上次录入余额」——后者会把跨越数月的累计涨幅
 // 一次性记到某一天。旧数据没有份额时退回余额差，保证升级期不丢历史。
 func (s *Service) recomputeSnapshots(holdingID int64, h Holding) error {
-	snapshots, err := s.Snapshots(holdingID, 0)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("开启快照重算事务失败: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := s.recomputeSnapshotsQ(tx, holdingID, h); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Service) recomputeSnapshotsQ(q sqlQuerier, holdingID int64, h Holding) error {
+	snapshots, err := snapshotsQ(q, holdingID, 0)
 	if err != nil {
 		return err
 	}
@@ -586,16 +684,47 @@ func (s *Service) recomputeSnapshots(holdingID int64, h Holding) error {
 			daily = balance - prevBalance
 		}
 		cumulative := balance - h.Principal
-		if _, err := s.db.Exec(`UPDATE invest_snapshots SET balance=?, daily_profit=?, cumulative_profit=? WHERE id=?`,
-			balance, daily, cumulative, sn.ID); err != nil {
-			return fmt.Errorf("重算快照收益失败: %w", err)
+		// Skip redundant writes when computed fields have not changed.
+		if math.Abs(balance-sn.Balance) >= snapshotFloatEpsilon ||
+			math.Abs(daily-sn.DailyProfit) >= snapshotFloatEpsilon ||
+			math.Abs(cumulative-sn.CumulativeProfit) >= snapshotFloatEpsilon {
+			if _, err := q.Exec(`UPDATE invest_snapshots SET balance=?, daily_profit=?, cumulative_profit=? WHERE id=?`,
+				balance, daily, cumulative, sn.ID); err != nil {
+				return fmt.Errorf("重算快照收益失败: %w", err)
+			}
 		}
 		prevBalance = balance
 	}
 	return nil
 }
 
+const refreshOverlapDays = 5
+
+func (s *Service) refreshSinceDate(h Holding) string {
+	if h.AssetType != AssetTypeMoney && h.ShareBasis == ShareBasisNav && h.Shares <= 0 {
+		return h.BuyDate
+	}
+	var lastProviderDate sql.NullString
+	err := s.db.QueryRow(
+		`SELECT MAX(date) FROM invest_snapshots WHERE holding_id=? AND source=?`,
+		h.ID, SourceProvider,
+	).Scan(&lastProviderDate)
+	if err != nil || !lastProviderDate.Valid || strings.TrimSpace(lastProviderDate.String) == "" {
+		return h.BuyDate
+	}
+	day, err := parseDay(lastProviderDate.String)
+	if err != nil {
+		return h.BuyDate
+	}
+	since := day.AddDate(0, 0, -refreshOverlapDays).Format(dateLayout)
+	if h.BuyDate != "" && since < h.BuyDate {
+		return h.BuyDate
+	}
+	return since
+}
+
 // RefreshDaily 从行情数据源补齐昨日至今日之前的快照，并更新当前余额。
+// 支持 IncrementalPriceProvider 按最近快照回退 5 天增量拉取，并将每笔持仓写入合并为单事务。
 func (s *Service) RefreshDaily(ctx context.Context) (RefreshResult, error) {
 	res := RefreshResult{Errors: []string{}}
 	if s.provider == nil {
@@ -616,6 +745,7 @@ func (s *Service) RefreshDaily(ctx context.Context) (RefreshResult, error) {
 	}
 	rows.Close()
 
+	incProvider, hasInc := s.provider.(IncrementalPriceProvider)
 	today := s.today()
 	for _, id := range ids {
 		h, err := s.Get(id)
@@ -623,7 +753,12 @@ func (s *Service) RefreshDaily(ctx context.Context) (RefreshResult, error) {
 			res.Errors = append(res.Errors, err.Error())
 			continue
 		}
-		points, err := s.provider.FetchHistory(ctx, h)
+		var points []PricePoint
+		if hasInc {
+			points, err = incProvider.FetchHistorySince(ctx, h, s.refreshSinceDate(h))
+		} else {
+			points, err = s.provider.FetchHistory(ctx, h)
+		}
 		if err != nil {
 			res.Errors = append(res.Errors, fmt.Sprintf("%s %s: %v", h.Platform, h.Code, err))
 			continue
@@ -643,6 +778,13 @@ func (s *Service) RefreshDaily(ctx context.Context) (RefreshResult, error) {
 			continue
 		}
 
+		tx, err := s.db.BeginTx(ctx, nil)
+		if err != nil {
+			res.Errors = append(res.Errors, fmt.Sprintf("%s 开启事务失败: %v", h.Code, err))
+			continue
+		}
+		aborted := false
+
 		// 份额是所有收益计算的锚点。nav 口径以「本金 / 买入日真实行情净值」为准，
 		// 用户录入时常把「当前净值」误填成买入日净值，导致份额偏差，刷新时据此纠正。
 		// cost 口径（定投 / 成本反推）的份额锚定平均成本单价，必须锁定，
@@ -657,7 +799,7 @@ func (s *Service) RefreshDaily(ctx context.Context) (RefreshResult, error) {
 			}
 			if buyNav <= 0 {
 				// 买入日无行情（非交易日或数据缺失）时，沿用买入日快照录入的净值。
-				_ = s.db.QueryRow(`SELECT nav FROM invest_snapshots WHERE holding_id=? AND date=? ORDER BY id DESC LIMIT 1`,
+				_ = tx.QueryRow(`SELECT nav FROM invest_snapshots WHERE holding_id=? AND date=? ORDER BY id DESC LIMIT 1`,
 					id, h.BuyDate).Scan(&buyNav)
 			}
 			if buyNav <= 0 {
@@ -668,8 +810,9 @@ func (s *Service) RefreshDaily(ctx context.Context) (RefreshResult, error) {
 				// 仅当份额缺失或明显偏离时才纠正，避免每次刷新都抖动微小浮点差。
 				if h.Shares <= 0 || math.Abs(h.Shares-wantShares)/wantShares > 0.001 {
 					h.Shares = wantShares
-					if _, err := s.db.Exec(`UPDATE invest_holdings SET shares=? WHERE id=?`, h.Shares, id); err != nil {
+					if _, err := tx.Exec(`UPDATE invest_holdings SET shares=? WHERE id=?`, h.Shares, id); err != nil {
 						res.Errors = append(res.Errors, fmt.Sprintf("%s 写入份额失败: %v", h.Code, err))
+						_ = tx.Rollback()
 						continue
 					}
 				}
@@ -677,12 +820,13 @@ func (s *Service) RefreshDaily(ctx context.Context) (RefreshResult, error) {
 		}
 
 		now := s.now().Unix()
-		added, corrected := 0, 0
+		added, corrected, skipped := 0, 0, 0
+		latestDate := res.LatestDate
 		for _, p := range valid {
 			balance := p.Nav * h.Shares
 			if h.AssetType == AssetTypeMoney {
 				// 货币基金按万份收益逐日累计：0.6 表示每万元当天赚 0.6 元。
-				prev, err := s.snapshotBefore(id, p.Date)
+				prev, err := s.snapshotBeforeQ(tx, id, h.Principal, p.Date)
 				if err != nil {
 					res.Errors = append(res.Errors, err.Error())
 					continue
@@ -694,18 +838,22 @@ func (s *Service) RefreshDaily(ctx context.Context) (RefreshResult, error) {
 			}
 			var existingID int64
 			var existingSource string
-			err := s.db.QueryRow(`SELECT id, source FROM invest_snapshots WHERE holding_id=? AND date=?`, id, p.Date).Scan(&existingID, &existingSource)
+			var existingBalance, existingNav float64
+			err := tx.QueryRow(
+				`SELECT id, source, balance, nav FROM invest_snapshots WHERE holding_id=? AND date=?`,
+				id, p.Date,
+			).Scan(&existingID, &existingSource, &existingBalance, &existingNav)
 			switch {
 			case errors.Is(err, sql.ErrNoRows):
-				if _, err := s.db.Exec(`
+				if _, err := tx.Exec(`
 					INSERT INTO invest_snapshots(holding_id, date, balance, nav, daily_profit, cumulative_profit, source, created_at)
 					VALUES(?, ?, ?, ?, 0, 0, ?, ?)`, id, p.Date, balance, p.Nav, SourceProvider, now); err != nil {
 					res.Errors = append(res.Errors, fmt.Sprintf("%s %s %s: %v", h.Platform, h.Code, p.Date, err))
 					continue
 				}
 				added++
-				if res.LatestDate == "" || p.Date > res.LatestDate {
-					res.LatestDate = p.Date
+				if latestDate == "" || p.Date > latestDate {
+					latestDate = p.Date
 				}
 			case err != nil:
 				res.Errors = append(res.Errors, err.Error())
@@ -713,24 +861,40 @@ func (s *Service) RefreshDaily(ctx context.Context) (RefreshResult, error) {
 			default:
 				// 人工补录的快照代表用户看到的真实余额，刷新不得覆盖。
 				if existingSource == SourceManual {
-					res.Skipped++
+					skipped++
 					continue
 				}
-				// 同日已有行情快照：用真实净值校正，避免错误净值污染收益。
-				if _, err := s.db.Exec(`UPDATE invest_snapshots SET balance=?, nav=?, source=? WHERE id=?`,
-					balance, p.Nav, SourceProvider, existingID); err != nil {
-					res.Errors = append(res.Errors, err.Error())
-					continue
+				// 同日已有行情快照且净值/余额未变化时跳过冗余写操作。
+				if math.Abs(balance-existingBalance) >= snapshotFloatEpsilon ||
+					math.Abs(p.Nav-existingNav) >= snapshotFloatEpsilon {
+					if _, err := tx.Exec(`UPDATE invest_snapshots SET balance=?, nav=?, source=? WHERE id=?`,
+						balance, p.Nav, SourceProvider, existingID); err != nil {
+						res.Errors = append(res.Errors, err.Error())
+						continue
+					}
+					corrected++
 				}
-				res.Skipped++
-				corrected++
+				skipped++
 			}
 		}
 		if added > 0 || corrected > 0 {
-			res.Updated += added
-			if err := s.syncHoldingFromLatest(id, h); err != nil {
+			if err := s.syncHoldingFromLatestQ(tx, id, h); err != nil {
 				res.Errors = append(res.Errors, err.Error())
+				aborted = true
 			}
+		}
+		if aborted {
+			_ = tx.Rollback()
+			continue
+		}
+		if err := tx.Commit(); err != nil {
+			res.Errors = append(res.Errors, fmt.Sprintf("%s 提交事务失败: %v", h.Code, err))
+			continue
+		}
+		res.Updated += added
+		res.Skipped += skipped
+		if latestDate != "" && (res.LatestDate == "" || latestDate > res.LatestDate) {
+			res.LatestDate = latestDate
 		}
 	}
 	return res, nil
@@ -742,9 +906,9 @@ type snapshotBase struct {
 	Nav     float64
 }
 
-func (s *Service) snapshotBefore(holdingID int64, date string) (snapshotBase, error) {
+func (s *Service) snapshotBeforeQ(q sqlQuerier, holdingID int64, principal float64, date string) (snapshotBase, error) {
 	var base snapshotBase
-	err := s.db.QueryRow(`
+	err := q.QueryRow(`
 		SELECT date, balance, nav FROM invest_snapshots
 		WHERE holding_id=? AND date<? ORDER BY date DESC, id DESC LIMIT 1`, holdingID, date).
 		Scan(&base.Date, &base.Balance, &base.Nav)
@@ -755,19 +919,27 @@ func (s *Service) snapshotBefore(holdingID int64, date string) (snapshotBase, er
 		return base, fmt.Errorf("读取前一交易日快照失败: %w", err)
 	}
 	if base.Balance <= 0 {
-		h, err := s.Get(holdingID)
-		if err != nil {
-			return base, err
-		}
-		base.Balance = h.Principal
+		base.Balance = principal
 	}
 	return base, nil
 }
 
 func (s *Service) syncHoldingFromLatest(holdingID int64, h Holding) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("开启同步事务失败: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := s.syncHoldingFromLatestQ(tx, holdingID, h); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Service) syncHoldingFromLatestQ(q sqlQuerier, holdingID int64, h Holding) error {
 	var balance, nav float64
 	var date, source string
-	err := s.db.QueryRow(`SELECT balance, nav, date, source FROM invest_snapshots WHERE holding_id=? ORDER BY date DESC, id DESC LIMIT 1`, holdingID).
+	err := q.QueryRow(`SELECT balance, nav, date, source FROM invest_snapshots WHERE holding_id=? ORDER BY date DESC, id DESC LIMIT 1`, holdingID).
 		Scan(&balance, &nav, &date, &source)
 	if err != nil {
 		return fmt.Errorf("读取最新快照失败: %w", err)
@@ -776,16 +948,16 @@ func (s *Service) syncHoldingFromLatest(holdingID int64, h Holding) error {
 	// 否则补录 169.61 会被份额×净值（167.08）覆盖，界面看起来像没保存。
 	if h.Shares > 0 && h.AssetType != AssetTypeMoney && nav > 0 && source != SourceManual {
 		balance = h.Shares * nav
-		if _, err := s.db.Exec(`UPDATE invest_snapshots SET balance=? WHERE holding_id=? AND date=? AND id=(SELECT id FROM invest_snapshots WHERE holding_id=? AND date=? ORDER BY id DESC LIMIT 1)`,
+		if _, err := q.Exec(`UPDATE invest_snapshots SET balance=? WHERE holding_id=? AND date=? AND id=(SELECT id FROM invest_snapshots WHERE holding_id=? AND date=? ORDER BY id DESC LIMIT 1)`,
 			balance, holdingID, date, holdingID, date); err != nil {
 			return fmt.Errorf("校正最新快照余额失败: %w", err)
 		}
 	}
-	if _, err := s.db.Exec(`UPDATE invest_holdings SET current_balance=?, nav=?, nav_date=?, updated_at=? WHERE id=?`,
+	if _, err := q.Exec(`UPDATE invest_holdings SET current_balance=?, nav=?, nav_date=?, updated_at=? WHERE id=?`,
 		balance, nav, date, s.now().Unix(), holdingID); err != nil {
 		return fmt.Errorf("同步当前余额失败: %w", err)
 	}
-	return s.recomputeSnapshots(holdingID, h)
+	return s.recomputeSnapshotsQ(q, holdingID, h)
 }
 
 // pow 避免年化计算里对负余额取幂，返回 0 表示数据异常时不给出收益结论。

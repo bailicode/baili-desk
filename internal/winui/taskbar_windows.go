@@ -60,6 +60,13 @@ type Taskbar struct {
 	badgeMu   sync.Mutex
 	badgeText string
 	badgeIcon uintptr
+
+	// prog* caches the last ITaskbarList3 progress state/value so unchanged ticks
+	// and repeated Clear() calls avoid recreating COM objects every 2 seconds.
+	progMu        sync.Mutex
+	progInit      bool
+	progState     uintptr
+	progCompleted uintptr
 }
 
 func NewTaskbar() (*Taskbar, error) {
@@ -89,14 +96,24 @@ func (t *Taskbar) Set(percent float64) {
 	case p >= 70:
 		state = tbpfPaused
 	}
-	t.withTaskbar(func(obj *taskbarList3) {
-		// total 固定 1000，让一位小数百分比也能体现在条宽上。
-		completed := uintptr(uint64(p * 10))
+	// total 固定 1000，让一位小数百分比也能体现在条宽上。
+	completed := uintptr(uint64(p * 10))
+	t.progMu.Lock()
+	defer t.progMu.Unlock()
+	if t.progInit && t.progState == state && t.progCompleted == completed {
+		return
+	}
+	ok := t.withTaskbar(func(obj *taskbarList3) {
 		syscall.SyscallN(obj.vtbl.SetProgressValue,
 			uintptr(unsafe.Pointer(obj)), t.hwnd, completed, 1000)
 		syscall.SyscallN(obj.vtbl.SetProgressState,
 			uintptr(unsafe.Pointer(obj)), t.hwnd, state)
 	})
+	if ok {
+		t.progInit = true
+		t.progState = state
+		t.progCompleted = completed
+	}
 }
 
 // Clear 去掉进度条（用户关闭该设置或应用退出时调用）。
@@ -104,10 +121,20 @@ func (t *Taskbar) Clear() {
 	if t == nil {
 		return
 	}
-	t.withTaskbar(func(obj *taskbarList3) {
+	t.progMu.Lock()
+	defer t.progMu.Unlock()
+	if t.progInit && t.progState == tbpfNoProgress {
+		return
+	}
+	ok := t.withTaskbar(func(obj *taskbarList3) {
 		syscall.SyscallN(obj.vtbl.SetProgressState,
 			uintptr(unsafe.Pointer(obj)), t.hwnd, uintptr(tbpfNoProgress))
 	})
+	if ok {
+		t.progInit = true
+		t.progState = tbpfNoProgress
+		t.progCompleted = 0
+	}
 }
 
 // SetBadge 在任务栏图标右下角叠加一枚半透明胶囊角标（如 "51%"）。

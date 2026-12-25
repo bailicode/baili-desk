@@ -233,9 +233,10 @@ func (r *repo) queryRecentLogs(limit int) []LogEntry {
 	return out
 }
 
-// AssetMiddleware 拦截 GET /__health_assets/bg 返回当前已配置的锁屏背景图片。
+// AssetMiddleware 拦截 GET /__health_assets/bg 返回当前已配置的受管锁屏背景图片。
 //
-// 不接受路径参数（只读取配置里的白名单图片路径），彻底杜绝任意文件读取与路径穿越。
+// 不接受路径参数，且仅允许读取 health/assets 目录下的受管随机命名文件（<32hex>.<ext>），
+// 彻底杜绝任意文件读取、UNC 探测与路径穿越。
 func (s *Service) AssetMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet || !strings.HasPrefix(r.URL.Path, AssetURLPrefix) {
@@ -246,23 +247,20 @@ func (s *Service) AssetMiddleware(next http.Handler) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		bgPath := s.currentBgImagePath()
-		if bgPath == "" {
-			http.NotFound(w, r)
-			return
-		}
-		ct, ok := AllowedImageContentType(bgPath)
+		bgRef := s.currentBgImagePath()
+		absPath, ct, ok := ResolveManagedAssetPath(bgRef, s.assetsDir, true)
 		if !ok {
 			http.NotFound(w, r)
 			return
 		}
-		f, err := os.Open(bgPath)
+		f, err := os.Open(absPath)
 		if err != nil {
 			http.NotFound(w, r)
 			return
 		}
 		defer f.Close()
 		w.Header().Set("Content-Type", ct)
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
 		http.ServeContent(w, r, "lock-bg", time.Time{}, f)
 	})

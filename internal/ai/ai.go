@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -119,19 +120,54 @@ func splitRoles(messages []Message) (system string, conv []Message) {
 	return strings.Join(sysParts, "\n\n"), conv
 }
 
+// maxAIResponseBytes limits how much data we read from an AI gateway response
+// to prevent unbounded memory consumption / OOM crashes.
+var maxAIResponseBytes int64 = 16 << 20
+
+// newAIHTTPClient builds an HTTP client backed by the shared transport pool
+// that refuses HTTP redirects (preventing cross-domain exfiltration of x-api-key
+// or Authorization headers and redirect-based SSRF).
+func newAIHTTPClient(d time.Duration) *http.Client {
+	c := httpx.NewClient(d)
+	c.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	return c
+}
+
+// sanitizeRequestError strips query strings and userinfo from *url.Error so
+// credentials placed in URLs can never leak into logs or UI error messages.
+func sanitizeRequestError(err error) error {
+	if err == nil {
+		return nil
+	}
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		safeURL := ue.URL
+		if parsed, parseErr := url.Parse(ue.URL); parseErr == nil {
+			parsed.RawQuery = ""
+			parsed.Fragment = ""
+			parsed.User = nil
+			safeURL = parsed.String()
+		}
+		return &url.Error{Op: ue.Op, URL: safeURL, Err: ue.Err}
+	}
+	return err
+}
+
 // postJSON 发送 JSON POST 并读取响应体（或错误体片段）。
 //
 // 非 2xx 时返回 *HTTPError，保留状态码、响应头与响应体：X-RateLimit-Reset /
 // Retry-After 这些限速信息只在响应头里，旧实现把它们压成一句字符串丢掉了，
 // 导致客户端无法按服务端给出的时间把模型临时下线。
-func postJSON(ctx context.Context, client *http.Client, url string, headers map[string]string, payload any) ([]byte, error) {
+func postJSON(ctx context.Context, client *http.Client, rawURL string, headers map[string]string, payload any) ([]byte, error) {
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return nil, fmt.Errorf("构造请求体失败: %w", err)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, rawURL, bytes.NewReader(body))
 	if err != nil {
-		return nil, fmt.Errorf("构造请求失败: %w", err)
+		return nil, fmt.Errorf("构造请求失败: %w", sanitizeRequestError(err))
 	}
 	req.Header.Set("Content-Type", "application/json")
 	for k, v := range headers {
@@ -145,13 +181,21 @@ func postJSON(ctx context.Context, client *http.Client, url string, headers map[
 			// 在 60s 内跑不完时最常见，直接给出可操作的下一步。
 			return nil, fmt.Errorf("AI 请求超时：模型在设置的「超时（秒）」内没有生成完结果；请到「系统管理 → 设置」调大超时，或换用响应更快 / 关闭思考模式的模型")
 		}
-		return nil, fmt.Errorf("请求 AI 服务失败: %w", err)
+		return nil, fmt.Errorf("请求 AI 服务失败: %w", sanitizeRequestError(err))
 	}
 	defer resp.Body.Close()
 
-	data, err := io.ReadAll(resp.Body)
+	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		return nil, fmt.Errorf("AI 服务返回了重定向（HTTP %d），出于安全考虑已拒绝跟随；请直接填写最终 API BaseURL", resp.StatusCode)
+	}
+
+	limit := maxAIResponseBytes
+	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
 		return nil, fmt.Errorf("读取响应失败: %w", err)
+	}
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("AI 响应体超过上限（%d 字节），已中止读取", limit)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		body := string(data)
@@ -183,7 +227,7 @@ func newOpenAIClient(cfg config.AI) *openAIClient {
 		baseURL: baseURL,
 		apiKey:  cfg.APIKey,
 		model:   model,
-		client:  httpx.NewClient(timeout(cfg)),
+		client:  newAIHTTPClient(timeout(cfg)),
 		info:    newEndpointInfo(cfg),
 	}
 }
@@ -255,7 +299,7 @@ func newAnthropicClient(cfg config.AI) *anthropicClient {
 		baseURL: baseURL,
 		apiKey:  cfg.APIKey,
 		model:   model,
-		client:  httpx.NewClient(timeout(cfg)),
+		client:  newAIHTTPClient(timeout(cfg)),
 		info:    newEndpointInfo(cfg),
 	}
 }
@@ -329,7 +373,7 @@ func newGeminiClient(cfg config.AI) *geminiClient {
 		baseURL: baseURL,
 		apiKey:  cfg.APIKey,
 		model:   model,
-		client:  httpx.NewClient(timeout(cfg)),
+		client:  newAIHTTPClient(timeout(cfg)),
 		info:    newEndpointInfo(cfg),
 	}
 }
@@ -358,8 +402,10 @@ func (c *geminiClient) Chat(ctx context.Context, messages []Message) (string, er
 			"parts": []map[string]string{{"text": system}},
 		}
 	}
-	url := fmt.Sprintf("%s/v1beta/models/%s:generateContent?key=%s", c.baseURL, c.model, c.apiKey)
-	data, err := postJSON(ctx, c.client, url, nil, payload)
+	endpoint := fmt.Sprintf("%s/v1beta/models/%s:generateContent", c.baseURL, url.PathEscape(c.model))
+	data, err := postJSON(ctx, c.client, endpoint, map[string]string{
+		"x-goog-api-key": c.apiKey,
+	}, payload)
 	if err != nil {
 		return "", classifyError(err, c.info)
 	}

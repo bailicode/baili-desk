@@ -367,28 +367,44 @@ func (a *App) HealthPreviewSound(preset string, customPath string, volume int) e
 	return svc.PreviewSound(preset, customPath, volume)
 }
 
-// HealthPickSoundFile 打开系统文件选择器挑选本地提示音文件。
+// HealthPickSoundFile 打开系统文件选择器挑选本地提示音文件并导入受管资源目录。
 func (a *App) HealthPickSoundFile() (string, error) {
 	if a.ctx == nil {
 		return "", fmt.Errorf("应用上下文尚未就绪")
 	}
-	return wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
+	picked, err := wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
 		Title: "选择自定义提示音",
 		Filters: []wailsruntime.FileFilter{
 			{DisplayName: "音频文件 (*.wav;*.mp3;*.m4a;*.ogg)", Pattern: "*.wav;*.mp3;*.m4a;*.ogg"},
 		},
 	})
+	if err != nil || picked == "" {
+		return picked, err
+	}
+	svc, err := a.healthService()
+	if err != nil {
+		return "", err
+	}
+	return svc.ImportSoundFile(picked)
 }
 
-// HealthPickBgImage 打开系统文件选择器挑选自定义锁屏背景图片。
+// HealthPickBgImage 打开系统文件选择器挑选自定义锁屏背景图片并导入受管资源目录。
 func (a *App) HealthPickBgImage() (string, error) {
 	if a.ctx == nil {
 		return "", fmt.Errorf("应用上下文尚未就绪")
 	}
-	return wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
+	picked, err := wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
 		Title: "选择锁屏背景图片",
 		Filters: []wailsruntime.FileFilter{
 			{DisplayName: "图片文件 (*.png;*.jpg;*.jpeg;*.webp;*.bmp)", Pattern: "*.png;*.jpg;*.jpeg;*.webp;*.bmp"},
 		},
 	})
+	if err != nil || picked == "" {
+		return picked, err
+	}
+	svc, err := a.healthService()
+	if err != nil {
+		return "", err
+	}
+	return svc.ImportBgImage(picked)
 }

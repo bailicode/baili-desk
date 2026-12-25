@@ -51,15 +51,13 @@ func (a *App) WorkbenchSearch(query string, limitPerKind int) WorkbenchSearchRes
 	}
 
 	kw := strings.ToLower(q)
+	_ = kw
 	mods := a.currentModules()
 
 	// 1. 笔记
 	if mods.Enabled(modules.Notes) && a.noteSvc != nil {
-		if notes, err := a.noteSvc.List(note.ListOptions{Query: q}); err == nil {
-			for i, n := range notes {
-				if i >= limitPerKind {
-					break
-				}
+		if notes, err := a.noteSvc.List(note.ListOptions{Query: q, Limit: limitPerKind}); err == nil {
+			for _, n := range notes {
 				sub := n.Excerpt
 				if len(n.Tags) > 0 {
 					tagPrefix := "#" + strings.Join(n.Tags, " #")
@@ -83,11 +81,8 @@ func (a *App) WorkbenchSearch(query string, limitPerKind int) WorkbenchSearchRes
 
 	// 2. TODO 任务
 	if mods.Enabled(modules.Todo) && a.todo != nil {
-		if tasks, err := a.todo.List(todo.ListOptions{Search: q}); err == nil {
-			for i, t := range tasks {
-				if i >= limitPerKind {
-					break
-				}
+		if tasks, err := a.todo.List(todo.ListOptions{Search: q, Limit: limitPerKind}); err == nil {
+			for _, t := range tasks {
 				statusText := todoStatusLabel(t.Status)
 				sub := statusText
 				if strings.TrimSpace(t.Note) != "" {
@@ -127,14 +122,10 @@ func (a *App) WorkbenchSearch(query string, limitPerKind int) WorkbenchSearchRes
 		}
 	}
 
-	// 3. 仓库收藏
+	// 3. 仓库收藏（SQL LIKE + LIMIT，避免全量扫表）
 	if mods.Enabled(modules.TrendShift) && a.fav != nil {
-		if favs, err := a.fav.List(); err == nil {
-			count := 0
+		if favs, err := a.fav.Search(q, limitPerKind); err == nil {
 			for _, f := range favs {
-				if !matchesAny(kw, f.Repo, f.DescriptionZh, f.Description, f.ProblemSolvedZh, f.Note, f.Language) {
-					continue
-				}
 				sub := firstNonEmpty(f.DescriptionZh, f.Description, f.Note, f.Language)
 				out.Hits = append(out.Hits, WorkbenchSearchHit{
 					Kind:     "favorite",
@@ -144,22 +135,14 @@ func (a *App) WorkbenchSearch(query string, limitPerKind int) WorkbenchSearchRes
 					ViewKey:  "trend-favorites",
 					Extra:    f.RepoURL,
 				})
-				count++
-				if count >= limitPerKind {
-					break
-				}
 			}
 		}
 	}
 
-	// 4. 投资持仓
+	// 4. 投资持仓（直查 invest_holdings + LIMIT，避免触发 Overview 聚合与快照联查）
 	if mods.Enabled(modules.Invest) && a.ledger != nil {
-		if ov, err := a.ledger.Overview(); err == nil {
-			count := 0
-			for _, h := range ov.Holdings {
-				if !matchesAny(kw, h.Name, h.Code, h.Platform, h.Note) {
-					continue
-				}
+		if holdings, err := a.ledger.SearchHoldings(q, limitPerKind); err == nil {
+			for _, h := range holdings {
 				sub := fmt.Sprintf("%s · %s · 余额 %.2f", h.Code, h.Platform, h.CurrentBalance)
 				out.Hits = append(out.Hits, WorkbenchSearchHit{
 					Kind:     "holding",
@@ -169,10 +152,6 @@ func (a *App) WorkbenchSearch(query string, limitPerKind int) WorkbenchSearchRes
 					ViewKey:  "invest-ledger",
 					Extra:    h.Code,
 				})
-				count++
-				if count >= limitPerKind {
-					break
-				}
 			}
 		}
 	}

@@ -288,3 +288,58 @@ func TestAIFingerprintDeterministicSensitiveAndOpaque(t *testing.T) {
 		t.Fatal("变更 TimeoutSec 应产生不同指纹")
 	}
 }
+
+func TestGetSettingsMasksKeysAndSaveResolvesReordered(t *testing.T) {
+	a, _ := newAITestApp(t)
+	if err := a.SaveSettings(AppSettings{
+		AI: AISettings{
+			Enabled:    true,
+			TimeoutSec: 60,
+			Candidates: []AICandidate{
+				{Name: "A", Protocol: "openai", BaseURL: "https://a/v1", APIKey: "sk-alpha-1111", Model: "m1"},
+				{Name: "B", Protocol: "openai", BaseURL: "https://b/v1", APIKey: "sk-bravo-1111", Model: "m2"}, // same suffix collision check
+			},
+		},
+	}); err != nil {
+		t.Fatalf("SaveSettings failed: %v", err)
+	}
+
+	got := a.GetSettings()
+	if len(got.AI.Candidates) != 2 {
+		t.Fatalf("expected 2 candidates, got %d", len(got.AI.Candidates))
+	}
+	if strings.Contains(got.AI.Candidates[0].APIKey, "sk-alpha") || strings.Contains(got.AI.Candidates[1].APIKey, "sk-bravo") {
+		t.Fatalf("GetSettings must never expose plaintext API keys: %+v", got.AI.Candidates)
+	}
+	if got.AI.Candidates[0].APIKey == got.AI.Candidates[1].APIKey {
+		t.Fatalf("distinct keys sharing same suffix must get unique masked tokens: %+v", got.AI.Candidates)
+	}
+
+	// Reorder candidates using masked tokens and save — real keys must swap cleanly.
+	reordered := got
+	reordered.AI.Candidates[0], reordered.AI.Candidates[1] = reordered.AI.Candidates[1], reordered.AI.Candidates[0]
+	if err := a.SaveSettings(reordered); err != nil {
+		t.Fatalf("SaveSettings with reordered masked tokens failed: %v", err)
+	}
+	raw := a.getAISettings()
+	if raw.Candidates[0].APIKey != "sk-bravo-1111" || raw.Candidates[1].APIKey != "sk-alpha-1111" {
+		t.Fatalf("expected real keys swapped intact, got %+v", raw.Candidates)
+	}
+
+	// Partial/corrupted bullet mask must be rejected (copy slice so reordered stays clean).
+	bad := reordered
+	bad.AI.Candidates = append([]AICandidate(nil), reordered.AI.Candidates...)
+	bad.AI.Candidates[0].APIKey = "••••modified"
+	if err := a.SaveSettings(bad); err == nil {
+		t.Fatal("SaveSettings must reject corrupted/partial masked API key")
+	}
+
+	// TestAICandidate must resolve masked keys without erroring on mask prefix.
+	res, err := a.TestAICandidate(0, reordered)
+	if err != nil {
+		t.Fatalf("TestAICandidate error: %v", err)
+	}
+	if strings.Contains(res.Message, "请清空原掩码") {
+		t.Fatalf("TestAICandidate should have resolved masked token, got: %q", res.Message)
+	}
+}

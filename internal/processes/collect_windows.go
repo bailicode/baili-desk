@@ -64,7 +64,9 @@ type processMemoryCounters struct {
 // 之间的差值，单位同为 100ns。
 const filetimeEpochDiff = 116444736000000000
 
-type windowsCollector struct{}
+type windowsCollector struct {
+	pathBuf [windows.MAX_PATH]uint16
+}
 
 func newCollector() (collector, error) {
 	return &windowsCollector{}, nil
@@ -123,10 +125,9 @@ func (c *windowsCollector) readOne(pe windows.ProcessEntry32) Sample {
 		s.PrivateBytes = uint64(pmc.PagefileUsage)
 	}
 
-	buf := make([]uint16, windows.MAX_PATH)
-	size := uint32(len(buf))
-	if err := windows.QueryFullProcessImageName(h, 0, &buf[0], &size); err == nil {
-		s.ExecutablePath = windows.UTF16ToString(buf[:size])
+	size := uint32(len(c.pathBuf))
+	if err := windows.QueryFullProcessImageName(h, 0, &c.pathBuf[0], &size); err == nil {
+		s.ExecutablePath = windows.UTF16ToString(c.pathBuf[:size])
 	}
 
 	// CPU 时间与内存都读到了才算完整；只缺其一时仍标注受限，

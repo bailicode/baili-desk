@@ -146,6 +146,18 @@ func (c *Client) checkAPI(ctx context.Context, currentVersion string) (*Release,
 		return nil, false, fmt.Errorf("最新 Release 缺少校验清单 %s", checksumAssetName)
 	}
 
+	if err := validateUpdateURL(asset.URL); err != nil {
+		return nil, false, fmt.Errorf("安装包下载地址不安全: %w", err)
+	}
+	if err := validateUpdateURL(checksum.URL); err != nil {
+		return nil, false, fmt.Errorf("校验清单下载地址不安全: %w", err)
+	}
+	if strings.TrimSpace(raw.HTMLURL) != "" {
+		if err := validateUpdateURL(raw.HTMLURL); err != nil {
+			return nil, false, fmt.Errorf("发布页地址不安全: %w", err)
+		}
+	}
+
 	return &Release{
 		Tag:         strings.TrimPrefix(strings.TrimSpace(raw.TagName), "v"),
 		Name:        strings.TrimSpace(raw.Name),
@@ -193,6 +205,9 @@ func (c *Client) checkWeb(ctx context.Context, currentVersion string) (*Release,
 	if err != nil {
 		return nil, false, err
 	}
+	if err := validateUpdateURL(expandedURL); err != nil {
+		return nil, false, fmt.Errorf("网页资产列表地址不安全: %w", err)
+	}
 	assetsHTML, _, err := getPage(ctx, client, expandedURL, "text/html,application/xhtml+xml", browserUserAgent, "网页资产")
 	if err != nil {
 		return nil, false, err
@@ -203,6 +218,9 @@ func (c *Client) checkWeb(ctx context.Context, currentVersion string) (*Release,
 	if !ok || asset.URL == "" {
 		return nil, false, fmt.Errorf("网页回退未找到当前平台安装包 %s", assetName)
 	}
+	if err := validateUpdateURL(asset.URL); err != nil {
+		return nil, false, fmt.Errorf("网页回退安装包地址不安全: %w", err)
+	}
 	release := &Release{
 		Tag:         strings.TrimPrefix(tag, "v"),
 		Name:        parseReleaseName(string(body)),
@@ -211,6 +229,11 @@ func (c *Client) checkWeb(ctx context.Context, currentVersion string) (*Release,
 		Asset:       asset,
 	}
 	if sums, ok := assets[checksumAssetName]; ok {
+		if sums.URL != "" {
+			if err := validateUpdateURL(sums.URL); err != nil {
+				return nil, false, fmt.Errorf("网页回退校验清单地址不安全: %w", err)
+			}
+		}
 		release.Checksum = sums
 	}
 	if digest, ok := digests[assetName]; ok {
@@ -230,13 +253,16 @@ func (c *Client) httpClient() *http.Client {
 }
 
 func getPage(ctx context.Context, client *http.Client, rawURL, accept, userAgent, source string) ([]byte, *url.URL, error) {
+	if err := validateUpdateURL(rawURL); err != nil {
+		return nil, nil, fmt.Errorf("%s地址不安全: %w", source, err)
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, nil, fmt.Errorf("构造%s请求失败: %w", source, err)
 	}
 	req.Header.Set("Accept", accept)
 	req.Header.Set("User-Agent", userAgent)
-	resp, err := client.Do(req)
+	resp, err := wrapUpdateHTTPClient(client).Do(req)
 	if err != nil {
 		return nil, nil, fmt.Errorf("访问 GitHub %s失败: %w", source, err)
 	}

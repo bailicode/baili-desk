@@ -2,6 +2,7 @@ package streamproxy
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -236,21 +237,100 @@ func TestLANHitTrackingAndHelpers(t *testing.T) {
 		},
 	})
 
-	start := time.Now()
-	req := httptest.NewRequest(http.MethodGet, "/stream/3001.flac", nil)
-	req.RemoteAddr = "127.0.0.1:40000"
-	rec := httptest.NewRecorder()
-	p.handleStream(rec, req)
-	if p.HasLANHit("3001", start) {
-		t.Fatal("回环地址请求不应计入 LAN hit")
+	// 默认监听必须严格绑定回环地址。
+	tcpAddr, ok := p.listener.Addr().(*net.TCPAddr)
+	if !ok || !tcpAddr.IP.IsLoopback() {
+		t.Fatalf("默认转发端口必须仅绑定回环地址，实际 %v", p.listener.Addr())
 	}
 
-	reqLAN := httptest.NewRequest(http.MethodGet, "/stream/3001.flac", nil)
+	// 本地回环请求不计入 LAN hit，且拒绝非回环来源与非法 Host（防 DNS Rebinding）。
+	start := time.Now()
+	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080/stream/3001.flac", nil)
+	req.RemoteAddr = "127.0.0.1:40000"
+	rec := httptest.NewRecorder()
+	p.handleLocalStream(rec, req)
+	if rec.Code != http.StatusOK || p.HasLANHit("3001", start) {
+		t.Fatalf("回环请求异常: code=%d lanHit=%v", rec.Code, p.HasLANHit("3001", start))
+	}
+
+	reqBadRemote := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080/stream/3001.flac", nil)
+	reqBadRemote.RemoteAddr = "192.168.31.214:51234"
+	recBadRemote := httptest.NewRecorder()
+	p.handleLocalStream(recBadRemote, reqBadRemote)
+	if recBadRemote.Code != http.StatusForbidden {
+		t.Fatalf("本地端点必须拒绝非回环来源，实际 code=%d", recBadRemote.Code)
+	}
+
+	reqBadHost := httptest.NewRequest(http.MethodGet, "http://evil.example/stream/3001.flac", nil)
+	reqBadHost.RemoteAddr = "127.0.0.1:40000"
+	recBadHost := httptest.NewRecorder()
+	p.handleLocalStream(recBadHost, reqBadHost)
+	if recBadHost.Code != http.StatusForbidden {
+		t.Fatalf("本地端点必须拒绝非回环 Host（防 DNS Rebinding），实际 code=%d", recBadHost.Code)
+	}
+
+	// DLNA 按需会话：强 Token + 曲目白名单 + 来源 IP 校验 + Stop 后立即失效。
+	castURL, err := p.StartDLNASession("192.168.31.214", "3001", ".flac")
+	if err != nil {
+		t.Fatalf("StartDLNASession 失败: %v", err)
+	}
+	p.mu.Lock()
+	token := p.activeDLNA.token
+	p.mu.Unlock()
+	if len(token) != 32 || !strings.Contains(castURL, "/stream/"+token+"/3001.flac") {
+		t.Fatalf("投屏 URL 应包含 32 位十六进制随机令牌: %q", castURL)
+	}
+
+	// 错误 token / 错误 trackID / 错误 IP 必须返回 403 且不计入 LAN hit。
+	for _, tc := range []struct {
+		name, path, remote string
+	}{
+		{"wrong token", "/stream/" + strings.Repeat("0", 32) + "/3001.flac", "192.168.31.214:51234"},
+		{"wrong track", "/stream/" + token + "/9999.flac", "192.168.31.214:51234"},
+		{"wrong ip", "/stream/" + token + "/3001.flac", "192.168.31.99:51234"},
+	} {
+		r := httptest.NewRequest(http.MethodGet, tc.path, nil)
+		r.RemoteAddr = tc.remote
+		w := httptest.NewRecorder()
+		p.handleLANStream(w, r)
+		if w.Code != http.StatusForbidden {
+			t.Fatalf("%s: expected 403, got %d", tc.name, w.Code)
+		}
+		if p.HasLANHit("3001", start) {
+			t.Fatalf("%s: 未授权请求不得记录 LAN hit", tc.name)
+		}
+	}
+
+	// 合法 token + track + IP 放行并记录 LAN hit。
+	reqLAN := httptest.NewRequest(http.MethodGet, "/stream/"+token+"/3001.flac", nil)
 	reqLAN.RemoteAddr = "192.168.31.214:51234"
 	recLAN := httptest.NewRecorder()
-	p.handleStream(recLAN, reqLAN)
-	if !p.HasLANHit("3001", start) {
-		t.Fatal("局域网设备请求应记录 LAN hit")
+	p.handleLANStream(recLAN, reqLAN)
+	if recLAN.Code != http.StatusOK || !p.HasLANHit("3001", start) {
+		t.Fatalf("授权 DLNA 请求应返回 200 并记录 LAN hit: code=%d", recLAN.Code)
+	}
+
+	// 停止投屏后局域网端口与令牌立即失效。
+	p.StopDLNASession()
+	reqAfter := httptest.NewRequest(http.MethodGet, "/stream/"+token+"/3001.flac", nil)
+	reqAfter.RemoteAddr = "192.168.31.214:51234"
+	recAfter := httptest.NewRecorder()
+	p.handleLANStream(recAfter, reqAfter)
+	if recAfter.Code != http.StatusNotFound {
+		t.Fatalf("StopDLNASession 后应返回 404，实际 %d", recAfter.Code)
+	}
+
+	// 有界缓存验证：写入 200 个不同曲目不得突破上限。
+	for i := 0; i < 200; i++ {
+		id := fmt.Sprintf("track-%d", i)
+		p.CachePlayURL(id, &music.PlayURL{URL: upstream.URL + "/" + id + ".mp3", ExpiresIn: 120})
+		p.recordLANHit(id)
+	}
+	p.mu.Lock()
+	urlLen, hitLen := len(p.urlCache), len(p.lanHits)
+	p.mu.Unlock()
+	if urlLen > maxURLCacheEntries || hitLen > maxLANHitEntries {
+		t.Fatalf("缓存超出上限: urlCache=%d (max %d), lanHits=%d (max %d)", urlLen, maxURLCacheEntries, hitLen, maxLANHitEntries)
 	}
 
 	if got := AudioExtension("http://cdn.test/abc.flac?auth=1"); got != ".flac" {

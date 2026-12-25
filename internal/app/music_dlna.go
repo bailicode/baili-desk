@@ -8,8 +8,10 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/bailicode/baili-desk/internal/httpx"
 	"github.com/bailicode/baili-desk/internal/music"
 	"github.com/bailicode/baili-desk/internal/music/dlna"
 	"github.com/bailicode/baili-desk/internal/music/streamproxy"
@@ -157,6 +159,22 @@ func hasKnownAudioExt(rawURL string) bool {
 	return false
 }
 
+var (
+	dlnaProbeTransportOnce sync.Once
+	dlnaProbeTransport     *http.Transport
+)
+
+func getDLNAProbeTransport() *http.Transport {
+	dlnaProbeTransportOnce.Do(func() {
+		tr := httpx.DefaultTransport().Clone()
+		tr.Proxy = nil
+		tr.MaxIdleConnsPerHost = 4
+		tr.IdleConnTimeout = 30 * time.Second
+		dlnaProbeTransport = tr
+	})
+	return dlnaProbeTransport
+}
+
 // probeDirectDLNAURL 探测 HTTP 音频直链在无 Referer/Cookie 条件下是否可被音箱直接拉取。
 func probeDirectDLNAURL(ctx context.Context, rawURL string) (bool, string) {
 	u, err := url.Parse(strings.TrimSpace(rawURL))
@@ -180,14 +198,7 @@ func probeDirectDLNAURL(ctx context.Context, rawURL string) (bool, string) {
 	req.Header.Set("Range", "bytes=0-0")
 	req.Header.Set("User-Agent", "Lavf/58.76.100")
 
-	var transport *http.Transport
-	if dt, ok := http.DefaultTransport.(*http.Transport); ok && dt != nil {
-		transport = dt.Clone()
-	} else {
-		transport = &http.Transport{}
-	}
-	transport.Proxy = nil
-	client := &http.Client{Timeout: dlnaDirectProbeTimeout, Transport: transport}
+	client := &http.Client{Timeout: dlnaDirectProbeTimeout, Transport: getDLNAProbeTransport()}
 
 	resp, err := client.Do(req)
 	if err != nil {
@@ -309,6 +320,9 @@ func (a *App) MusicDLNACast(deviceID, trackID string) MusicDLNAResult {
 			err := renderer.PlayWithMeta(castCtx, dev, trackID, upstreamURL, meta, nil)
 			cancel()
 			if err == nil {
+				if proxy != nil {
+					proxy.StopDLNASession()
+				}
 				a.log.Info().
 					Str("device_id", dev.ID).
 					Str("device_name", dev.Name).
@@ -321,19 +335,22 @@ func (a *App) MusicDLNACast(deviceID, trackID string) MusicDLNAResult {
 		}
 	}
 
-	// 尝试 2：回退到本地音频转发端点，并检查音箱是否真正拉流与开播。
+	// 尝试 2：回退到按需开启的局域网音频转发端点（带 128-bit 一次性令牌与 IP/曲目白名单），并检查音箱是否真正拉流与开播。
 	if proxy == nil {
 		return musicDLNAFail(musicReasonUnavailable, nil)
 	}
-	base := proxy.LANBaseURL(dev.Host)
-	if base == "" {
+	ext := streamproxy.AudioExtension(upstreamURL)
+	proxyURL, startErr := proxy.StartDLNASession(dev.Host, trackID, ext)
+	if startErr != nil {
 		return MusicDLNAResult{
 			Reason:  musicReasonUnavailable,
 			Message: "无法获取本机局域网地址，请确认音箱与电脑处于同一网络后重试",
 		}
 	}
-	ext := streamproxy.AudioExtension(upstreamURL)
-	proxyURL := base + "/stream/" + url.PathEscape(trackID) + ext
+	base := proxyURL
+	if parsed, pErr := url.Parse(proxyURL); pErr == nil && parsed.Host != "" {
+		base = parsed.Scheme + "://" + parsed.Host
+	}
 	castStart := time.Now()
 	castCtx, cancel := context.WithTimeout(context.Background(), dlnaCastTimeout)
 	err := renderer.PlayWithMeta(castCtx, dev, trackID, proxyURL, meta, func() bool {
@@ -341,6 +358,7 @@ func (a *App) MusicDLNACast(deviceID, trackID string) MusicDLNAResult {
 	})
 	cancel()
 	if err != nil {
+		proxy.StopDLNASession()
 		a.log.Warn().Err(err).Str("device_id", deviceID).Str("track_id", trackID).Str("mode", "proxy").Msg("DLNA 投屏失败")
 		if errors.Is(err, dlna.ErrStreamUnreachable) {
 			return MusicDLNAResult{
@@ -437,6 +455,9 @@ func (a *App) MusicDLNAStatus() MusicDLNAStatus {
 
 // MusicDLNADisconnect 停止音箱播放并结束投屏会话。
 func (a *App) MusicDLNADisconnect() MusicDLNAResult {
+	if a.musicStreamProxy != nil {
+		a.musicStreamProxy.StopDLNASession()
+	}
 	if a.musicDLNA == nil {
 		return musicDLNAFail(musicReasonUnavailable, nil)
 	}

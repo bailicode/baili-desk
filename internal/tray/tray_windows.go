@@ -34,6 +34,7 @@ var (
 	menuMu    sync.Mutex
 
 	pendingTip       string
+	lastTip          string
 	pendingStatus    string
 	lastStatus       string
 	pendingAppTitle  string
@@ -423,15 +424,17 @@ func SetAppTitle(title string) {
 }
 
 // SetTooltip 更新托盘悬浮提示，供 Go 侧资源采样循环每 2 秒写入实时数值。
-// 可在任意 goroutine 调用；托盘尚未就绪时先暂存，onReady 里补写。
+// 可在任意 goroutine 调用；托盘尚未就绪时先暂存，onReady 里补写；内容未变化时跳过底层系统调用。
 func SetTooltip(s string) {
 	stateMu.Lock()
 	pendingTip = s
-	ready := trayReady.Load()
-	stateMu.Unlock()
-	if ready {
-		systray.SetTooltip(s)
+	if !trayReady.Load() || s == lastTip {
+		stateMu.Unlock()
+		return
 	}
+	lastTip = s
+	stateMu.Unlock()
+	systray.SetTooltip(s)
 }
 
 // SetStatusSummary 更新托盘右键菜单顶部的实时资源概览行。

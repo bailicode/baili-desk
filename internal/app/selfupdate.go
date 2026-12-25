@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
+	"github.com/bailicode/baili-desk/internal/httpx"
 	"github.com/bailicode/baili-desk/internal/selfupdate"
 	"github.com/bailicode/baili-desk/internal/store"
 	"github.com/bailicode/baili-desk/internal/userdir"
@@ -19,10 +21,38 @@ import (
 )
 
 const (
-	updateCheckStartupDelay = 10 * time.Second
-	updateCheckInterval     = 6 * time.Hour
-	updateCheckTimeout      = 20 * time.Second
+	updateCheckStartupDelay   = 10 * time.Second
+	updateCheckInterval       = 6 * time.Hour
+	updateCheckTimeout        = 20 * time.Second
+	updateDownloadTimeout     = 10 * time.Minute
+	updateProgressMinInterval = 150 * time.Millisecond
 )
+
+// newUpdateDownloadClient returns an HTTP client suited for large installer downloads.
+// Client.Timeout is 0 so transfers are governed by the caller's 10-minute context
+// instead of the 15-second metadata client timeout.
+func newUpdateDownloadClient() *http.Client {
+	return httpx.NewClient(0)
+}
+
+// newProgressThrottler limits IPC progress emissions to at most one per minInterval
+// while always delivering the first tick and final (100% / complete) tick.
+func newProgressThrottler(minInterval time.Duration, nowFn func() time.Time, emit func(selfupdate.Progress)) func(selfupdate.Progress) {
+	if nowFn == nil {
+		nowFn = time.Now
+	}
+	var lastEmit time.Time
+	emitted := false
+	return func(p selfupdate.Progress) {
+		now := nowFn()
+		isFinal := (p.TotalBytes > 0 && p.DownloadedBytes >= p.TotalBytes) || p.Percent >= 100
+		if !emitted || isFinal || minInterval <= 0 || now.Sub(lastEmit) >= minInterval {
+			emitted = true
+			lastEmit = now
+			emit(p)
+		}
+	}
+}
 
 // AutoUpdateSettings 是设置页里的自动检查开关。
 type AutoUpdateSettings struct {
@@ -110,10 +140,11 @@ func (a *App) startUpdateCheck() {
 func (a *App) stopUpdateCheck() {
 	a.updateStateMu.Lock()
 	a.updateStopping = true
+	timer := a.updateTimer
+	a.updateTimer = nil
 	a.updateStateMu.Unlock()
-	if a.updateTimer != nil {
-		a.updateTimer.Stop()
-		a.updateTimer = nil
+	if timer != nil {
+		timer.Stop()
 	}
 }
 
@@ -250,18 +281,23 @@ func (a *App) DownloadUpdate() UpdateStatus {
 	}
 	a.setUpdateState(base, false)
 
-	ctx, cancel := context.WithTimeout(a.backgroundContext(), 10*time.Minute)
+	ctx, cancel := context.WithTimeout(a.backgroundContext(), updateDownloadTimeout)
 	defer cancel()
-	client := selfupdate.NewClient().HTTP
+	checksumClient := httpx.NewClient(30 * time.Second)
+	downloadClient := newUpdateDownloadClient()
 	checksumData := release.ChecksumData
 	var err error
 	if len(checksumData) == 0 {
-		checksumData, err = selfupdate.FetchChecksums(ctx, client, release.Checksum)
+		checksumData, err = selfupdate.FetchChecksums(ctx, checksumClient, release.Checksum)
 		if err != nil {
 			return a.updateErrorStatus(base, err)
 		}
 	}
-	path, err := selfupdate.Download(ctx, client, release.Asset, userdir.UpdatesDir(), func(p selfupdate.Progress) {
+	expectedHash, err := selfupdate.ExpectedHash(checksumData, release.Asset.Name)
+	if err != nil {
+		return a.updateErrorStatus(base, fmt.Errorf("校验清单解析失败，已停止下载：%w", err))
+	}
+	emitProgress := newProgressThrottler(updateProgressMinInterval, time.Now, func(p selfupdate.Progress) {
 		status := base
 		status.State = selfupdate.StateDownloading
 		status.Message = "正在下载更新包"
@@ -269,12 +305,21 @@ func (a *App) DownloadUpdate() UpdateStatus {
 		status.Percent = p.Percent
 		a.setUpdateState(status, false)
 	})
+	path, err := selfupdate.Download(ctx, downloadClient, release.Asset, userdir.UpdatesDir(), emitProgress)
 	if err != nil {
 		return a.updateErrorStatus(base, err)
 	}
-	if err := selfupdate.VerifyDownload(path, checksumData, release.Asset.Name); err != nil {
-		return a.updateErrorStatus(base, fmt.Errorf("更新包校验失败，已停止安装：%w", err))
+	if err := selfupdate.VerifyFileWithHash(path, expectedHash); err != nil {
+		_ = os.Remove(path)
+		a.updateStateMu.Lock()
+		a.updateVerifiedHash = ""
+		a.updateStateMu.Unlock()
+		return a.updateErrorStatus(base, fmt.Errorf("更新包校验失败，已删除文件并停止安装：%w", err))
 	}
+
+	a.updateStateMu.Lock()
+	a.updateVerifiedHash = expectedHash
+	a.updateStateMu.Unlock()
 
 	base.State = selfupdate.StateDownloaded
 	base.Message = "更新包已下载并通过校验"
@@ -294,9 +339,25 @@ func (a *App) InstallUpdate() UpdateInstallResult {
 
 	a.updateStateMu.RLock()
 	status := a.updateState
+	verifiedHash := a.updateVerifiedHash
 	a.updateStateMu.RUnlock()
 	if status.State != selfupdate.StateDownloaded || status.DownloadPath == "" {
 		return UpdateInstallResult{Message: "请先下载并校验更新包"}
+	}
+	if verifiedHash == "" {
+		return UpdateInstallResult{Message: "缺少更新包校验哈希，请重新下载"}
+	}
+	if err := selfupdate.VerifyFileWithHash(status.DownloadPath, verifiedHash); err != nil {
+		_ = os.Remove(status.DownloadPath)
+		a.updateStateMu.Lock()
+		a.updateVerifiedHash = ""
+		a.updateStateMu.Unlock()
+		msg := fmt.Sprintf("安装前复核更新包校验失败，已删除文件：%v", err)
+		status.State = selfupdate.StateError
+		status.DownloadPath = ""
+		status.Message = msg
+		a.setUpdateState(status, false)
+		return UpdateInstallResult{Message: msg}
 	}
 
 	status.State = selfupdate.StateInstalling
@@ -315,6 +376,7 @@ func (a *App) InstallUpdate() UpdateInstallResult {
 		DownloadPath:   status.DownloadPath,
 		ExecutablePath: executable,
 		UpdatesDir:     userdir.UpdatesDir(),
+		ExpectedSHA256: verifiedHash,
 	})
 	if err != nil {
 		status.State = selfupdate.StateDownloaded
@@ -340,8 +402,8 @@ func (a *App) InstallUpdate() UpdateInstallResult {
 	if result.Restarting {
 		// 留出事件送达前端的时间，再退出由安装器/新进程接管。
 		time.AfterFunc(300*time.Millisecond, func() {
-			if a.ctx != nil {
-				wailsruntime.Quit(a.ctx)
+			if ctx := a.wailsCtx(); ctx != nil {
+				wailsruntime.Quit(ctx)
 			}
 		})
 	}
@@ -376,16 +438,13 @@ func (a *App) setUpdateState(status UpdateStatus, notify bool) {
 	a.updateStateMu.Lock()
 	a.updateState = status
 	a.updateStateMu.Unlock()
-	if a.ctx != nil {
-		wailsruntime.EventsEmit(a.ctx, "app:update:status", status)
+	if ctx := a.wailsCtx(); ctx != nil {
+		wailsruntime.EventsEmit(ctx, "app:update:status", status)
 	}
 }
 
 func (a *App) backgroundContext() context.Context {
-	if a.ctx != nil {
-		return a.ctx
-	}
-	return context.Background()
+	return a.rootContext()
 }
 
 func currentExecutablePath() (string, error) {

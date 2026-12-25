@@ -14,13 +14,19 @@ import (
 
 const downloadBufferSize = 64 * 1024
 
+// maxUpdateBytes bounds downloads even when web fallback lacks asset.Size / Content-Length.
+var maxUpdateBytes int64 = 512 << 20
+
 // Download 流式下载资产到 destDir，校验长度后原子改名为资产原文件名。
 // onProgress 可为 nil；非 nil 时按读取块回调，前端负责节流渲染。
 func Download(ctx context.Context, client *http.Client, asset UpdateAsset, destDir string, onProgress func(Progress)) (string, error) {
 	if asset.Name == "" || asset.URL == "" {
 		return "", fmt.Errorf("更新资产缺少下载地址")
 	}
-	if err := os.MkdirAll(destDir, 0o755); err != nil {
+	if err := validateUpdateURL(asset.URL); err != nil {
+		return "", fmt.Errorf("更新资产下载地址不安全: %w", err)
+	}
+	if err := os.MkdirAll(destDir, 0o700); err != nil {
 		return "", fmt.Errorf("创建更新目录失败: %w", err)
 	}
 	if client == nil {
@@ -32,7 +38,7 @@ func Download(ctx context.Context, client *http.Client, asset UpdateAsset, destD
 		return "", fmt.Errorf("构造下载请求失败: %w", err)
 	}
 	req.Header.Set("User-Agent", "BailiDesk-updater")
-	resp, err := client.Do(req)
+	resp, err := wrapUpdateHTTPClient(client).Do(req)
 	if err != nil {
 		return "", fmt.Errorf("下载更新包失败: %w", err)
 	}
@@ -44,6 +50,9 @@ func Download(ctx context.Context, client *http.Client, asset UpdateAsset, destD
 	total := asset.Size
 	if total <= 0 && resp.ContentLength > 0 {
 		total = resp.ContentLength
+	}
+	if total > maxUpdateBytes {
+		return "", fmt.Errorf("更新包声明长度超过安全上限（%d 字节）", maxUpdateBytes)
 	}
 	if total > 0 && resp.ContentLength > 0 && resp.ContentLength != total {
 		return "", fmt.Errorf("更新包长度不符：Release 声明 %d 字节，实际 %d 字节", total, resp.ContentLength)
@@ -72,6 +81,9 @@ func Download(ctx context.Context, client *http.Client, asset UpdateAsset, destD
 				return "", fmt.Errorf("写入更新包失败: %w", writeErr)
 			}
 			downloaded += int64(written)
+			if downloaded > maxUpdateBytes {
+				return "", fmt.Errorf("更新包体积超过安全上限（%d 字节），已中止下载", maxUpdateBytes)
+			}
 			if onProgress != nil {
 				pct := float64(0)
 				if total > 0 {
@@ -116,6 +128,9 @@ func FetchChecksums(ctx context.Context, client *http.Client, asset UpdateAsset)
 	if asset.URL == "" {
 		return nil, fmt.Errorf("校验清单缺少下载地址")
 	}
+	if err := validateUpdateURL(asset.URL); err != nil {
+		return nil, fmt.Errorf("校验清单下载地址不安全: %w", err)
+	}
 	if client == nil {
 		client = httpx.NewClient(30 * time.Second)
 	}
@@ -124,7 +139,7 @@ func FetchChecksums(ctx context.Context, client *http.Client, asset UpdateAsset)
 		return nil, fmt.Errorf("构造校验清单请求失败: %w", err)
 	}
 	req.Header.Set("User-Agent", "BailiDesk-updater")
-	resp, err := client.Do(req)
+	resp, err := wrapUpdateHTTPClient(client).Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("下载校验清单失败: %w", err)
 	}

@@ -21,6 +21,7 @@ import { ElMessage, ElMessageBox, ElTable, ElTableColumn } from 'element-plus'
 import 'element-plus/es/components/table/style/css'
 import 'element-plus/es/components/table-column/style/css'
 import { useTabActive } from '@/composables/useTabActive'
+import { escapeHtml } from '@/utils/html'
 import EChart from '@/components/baili-desk/EChart.vue'
 import HardwareSpecPanel from '@/components/baili-desk/HardwareSpecPanel.vue'
 import ProcessMonitorDrawer from '@/components/baili-desk/ProcessMonitorDrawer.vue'
@@ -220,7 +221,7 @@ function pieOption(items: PieSlice[], unit: 'pct' | 'bytes'): EChartsCoreOption 
       formatter: (p: { name: string; value: number; percent?: number }) => {
         const main = unit === 'pct' ? fmtPct(p.value) : fmtSize(p.value)
         return t('tools.proc.pieShareTip', {
-          name: p.name,
+          name: escapeHtml(p.name),
           value: main,
           pct: Number(p.percent ?? 0).toFixed(1),
         })
@@ -369,14 +370,6 @@ function openMonitor(row: ProcessApp): void {
 
 /** 正在结束的软件 key；同一时刻只允许一个结束操作，避免连点重复提交 */
 const terminatingKey = ref('')
-
-/** 确认弹窗用 HTML 展示 PID 清单，映像名先转义，避免把文件名当成标签解析 */
-function escapeHtml(s: string): string {
-  const map: Record<string, string> = {
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-  }
-  return s.replace(/[&<>"']/g, (c) => map[c] ?? c)
-}
 
 function terminateLabel(row: ProcessApp): string {
   return row.nameZh ? `${row.name}【${row.nameZh}】` : row.name

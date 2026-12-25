@@ -28,6 +28,7 @@ import (
 	"strings"
 	"time"
 
+	"gopkg.in/yaml.v3"
 	_ "modernc.org/sqlite"
 )
 
@@ -44,6 +45,10 @@ const (
 
 	// maxZipFileBytes 单文件解压上限（128 MiB），防止恶意压缩炸弹。
 	maxZipFileBytes = 128 << 20
+	// maxZipEntries 备份包最大条目数上限。
+	maxZipEntries = 2000
+	// maxZipTotalBytes 备份包累计解压总大小上限（512 MiB）。
+	maxZipTotalBytes = 512 << 20
 )
 
 // FileEntry 记录备份包内单个文件的校验信息。
@@ -124,7 +129,15 @@ func Export(ctx context.Context, opts ExportOptions) (*ExportResult, error) {
 	items := []packItem{{zipPath: dbEntryName, srcPath: dbSnapshot}}
 
 	if p := strings.TrimSpace(opts.ConfigPath); p != "" && fileExists(p) {
-		items = append(items, packItem{zipPath: configEntryName, srcPath: p})
+		cfgSrc := p
+		if !opts.IncludeSecrets {
+			scrubbed := filepath.Join(tmpDir, configEntryName)
+			if err := scrubLegacyConfigSecrets(p, scrubbed); err != nil {
+				return nil, fmt.Errorf("脱敏配置文件失败: %w", err)
+			}
+			cfgSrc = scrubbed
+		}
+		items = append(items, packItem{zipPath: configEntryName, srcPath: cfgSrc})
 	}
 	if p := strings.TrimSpace(opts.ProcessNamesPath); p != "" && fileExists(p) {
 		items = append(items, packItem{zipPath: procEntryName, srcPath: p})
@@ -152,7 +165,7 @@ func Export(ctx context.Context, opts ExportOptions) (*ExportResult, error) {
 	sort.Slice(items, func(i, j int) bool { return items[i].zipPath < items[j].zipPath })
 
 	// 3. 写入临时 ZIP 并同步计算每个文件的 SHA-256
-	if err := os.MkdirAll(filepath.Dir(opts.DestZipPath), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(opts.DestZipPath), 0o700); err != nil {
 		return nil, fmt.Errorf("创建备份目标目录失败: %w", err)
 	}
 	tmpZipPath := opts.DestZipPath + ".tmp"
@@ -324,4 +337,42 @@ func writeFileToZip(zw *zip.Writer, zipPath, srcPath string) (FileEntry, error) 
 func fileExists(p string) bool {
 	info, err := os.Stat(p)
 	return err == nil && !info.IsDir()
+}
+
+func isUNCPath(p string) bool {
+	trimmed := strings.TrimSpace(p)
+	return strings.HasPrefix(trimmed, `\\`) || strings.HasPrefix(trimmed, `//`)
+}
+
+// scrubLegacyConfigSecrets removes any legacy plaintext ai.apiKey from config.yaml
+// before packing it into an IncludeSecrets=false backup archive.
+func scrubLegacyConfigSecrets(src, dst string) error {
+	raw, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	var doc map[string]any
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		return fmt.Errorf("解析 config.yaml 失败: %w", err)
+	}
+	if doc == nil {
+		doc = map[string]any{}
+	}
+	if aiRaw, ok := doc["ai"]; ok {
+		if aiMap, ok := aiRaw.(map[string]any); ok {
+			delete(aiMap, "apiKey")
+			delete(aiMap, "apikey")
+			delete(aiMap, "api_key")
+			if len(aiMap) == 0 {
+				delete(doc, "ai")
+			} else {
+				doc["ai"] = aiMap
+			}
+		}
+	}
+	out, err := yaml.Marshal(doc)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(dst, out, 0o600)
 }

@@ -31,6 +31,7 @@ func TestAssetNameFor(t *testing.T) {
 }
 
 func TestClientCheckFindsPlatformAsset(t *testing.T) {
+	allowTestURLs(t)
 	asset, ok := AssetNameFor(runtime.GOOS, runtime.GOARCH)
 	if !ok {
 		t.Skip("当前平台没有发布资产")
@@ -70,6 +71,7 @@ func TestClientCheckFindsPlatformAsset(t *testing.T) {
 const serverURLPlaceholder = "https://example.test"
 
 func TestClientCheckSkipsPrereleaseAndSameVersion(t *testing.T) {
+	allowTestURLs(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"tag_name":"v1.0.0-rc.1","prerelease":true,"draft":false,"assets":[]}`)
@@ -84,6 +86,7 @@ func TestClientCheckSkipsPrereleaseAndSameVersion(t *testing.T) {
 }
 
 func TestClientCheckFallsBackToWebWhenAPIRateLimited(t *testing.T) {
+	allowTestURLs(t)
 	asset, ok := AssetNameFor(runtime.GOOS, runtime.GOARCH)
 	if !ok {
 		t.Skip("当前平台没有发布资产")
@@ -130,6 +133,7 @@ func TestClientCheckFallsBackToWebWhenAPIRateLimited(t *testing.T) {
 }
 
 func TestClientCheckDoesNotFallBackOnNonRateLimitError(t *testing.T) {
+	allowTestURLs(t)
 	webCalled := false
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/latest", func(w http.ResponseWriter, _ *http.Request) {

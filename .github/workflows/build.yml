@@ -25,7 +25,7 @@ on:
           - macos-latest
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: build-${{ github.ref }}
@@ -140,7 +140,16 @@ jobs:
           if (Test-Path $target) {
             Write-Host "Using bundled $target"
           } else {
-            Invoke-WebRequest -Uri "https://raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/ChineseSimplified.isl" -OutFile $target
+            $commit = "6ef32198ef1f7b7b375cd4b6b90896c2a58eb4c2"
+            $expectedSha256 = "e0b0b350e2245f3c5e65586dfe43d574f6e7f06f2261149aba284954b3fc9a8d"
+            $tmp = Join-Path $env:RUNNER_TEMP "ChineseSimplified.isl"
+            Invoke-WebRequest -Uri "https://raw.githubusercontent.com/jrsoftware/issrc/$commit/Files/Languages/ChineseSimplified.isl" -OutFile $tmp
+            $actual = (Get-FileHash -Algorithm SHA256 -Path $tmp).Hash.ToLower()
+            if ($actual -ne $expectedSha256) {
+              Remove-Item -Force $tmp -ErrorAction SilentlyContinue
+              throw "ChineseSimplified.isl SHA256 mismatch: expected $expectedSha256, got $actual"
+            }
+            Move-Item -Force $tmp $target
           }
 
       - name: Build Installer with Inno Setup
@@ -148,7 +157,7 @@ jobs:
         env:
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
-          iscc /DMyAppVersion="$env:VERSION" build\installer.iss
+          iscc /DMyAppVersion="$env:VERSION" /DMyAppArch="${{ matrix.arch }}" build\installer.iss
           if ($LASTEXITCODE -ne 0) { throw "iscc failed: $LASTEXITCODE" }
           $setup = "build\Output\BailiDesk-Setup-$env:VERSION.exe"
           if (-not (Test-Path $setup)) { throw "installer not found: $setup" }
@@ -550,6 +559,8 @@ jobs:
     needs: [build-windows, build-macos, build-linux]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7

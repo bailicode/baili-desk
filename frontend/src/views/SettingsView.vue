@@ -512,6 +512,9 @@ async function onSave(): Promise<void> {
     try {
       const latest = await getSettings()
       form.workspaceName = latest.workspaceName ?? ''
+      if (latest.ai?.candidates) {
+        form.ai.candidates = latest.ai.candidates.map((c) => ({ ...c }))
+      }
     } catch {
       /* 忽略回读失败，保留当前表单值 */
     }

@@ -55,23 +55,54 @@ func (a *App) markTrendUpdatedToday() {
 // 每次调用先取消旧安排，因此保存设置后可立即按新分钟数重排。
 // N <= 0 表示关闭；定时器触发后不再自我重启，是否再采由当天记忆决定。
 func (a *App) startAutoRefresh() {
-	if a.autoRefreshTimer != nil {
-		a.autoRefreshTimer.Stop()
-		a.autoRefreshTimer = nil
-	}
+	a.stopAutoRefresh()
+	a.cfgMu.RLock()
 	mins := a.cfg.TrendShift.AutoRefreshMinutes
+	a.cfgMu.RUnlock()
 	if mins <= 0 {
 		return
 	}
-	a.autoRefreshTimer = time.AfterFunc(time.Duration(mins)*time.Minute, func() {
+	timer := time.AfterFunc(time.Duration(mins)*time.Minute, func() {
+		a.autoRefreshMu.Lock()
+		a.autoRefreshTimer = nil
+		a.autoRefreshMu.Unlock()
+		if a.rootContext().Err() != nil {
+			return
+		}
 		// 延迟期间可能已经手动「更新数据」成功，触发时再判一次
 		if a.trendUpdatedToday() {
 			a.log.Info().Msg("今日榜单数据已更新，跳过自动采集")
 			return
 		}
-		a.runAutoUpdate()
+		a.goBackground(func(ctx context.Context) {
+			a.runAutoUpdateCtx(ctx)
+		})
 	})
+	a.autoRefreshMu.Lock()
+	if a.rootContext().Err() != nil {
+		a.autoRefreshMu.Unlock()
+		timer.Stop()
+		return
+	}
+	a.autoRefreshTimer = timer
+	a.autoRefreshMu.Unlock()
 	a.log.Info().Int("minutes", mins).Msg("已安排启动后延迟自动采集")
+}
+
+func (a *App) stopAutoRefresh() {
+	a.autoRefreshMu.Lock()
+	timer := a.autoRefreshTimer
+	a.autoRefreshTimer = nil
+	a.autoRefreshMu.Unlock()
+	if timer != nil {
+		timer.Stop()
+	}
+}
+
+func (a *App) isAutoRefreshScheduled() bool {
+	a.autoRefreshMu.Lock()
+	defer a.autoRefreshMu.Unlock()
+	return a.autoRefreshTimer != nil
 }
 
 // AutoInterpretSummary 自动抓取后中文解读补全的结果摘要。
@@ -96,12 +127,27 @@ type TrendUpdatedEvent struct {
 // 全程 best-effort：开关关闭、AI 未启用、无密钥、库不可用或模型报错都只写日志，
 // 不改变采集成功/失败判定，也不回退当天更新记忆。
 func (a *App) autoFillInterpretations() *AutoInterpretSummary {
-	if a.cfg == nil || !a.cfg.TrendShift.AutoInterpretOnFetch {
+	return a.autoFillInterpretationsCtx(a.rootContext())
+}
+
+func (a *App) autoFillInterpretationsCtx(ctx context.Context) *AutoInterpretSummary {
+	if ctx.Err() != nil {
 		return nil
 	}
-	res, err := a.fillLatestSnapshotInterpretations()
+	a.cfgMu.RLock()
+	enabled := a.cfg != nil && a.cfg.TrendShift.AutoInterpretOnFetch
+	a.cfgMu.RUnlock()
+	if !enabled {
+		return nil
+	}
+	res, err := a.fillLatestSnapshotInterpretationsCtx(ctx)
 	if err != nil {
-		a.log.Warn().Err(err).Msg("自动补全中文解读已跳过")
+		if ctx.Err() == nil {
+			a.log.Warn().Err(err).Msg("自动补全中文解读已跳过")
+		}
+		return nil
+	}
+	if ctx.Err() != nil {
 		return nil
 	}
 	// 补全写的是 repo_profiles，而最新一天榜单读的是内存快照。
@@ -138,65 +184,77 @@ func (a *App) maybeStartInitialTrendFetch() bool {
 	// 先同步置位 Updating，保证紧随其后的 GetDashboard / GetTrendShiftMeta
 	// 不会闪现「暂无榜单数据」告警。
 	a.ts.SetUpdating(true)
-	if a.ctx != nil {
-		wailsruntime.EventsEmit(a.ctx, "trend:updating", true)
+	if ctx := a.wailsCtx(); ctx != nil {
+		wailsruntime.EventsEmit(ctx, "trend:updating", true)
 	}
 	a.log.Info().Msg("检测到首次使用且榜单库为空，开始后台自动采集初始榜单")
-	go a.runInitialTrendUpdate()
+	a.goBackground(func(bgCtx context.Context) {
+		a.runInitialTrendUpdateCtx(bgCtx)
+	})
 	return true
 }
 
 // runInitialTrendUpdate 执行首次安装空库时的后台初始化采集。
 func (a *App) runInitialTrendUpdate() {
+	a.runInitialTrendUpdateCtx(a.rootContext())
+}
+
+func (a *App) runInitialTrendUpdateCtx(bgCtx context.Context) {
 	res, skipped := func() (trendshift.UpdateResult, bool) {
 		a.trendUpdateMu.Lock()
 		defer a.trendUpdateMu.Unlock()
 
-		if a.ts == nil || !a.ts.IsEmpty() {
+		if bgCtx.Err() != nil || a.ts == nil || !a.ts.IsEmpty() {
 			if a.ts != nil {
 				a.ts.SetUpdating(false)
 			}
 			return trendshift.UpdateResult{}, true
 		}
 
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+		ctx, cancel := context.WithTimeout(bgCtx, 3*time.Minute)
 		defer cancel()
 		onLine := func(line string) {
-			if a.ctx != nil {
-				wailsruntime.EventsEmit(a.ctx, "trend:update:log", line)
+			if wctx := a.wailsCtx(); wctx != nil {
+				wailsruntime.EventsEmit(wctx, "trend:update:log", line)
 			}
 		}
 		r := a.ts.UpdateWithProgress(ctx, onLine)
-		if a.ctx != nil {
+		if wctx := a.wailsCtx(); wctx != nil {
 			final := "初始采集完成"
 			if !r.Success {
 				final = "初始采集失败：" + r.Error
 			}
-			wailsruntime.EventsEmit(a.ctx, "trend:update:log", final)
+			wailsruntime.EventsEmit(wctx, "trend:update:log", final)
 		}
-		if r.Success {
+		if r.Success && bgCtx.Err() == nil {
 			a.markTrendUpdatedToday()
 		}
 		return r, false
 	}()
 	if skipped {
-		if a.ctx != nil {
-			wailsruntime.EventsEmit(a.ctx, "trend:updating", false)
+		if wctx := a.wailsCtx(); wctx != nil && bgCtx.Err() == nil {
+			wailsruntime.EventsEmit(wctx, "trend:updating", false)
 			if a.ts != nil {
-				wailsruntime.EventsEmit(a.ctx, "trend:updated", TrendUpdatedEvent{Meta: a.ts.Meta()})
+				wailsruntime.EventsEmit(wctx, "trend:updated", TrendUpdatedEvent{Meta: a.ts.Meta()})
 			}
 		}
+		return
+	}
+	if bgCtx.Err() != nil {
 		return
 	}
 
 	var interpret *AutoInterpretSummary
 	if res.Success {
-		interpret = a.autoFillInterpretations()
+		interpret = a.autoFillInterpretationsCtx(bgCtx)
+		if bgCtx.Err() != nil {
+			return
+		}
 		res.Meta = a.ts.Meta()
 	}
-	if a.ctx != nil {
-		wailsruntime.EventsEmit(a.ctx, "trend:updating", false)
-		wailsruntime.EventsEmit(a.ctx, "trend:updated", TrendUpdatedEvent{
+	if wctx := a.wailsCtx(); wctx != nil {
+		wailsruntime.EventsEmit(wctx, "trend:updating", false)
+		wailsruntime.EventsEmit(wctx, "trend:updated", TrendUpdatedEvent{
 			Meta:          res.Meta,
 			AutoInterpret: interpret,
 		})
@@ -210,6 +268,10 @@ func (a *App) runInitialTrendUpdate() {
 
 // runAutoUpdate 执行一次后台更新并向前端广播事件。
 func (a *App) runAutoUpdate() {
+	a.runAutoUpdateCtx(a.rootContext())
+}
+
+func (a *App) runAutoUpdateCtx(bgCtx context.Context) {
 	// 与手动更新共用同一把锁：既避免并发写库，也保证「检查当天记忆」与「采集」
 	// 是一个原子段——两次触发不会同时通过检查后各采一遍。
 	// 锁只覆盖采集段：后续 AI 补全可能耗时数分钟，不能一直占着锁挡住手动更新。
@@ -217,35 +279,40 @@ func (a *App) runAutoUpdate() {
 		a.trendUpdateMu.Lock()
 		defer a.trendUpdateMu.Unlock()
 
-		if a.ts == nil || a.trendUpdatedToday() {
-			a.log.Info().Msg("今日榜单数据已更新，跳过自动采集")
+		if bgCtx.Err() != nil || a.ts == nil || a.trendUpdatedToday() {
+			if bgCtx.Err() == nil {
+				a.log.Info().Msg("今日榜单数据已更新，跳过自动采集")
+			}
 			return trendshift.UpdateResult{}, true
 		}
 
-		if a.ctx != nil {
-			wailsruntime.EventsEmit(a.ctx, "trend:updating", true)
+		if wctx := a.wailsCtx(); wctx != nil {
+			wailsruntime.EventsEmit(wctx, "trend:updating", true)
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		ctx, cancel := context.WithTimeout(bgCtx, 10*time.Minute)
 		defer cancel()
 		r := a.ts.Update(ctx)
-		if r.Success {
+		if r.Success && bgCtx.Err() == nil {
 			a.markTrendUpdatedToday()
 		}
 		return r, false
 	}()
-	if skipped {
+	if skipped || bgCtx.Err() != nil {
 		return
 	}
 
 	var interpret *AutoInterpretSummary
 	if res.Success {
-		interpret = a.autoFillInterpretations()
+		interpret = a.autoFillInterpretationsCtx(bgCtx)
+		if bgCtx.Err() != nil {
+			return
+		}
 		res.Meta = a.ts.Meta()
 	}
-	if a.ctx != nil {
-		wailsruntime.EventsEmit(a.ctx, "trend:updating", false)
+	if wctx := a.wailsCtx(); wctx != nil {
+		wailsruntime.EventsEmit(wctx, "trend:updating", false)
 		// 通知前端数据已刷新（无论成功与否都广播，便于前端重新拉取并提示）
-		wailsruntime.EventsEmit(a.ctx, "trend:updated", TrendUpdatedEvent{
+		wailsruntime.EventsEmit(wctx, "trend:updated", TrendUpdatedEvent{
 			Meta:          res.Meta,
 			AutoInterpret: interpret,
 		})

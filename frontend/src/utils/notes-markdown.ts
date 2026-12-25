@@ -1,5 +1,7 @@
 import MarkdownIt from 'markdown-it'
 
+import { isAllowedMarkdownLink } from '@/utils/html'
+
 type MarkdownItInstance = InstanceType<typeof MarkdownIt>
 
 let sharedMd: MarkdownItInstance | null = null
@@ -13,6 +15,7 @@ export function getNotesMarkdown(copyLabel: string): MarkdownItInstance {
   activeCopyLabel = copyLabel
   if (!sharedMd) {
     const md = new MarkdownIt({ html: false, linkify: true, breaks: true })
+    md.validateLink = (url: string) => isAllowedMarkdownLink(url, true)
 
     md.renderer.rules.heading_open = (tokens, idx, options, _env, self) => {
       const token = tokens[idx]
