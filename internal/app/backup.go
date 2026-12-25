@@ -161,13 +161,61 @@ func (a *App) BackupSelectAndInspect() (*backup.InspectResult, error) {
 		a.log.Warn().Err(err).Str("zip", picked).Msg("备份包校验未通过")
 		return nil, err
 	}
+	a.allowBackupZipPath(picked)
 	return res, nil
+}
+
+func (a *App) allowBackupZipPath(p string) {
+	abs, err := filepath.Abs(strings.TrimSpace(p))
+	if err != nil {
+		return
+	}
+	abs = filepath.Clean(abs)
+	a.backupAllowedMu.Lock()
+	if a.backupAllowedPaths == nil {
+		a.backupAllowedPaths = make(map[string]struct{})
+	}
+	a.backupAllowedPaths[abs] = struct{}{}
+	a.backupAllowedMu.Unlock()
+}
+
+func (a *App) isAllowedRestoreZipPath(p string) (string, error) {
+	trimmed := strings.TrimSpace(p)
+	if trimmed == "" {
+		return "", fmt.Errorf("未指定备份文件路径")
+	}
+	if strings.HasPrefix(trimmed, `\\`) || strings.HasPrefix(trimmed, `//`) {
+		return "", fmt.Errorf("不允许从网络共享路径（UNC）恢复备份")
+	}
+	absTarget, err := filepath.Abs(trimmed)
+	if err != nil {
+		return "", fmt.Errorf("解析备份路径失败: %w", err)
+	}
+	absTarget = filepath.Clean(absTarget)
+	if !strings.HasSuffix(strings.ToLower(absTarget), ".zip") {
+		return "", fmt.Errorf("仅允许恢复 .zip 格式的备份包")
+	}
+	a.backupAllowedMu.Lock()
+	_, pickedOK := a.backupAllowedPaths[absTarget]
+	a.backupAllowedMu.Unlock()
+	if pickedOK {
+		return absTarget, nil
+	}
+	if backupsDir, err := filepath.Abs(userdir.BackupsDir()); err == nil {
+		if rel, err := filepath.Rel(filepath.Clean(backupsDir), absTarget); err == nil {
+			if rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel) {
+				return absTarget, nil
+			}
+		}
+	}
+	return "", fmt.Errorf("请先通过「选择备份包」对话框选取要恢复的备份文件")
 }
 
 // BackupStageRestore 校验指定备份包、生成恢复前安全快照，并暂存待下次启动应用。
 func (a *App) BackupStageRestore(zipPath string) (*backup.PendingInfo, error) {
-	if strings.TrimSpace(zipPath) == "" {
-		return nil, fmt.Errorf("未指定备份文件路径")
+	cleanPath, err := a.isAllowedRestoreZipPath(zipPath)
+	if err != nil {
+		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
@@ -177,7 +225,7 @@ func (a *App) BackupStageRestore(zipPath string) (*backup.PendingInfo, error) {
 		cfgPath = userdir.ConfigPath()
 	}
 
-	pending, err := backup.StageRestore(ctx, zipPath, backup.StageOptions{
+	pending, err := backup.StageRestore(ctx, cleanPath, backup.StageOptions{
 		UserDir:          userdir.Dir(),
 		StagingDir:       userdir.RestoreStagingDir(),
 		BackupsDir:       userdir.BackupsDir(),

@@ -323,3 +323,84 @@ func TestUpdateWithProgressNetworkErrorOnEmptyDB(t *testing.T) {
 		t.Fatal("应回调进度日志")
 	}
 }
+
+func TestNewLoadsMetaLazilyAndDashboardSummaryMatches(t *testing.T) {
+	db := openTestTrendDB(t)
+	defer db.Close()
+
+	rows := []trendstore.SnapshotRow{
+		{Source: "daily", SnapshotDate: "2026-01-01", Rank: 1, Repo: "o/a", RepoURL: "https://github.com/o/a", Stars: i64(100), Language: strPtr("Go"), LicenseName: strPtr("MIT"), Tags: []string{"go", "cli"}},
+		{Source: "daily", SnapshotDate: "2026-01-02", Rank: 1, Repo: "o/a", RepoURL: "https://github.com/o/a", Stars: i64(120), Language: strPtr("Go"), LicenseName: strPtr("MIT"), Tags: []string{"go", "cli"}},
+		{Source: "daily", SnapshotDate: "2026-01-02", Rank: 2, Repo: "o/b", RepoURL: "https://github.com/o/b", Stars: i64(80), Language: strPtr("Rust"), LicenseName: strPtr("Apache-2.0"), Tags: []string{"rust"}},
+	}
+	if _, err := trendstore.UpsertSnapshots(db, rows); err != nil {
+		t.Fatalf("写入快照失败: %v", err)
+	}
+	if err := trendstore.SetProfileZH(db, "o/a", "中文", "解决", time.Now()); err != nil {
+		t.Fatalf("写入解读失败: %v", err)
+	}
+
+	s := New(db)
+	if s.snap != nil {
+		t.Fatal("New 必须采用轻量 Meta 加载，不应立即持有完整快照")
+	}
+	lazyMeta := s.Meta()
+
+	agg, err := s.DashboardSummary()
+	if err != nil {
+		t.Fatalf("DashboardSummary 失败: %v", err)
+	}
+	if s.snap != nil {
+		t.Fatal("DashboardSummary 不应触发完整快照加载")
+	}
+	if agg.NewCount != 1 {
+		t.Fatalf("latest day new count expected 1 (o/b), got %d", agg.NewCount)
+	}
+	if agg.Languages["Go"] != 1 || agg.Languages["Rust"] != 1 {
+		t.Fatalf("unexpected languages: %+v", agg.Languages)
+	}
+	if agg.Tags["go"] != 1 || agg.Tags["cli"] != 1 || agg.Tags["rust"] != 1 {
+		t.Fatalf("unexpected tags: %+v", agg.Tags)
+	}
+	if agg.Daily["2026-01-01"] != 1 || agg.Daily["2026-01-02"] != 2 {
+		t.Fatalf("unexpected daily counts: %+v", agg.Daily)
+	}
+
+	if err := s.Refresh(); err != nil {
+		t.Fatalf("Refresh 失败: %v", err)
+	}
+	fullMeta := s.Meta()
+	if lazyMeta.TotalRepos != fullMeta.TotalRepos ||
+		lazyMeta.TotalRows != fullMeta.TotalRows ||
+		lazyMeta.ProfiledZh != fullMeta.ProfiledZh ||
+		lazyMeta.LatestDate != fullMeta.LatestDate ||
+		len(lazyMeta.Boards) != len(fullMeta.Boards) ||
+		lazyMeta.Boards[0].Count != fullMeta.Boards[0].Count {
+		t.Fatalf("lazyMeta 与 fullMeta 不一致:\nlazy=%+v\nfull=%+v", lazyMeta, fullMeta)
+	}
+}
+
+func TestSqlListViewUsesCompositeIndex(t *testing.T) {
+	db := openTestTrendDB(t)
+	defer db.Close()
+
+	rows, err := db.Query("EXPLAIN QUERY PLAN "+sqlListView, "daily", "2026-01-02", "daily", "2026-01-02", "daily", "2026-01-02")
+	if err != nil {
+		t.Fatalf("EXPLAIN QUERY PLAN failed: %v", err)
+	}
+	defer rows.Close()
+
+	var plans []string
+	for rows.Next() {
+		var id, parent, notused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &notused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		plans = append(plans, detail)
+	}
+	joined := strings.Join(plans, "\n")
+	if !strings.Contains(joined, "idx_snap_source_repo_date") {
+		t.Fatalf("sqlListView should use idx_snap_source_repo_date, got plan:\n%s", joined)
+	}
+}

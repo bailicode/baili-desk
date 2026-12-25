@@ -149,6 +149,21 @@ type Totals struct {
 	VramPercent        float64 `json:"vramPercent"`
 }
 
+// HostSummary is an O(1) host-level CPU/memory/GPU summary collected without
+// enumerating individual OS processes.
+type HostSummary struct {
+	Available        bool       `json:"available"`
+	Warming          bool       `json:"warming"`
+	Message          string     `json:"message"`
+	GeneratedAt      string     `json:"generatedAt"`
+	LogicalCPUs      int        `json:"logicalCpus"`
+	CPUPercent       float64    `json:"cpuPercent"`
+	MemoryBytes      uint64     `json:"memoryBytes"`
+	TotalMemoryBytes uint64     `json:"totalMemoryBytes"`
+	MemoryPercent    float64    `json:"memoryPercent"`
+	GPU              GPUContext `json:"-"`
+}
+
 // Snapshot 一次完整查询结果。
 type Snapshot struct {
 	GeneratedAt string   `json:"generatedAt"`

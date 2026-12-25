@@ -328,6 +328,10 @@ func (s *Service) List(opts ...ListOptions) ([]Task, error) {
 		query += " WHERE " + strings.Join(where, " AND ")
 	}
 	query += " ORDER BY parent_id, order_no DESC, created_at DESC, id DESC"
+	if q.Limit > 0 {
+		query += " LIMIT ?"
+		args = append(args, q.Limit)
+	}
 
 	rows, err := s.db.Query(query, args...)
 	if err != nil {

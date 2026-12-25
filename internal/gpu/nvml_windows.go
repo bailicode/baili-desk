@@ -4,6 +4,8 @@ package gpu
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"sync"
 	"unsafe"
 
@@ -45,19 +47,47 @@ type nvmlReader struct {
 	name        string
 }
 
+// resolveNVMLFallbackPaths returns absolute, trusted fallback paths for nvml.dll
+// (never bare relative filenames, which would allow DLL search-order hijacking).
+func resolveNVMLFallbackPaths(sysRoot, progFiles string) []string {
+	if sysRoot == "" {
+		sysRoot = `C:\Windows`
+	}
+	if progFiles == "" {
+		progFiles = `C:\Program Files`
+	}
+	candidates := []string{
+		filepath.Join(sysRoot, "System32", "nvml.dll"),
+		filepath.Join(progFiles, "NVIDIA Corporation", "NVSMI", "nvml.dll"),
+	}
+	out := make([]string, 0, len(candidates))
+	for _, p := range candidates {
+		if filepath.IsAbs(p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func nvmlCandidateLoaders() []*windows.LazyDLL {
+	loaders := []*windows.LazyDLL{
+		// LOAD_LIBRARY_SEARCH_SYSTEM32 via NewLazySystemDLL prevents loading a
+		// hijacked nvml.dll placed beside BailiDesk.exe (e.g. in Downloads/).
+		windows.NewLazySystemDLL("nvml.dll"),
+	}
+	for _, path := range resolveNVMLFallbackPaths(os.Getenv("SystemRoot"), os.Getenv("ProgramFiles")) {
+		loaders = append(loaders, windows.NewLazyDLL(path))
+	}
+	return loaders
+}
+
 func (n *nvmlReader) initLocked() bool {
 	if n.probed {
 		return n.inited
 	}
 	n.probed = true
 
-	candidates := []string{
-		"nvml.dll",
-		`C:\Windows\System32\nvml.dll`,
-		`C:\Program Files\NVIDIA Corporation\NVSMI\nvml.dll`,
-	}
-	for _, path := range candidates {
-		dll := windows.NewLazyDLL(path)
+	for _, dll := range nvmlCandidateLoaders() {
 		if err := dll.Load(); err != nil {
 			continue
 		}

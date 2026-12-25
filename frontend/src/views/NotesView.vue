@@ -45,6 +45,7 @@ import { useNavigationStore } from '@/stores/navigation'
 import { useTabsStore } from '@/stores/tabs'
 import { useWorkbenchHandoffStore } from '@/stores/workbenchHandoff'
 import type { Note, NoteSummary } from '@/types/notes'
+import { bytesToBase64 } from '@/utils/base64'
 import { copyText } from '@/utils/clipboard'
 import { isImeComposing } from '@/utils/ime'
 import { filterSlashCommands, noteReadingMetrics } from '@/utils/note-helpers'
@@ -125,7 +126,39 @@ const canvasScrollEl = ref<HTMLElement | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null
+let previewTimer: ReturnType<typeof setTimeout> | null = null
+let searchTimer: ReturnType<typeof setTimeout> | null = null
+let listSeq = 0
 let loadingNote = false
+
+const previewBody = ref(body.value)
+
+function clearPreviewTimer(): void {
+  if (previewTimer) {
+    clearTimeout(previewTimer)
+    previewTimer = null
+  }
+}
+
+function clearSearchTimer(): void {
+  if (searchTimer) {
+    clearTimeout(searchTimer)
+    searchTimer = null
+  }
+}
+
+function syncPreviewNow(): void {
+  clearPreviewTimer()
+  previewBody.value = body.value
+}
+
+function schedulePreviewSync(): void {
+  clearPreviewTimer()
+  previewTimer = setTimeout(() => {
+    previewTimer = null
+    previewBody.value = body.value
+  }, 150)
+}
 
 const previewAssetResolver = ref<((html: string) => string) | null>(null)
 if (!isWailsRuntime()) {
@@ -135,8 +168,8 @@ if (!isWailsRuntime()) {
 }
 
 const previewHtml = computed(() => {
-  if (!note.value) return ''
-  const raw = getNotesMarkdown(t('notes.code.copy')).render(body.value)
+  if (!note.value || viewMode.value === 'edit') return ''
+  const raw = getNotesMarkdown(t('notes.code.copy')).render(previewBody.value)
   const rewritten = rewriteAssetUrls(raw, assetPrefix.value)
   const withAssets = isWailsRuntime()
     ? rewritten
@@ -183,14 +216,20 @@ function autoResizeTitle(): void {
 // 持久化与列表管理
 // ---------------------------------------------------------------------------
 async function loadList(): Promise<void> {
+  const seq = ++listSeq
+  const q = keyword.value
+  const tag = activeTag.value
   try {
-    list.value = await noteList({ query: keyword.value, tag: activeTag.value })
-    if (!keyword.value.trim() && !activeTag.value) {
+    const items = await noteList({ query: q, tag })
+    if (seq !== listSeq) return
+    list.value = items
+    if (!q.trim() && !tag) {
       const set = new Set<string>()
-      for (const item of list.value) for (const tag of item.tags) set.add(tag)
+      for (const item of list.value) for (const itemTag of item.tags) set.add(itemTag)
       allTagsSnapshot.value = Array.from(set).sort()
     }
   } catch (err) {
+    if (seq !== listSeq) return
     ElMessage.error(
       t('notes.err.loadList', { error: err instanceof Error ? err.message : String(err) }),
     )
@@ -209,6 +248,7 @@ async function selectNote(id: number): Promise<void> {
     note.value = n
     title.value = n.title === '无标题笔记' && !n.body ? '' : n.title
     body.value = n.body
+    syncPreviewNow()
     tags.value = [...n.tags]
     saveState.value = 'idle'
     await nextTick()
@@ -407,12 +447,12 @@ function onPreviewClick(event: MouseEvent): void {
     return
   }
 
-  // 3. 安全外链交给系统浏览器
+  // 3. 拦截全部链接点击（fail-closed），仅放行安全 http/https 外链交给系统浏览器
   const anchor = event.target.closest('a[href]')
   if (!anchor) return
+  event.preventDefault()
   const href = anchor.getAttribute('href') || ''
   if (!isSafeExternalUrl(href)) return
-  event.preventDefault()
   void openExternal(href).catch((err) => {
     ElMessage.error(
       t('notes.err.openLink', { error: err instanceof Error ? err.message : String(err) }),
@@ -901,11 +941,9 @@ async function importImage(blob: Blob, extHint: string): Promise<void> {
   }
   const ext = extHint || blob.type.split('/')[1] || 'png'
   const buffer = await blob.arrayBuffer()
-  let binary = ''
-  const bytes = new Uint8Array(buffer)
-  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i])
+  const encoded = bytesToBase64(new Uint8Array(buffer))
   try {
-    const refPath = await noteSaveAsset(btoa(binary), ext)
+    const refPath = await noteSaveAsset(encoded, ext)
     insertAtCursor(`![${t('notes.editor.imageAlt')}](${refPath})`)
     ElMessage.success(t('notes.toast.imageInserted'))
   } catch (err) {
@@ -970,6 +1008,7 @@ function syncDraftStore(): void {
 }
 
 watch(body, () => {
+  if (viewMode.value !== 'edit') schedulePreviewSync()
   scheduleSave()
   syncDraftStore()
 })
@@ -986,13 +1025,23 @@ watch(
   },
   { deep: true },
 )
-watch([keyword, activeTag], () => {
+watch(activeTag, () => {
   syncDraftStore()
+  clearSearchTimer()
   void loadList()
+})
+watch(keyword, () => {
+  syncDraftStore()
+  clearSearchTimer()
+  searchTimer = setTimeout(() => {
+    searchTimer = null
+    void loadList()
+  }, 220)
 })
 watch(sidebarOpen, (v) => writeStorage(SIDEBAR_OPEN_KEY, v ? '1' : '0'))
 watch(viewMode, (v) => {
   writeStorage(VIEW_MODE_KEY, v)
+  if (v !== 'edit') syncPreviewNow()
   closeFloatingMenus()
 })
 watch(fullWidth, (v) => writeStorage(FULL_WIDTH_KEY, v ? '1' : '0'))
@@ -1059,6 +1108,8 @@ onActivated(() => {
 })
 
 onDeactivated(() => {
+  clearPreviewTimer()
+  clearSearchTimer()
   closeFloatingMenus()
   syncDraftStore()
   flushSave()
@@ -1073,6 +1124,8 @@ watch(
 )
 
 onBeforeUnmount(() => {
+  clearPreviewTimer()
+  clearSearchTimer()
   closeFloatingMenus()
   syncDraftStore()
   flushSave()

@@ -18,11 +18,16 @@ func install(ctx context.Context, req InstallRequest) (InstallResult, error) {
 	if !strings.HasSuffix(strings.ToLower(req.DownloadPath), ".dmg") {
 		return InstallResult{}, fmt.Errorf("macOS 更新包必须是 .dmg 镜像")
 	}
-	mount, err := attachDMG(ctx, req.DownloadPath)
+	mount, mountParent, err := attachDMG(ctx, req.UpdatesDir, req.DownloadPath)
 	if err != nil {
 		return InstallResult{}, err
 	}
-	defer detachDMG(mount)
+	defer func() {
+		detachDMG(mount)
+		if mountParent != "" {
+			_ = os.RemoveAll(mountParent)
+		}
+	}()
 
 	src := filepath.Join(mount, "BailiDesk.app")
 	st, err := os.Stat(src)
@@ -70,17 +75,26 @@ func install(ctx context.Context, req InstallRequest) (InstallResult, error) {
 	}, nil
 }
 
-func attachDMG(ctx context.Context, path string) (string, error) {
-	out, err := runCommand(ctx, "hdiutil", "attach", "-nobrowse", "-noautoopen", path)
+func attachDMG(ctx context.Context, updatesDir, path string) (string, string, error) {
+	if err := os.MkdirAll(updatesDir, 0o700); err != nil {
+		return "", "", fmt.Errorf("创建更新目录失败: %w", err)
+	}
+	mountParent, err := os.MkdirTemp(updatesDir, ".dmg-mount-*")
 	if err != nil {
-		return "", fmt.Errorf("挂载 DMG 失败: %w", err)
+		return "", "", fmt.Errorf("创建 DMG 挂载目录失败: %w", err)
 	}
-	for _, line := range strings.Split(out, "\n") {
-		if idx := strings.Index(line, "/Volumes/"); idx >= 0 {
-			return strings.TrimSpace(line[idx:]), nil
-		}
+	_ = os.Chmod(mountParent, 0o700)
+	out, err := runCommand(ctx, "hdiutil", "attach", "-plist", "-readonly", "-nobrowse", "-noautoopen", "-mountrandom", mountParent, "--", path)
+	if err != nil {
+		_ = os.RemoveAll(mountParent)
+		return "", "", fmt.Errorf("挂载 DMG 失败: %w", err)
 	}
-	return "", fmt.Errorf("无法从 hdiutil 输出中确定挂载点")
+	mount, err := parseHDIUtilPlistMountPoint([]byte(out))
+	if err != nil {
+		_ = os.RemoveAll(mountParent)
+		return "", "", err
+	}
+	return mount, mountParent, nil
 }
 
 func detachDMG(mount string) {

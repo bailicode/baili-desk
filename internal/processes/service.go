@@ -44,6 +44,8 @@ type Service struct {
 	prev   map[int]float64
 	prevAt time.Time
 
+	summarySampler systemSummarySampler
+
 	last    Snapshot
 	lastAt  time.Time
 	hasLast bool
@@ -97,6 +99,14 @@ func (s *Service) Close() error {
 // archived per-app histories (invoked when the Process monitor tab is closed).
 func (s *Service) ClearMonitorHistory() {
 	s.clearMonitorHistory()
+}
+
+// SampleSummary returns an O(1) host CPU/memory summary without enumerating
+// individual processes. It does not overwrite LastSnapshot().
+func (s *Service) SampleSummary(gpu GPUContext) HostSummary {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.summarySampler.sample(gpu)
 }
 
 // LastSnapshot returns the most recent cached process snapshot without sampling.

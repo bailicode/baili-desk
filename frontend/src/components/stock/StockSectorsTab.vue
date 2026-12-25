@@ -17,6 +17,7 @@ import { loadSectorStocks } from '@/api/stockMarket'
 import EChart from '@/components/baili-desk/EChart.vue'
 import type { SectorItem, SectorOverview, SectorType, StockRow } from '@/types/stockMarket'
 import { useChartColors } from '@/utils/chartColors'
+import { escapeHtml } from '@/utils/html'
 import {
   changeColor,
   changeTone,
@@ -212,10 +213,10 @@ const treemapOption = computed<EChartsCoreOption | null>(() => {
         const pctColor = sec.changePct > 0 ? c.danger : sec.changePct < 0 ? c.emerald : c.label
         const flowColor = sec.netInflow > 0 ? c.danger : sec.netInflow < 0 ? c.emerald : c.label
         const leadLine = sec.leadName
-          ? `<div>领涨股：<b>${sec.leadName}</b> (${formatSignedPct(sec.leadChangePct)})</div>`
+          ? `<div>领涨股：<b>${escapeHtml(sec.leadName)}</b> (${formatSignedPct(sec.leadChangePct)})</div>`
           : ''
         return `<div style="min-width:170px;line-height:1.6">
-          <div style="font-weight:650;color:${c.strong};margin-bottom:4px">${sec.name} · ${sec.stockCount} 只</div>
+          <div style="font-weight:650;color:${c.strong};margin-bottom:4px">${escapeHtml(sec.name)} · ${sec.stockCount} 只</div>
           <div>涨跌幅：<b style="color:${pctColor}">${formatSignedPct(sec.changePct)}</b></div>
           <div>主力净流入：<b style="color:${flowColor}">${formatSignedAmount(sec.netInflow)}</b> (${formatSignedPct(sec.netInflowRatio)})</div>
           <div>成交额：<b>${formatAmount(sec.amount)}</b> · 换手 ${sec.turnover.toFixed(2)}%</div>

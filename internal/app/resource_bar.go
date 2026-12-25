@@ -257,46 +257,53 @@ func (a *App) sampleTelemetryFrame(now time.Time, caps telemetry.Cap, visible bo
 		gpuCtx.Message = "GPU 服务未初始化"
 	}
 
-	var procSnap processes.Snapshot
-	if a.procs != nil {
-		procSnap = a.procs.Snapshot(gpuCtx)
+	needFullProcs := caps&(telemetry.CapProcDetail|telemetry.CapProcMonitor|telemetry.CapGPUMonitor) != 0
+	var r DashboardResources
+	if !needFullProcs && a.procs != nil {
+		sum := a.procs.SampleSummary(gpuCtx)
+		r = a.dashboardResourcesFromSummary(sum)
 	} else {
-		procSnap = processes.Snapshot{
-			GeneratedAt: now.Format("2006-01-02 15:04:05"),
-			Apps:        []processes.AppRow{},
-			Message:     "进程采集服务未初始化",
+		var procSnap processes.Snapshot
+		if a.procs != nil {
+			procSnap = a.procs.Snapshot(gpuCtx)
+		} else {
+			procSnap = processes.Snapshot{
+				GeneratedAt: now.Format("2006-01-02 15:04:05"),
+				Apps:        []processes.AppRow{},
+				Message:     "进程采集服务未初始化",
+			}
 		}
-	}
 
-	// Drive active monitors from this single shared frame (zero extra goroutines or re-sampling).
-	if a.gpu != nil && a.gpu.IsMonitorActive() {
-		a.gpu.TickExternalMonitor(now, gpuSnap, func(pid int) gpu.MonitorProc {
-			for i := range procSnap.Apps {
-				for _, d := range procSnap.Apps[i].Processes {
-					if d.PID == pid {
-						return gpu.MonitorProc{
-							Name:        procSnap.Apps[i].Name,
-							CPUPercent:  d.CPUPercent,
-							MemoryBytes: d.MemoryBytes,
-							Present:     true,
+		// Drive active monitors from this single shared frame (zero extra goroutines or re-sampling).
+		if a.gpu != nil && a.gpu.IsMonitorActive() {
+			a.gpu.TickExternalMonitor(now, gpuSnap, func(pid int) gpu.MonitorProc {
+				for i := range procSnap.Apps {
+					for _, d := range procSnap.Apps[i].Processes {
+						if d.PID == pid {
+							return gpu.MonitorProc{
+								Name:        procSnap.Apps[i].Name,
+								CPUPercent:  d.CPUPercent,
+								MemoryBytes: d.MemoryBytes,
+								Present:     true,
+							}
 						}
 					}
 				}
-			}
-			return gpu.MonitorProc{}
-		})
-	}
-	if a.procs != nil && a.procs.IsMonitorActive() {
-		a.procs.TickExternalMonitor(now, procSnap)
+				return gpu.MonitorProc{}
+			})
+		}
+		if a.procs != nil && a.procs.IsMonitorActive() {
+			a.procs.TickExternalMonitor(now, procSnap)
+		}
+		r = a.dashboardResources(procSnap)
 	}
 
-	r := a.dashboardResources(procSnap)
 	a.resourceCacheMu.Lock()
 	a.resourceCache = r
 	a.resourceCacheMu.Unlock()
 
 	cfg := a.getResourceBarSettings()
-	if visible || cfg.TaskbarMetric != MetricNone {
+	if cfg.TaskbarMetric != MetricNone {
 		a.ensureTaskbar()
 		a.taskbarMu.Lock()
 		tb := a.taskbar

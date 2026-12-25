@@ -25,6 +25,38 @@ func (a *App) currentActiveView() string {
 	return a.activeView
 }
 
+func (a *App) isWindowVisible() bool {
+	a.activeViewMu.RLock()
+	defer a.activeViewMu.RUnlock()
+	if !a.windowVisibleSet {
+		return true
+	}
+	return a.windowVisible
+}
+
+func (a *App) setWindowVisibleState(visible bool) {
+	a.activeViewMu.Lock()
+	a.windowVisible = visible
+	a.windowVisibleSet = true
+	a.activeViewMu.Unlock()
+}
+
+func (a *App) runTrimSelf() {
+	if a.trimSelfFn != nil {
+		a.trimSelfFn()
+		return
+	}
+	winui.TrimProcessWorkingSet()
+}
+
+func (a *App) runTrimTree() {
+	if a.trimTreeFn != nil {
+		_ = a.trimTreeFn()
+		return
+	}
+	winui.TrimAppProcessTree()
+}
+
 func (a *App) scheduleStartupMemoryTrim() {
 	a.memTrimMu.Lock()
 	defer a.memTrimMu.Unlock()
@@ -43,6 +75,9 @@ func (a *App) scheduleStartupMemoryTrim() {
 }
 
 func (a *App) scheduleProcessTreeTrim() {
+	if a.isWindowVisible() {
+		return
+	}
 	now := time.Now()
 	a.memTrimMu.Lock()
 	if a.treeTrimTimer != nil {
@@ -56,9 +91,16 @@ func (a *App) scheduleProcessTreeTrim() {
 	a.treeTrimTimer = time.AfterFunc(memTreeTrimDelay, func() {
 		a.memTrimMu.Lock()
 		a.treeTrimTimer = nil
+		a.memTrimMu.Unlock()
+		// Re-check visibility when the delayed timer fires so restoring the
+		// window aborts working-set eviction and avoids foreground page-fault jank.
+		if a.isWindowVisible() {
+			return
+		}
+		a.memTrimMu.Lock()
 		a.lastTreeTrimAt = time.Now()
 		a.memTrimMu.Unlock()
-		winui.TrimAppProcessTree()
+		a.runTrimTree()
 	})
 	a.memTrimMu.Unlock()
 }
@@ -79,6 +121,7 @@ func (a *App) stopMemoryTimers() {
 // NotifyWindowVisible informs backend services (TelemetryHub and HealthService)
 // whether the main window is currently visible so background loops can throttle.
 func (a *App) NotifyWindowVisible(visible bool) {
+	a.setWindowVisibleState(visible)
 	if a.telemetryHub != nil {
 		a.telemetryHub.SetWindowVisible(visible)
 	}
@@ -94,6 +137,8 @@ func (a *App) SetActiveView(viewKey string, windowVisible bool) {
 	trimmed := strings.TrimSpace(viewKey)
 	a.activeViewMu.Lock()
 	a.activeView = trimmed
+	a.windowVisible = windowVisible
+	a.windowVisibleSet = true
 	a.activeViewMu.Unlock()
 
 	if a.telemetryHub != nil {
@@ -119,6 +164,7 @@ func (a *App) SetActiveView(viewKey string, windowVisible bool) {
 
 // ReleaseModuleMemory releases backend caches or inactive monitor archives when
 // frontend tabs are closed ("close") or hibernated ("hibernate").
+// Working-set eviction is strictly deferred until the window is hidden in tray.
 func (a *App) ReleaseModuleMemory(viewKeys []string, reason string) {
 	isClose := reason == "close"
 	for _, raw := range viewKeys {
@@ -156,13 +202,21 @@ func (a *App) ReleaseModuleMemory(viewKeys []string, reason string) {
 			}
 		}
 	}
+	if a.isWindowVisible() {
+		// Foreground tab close/hibernate: drop idle sockets and SQLite cache
+		// without forcing GC pauses or emptying active WebView2 working sets.
+		httpx.CloseIdleConnections()
+		if a.store != nil {
+			a.store.ShrinkMemory()
+		}
+		return
+	}
 	a.TriggerMemoryTrim(false)
 	a.scheduleProcessTreeTrim()
 }
 
 // TriggerMemoryTrim releases idle HTTP connections, shrinks SQLite caches, and
-// returns unused Go heap pages to the OS. When deep=true (tray hibernation), it
-// also gently trims the Go process working set on Windows.
+// (only while hidden in tray) runs GC/FreeOSMemory and trims OS working sets.
 func (a *App) TriggerMemoryTrim(deep bool) {
 	now := time.Now()
 	a.memTrimMu.Lock()
@@ -189,14 +243,17 @@ func (a *App) TriggerMemoryTrim(deep bool) {
 	if a.traffic != nil {
 		a.traffic.TrimInactiveHistory()
 	}
+	if a.isWindowVisible() {
+		return
+	}
 	runtime.GC()
 	debug.FreeOSMemory()
 	if deep {
 		a.memTrimMu.Lock()
 		a.lastTreeTrimAt = time.Now()
 		a.memTrimMu.Unlock()
-		winui.TrimAppProcessTree()
+		a.runTrimTree()
 	} else {
-		winui.TrimProcessWorkingSet()
+		a.runTrimSelf()
 	}
 }

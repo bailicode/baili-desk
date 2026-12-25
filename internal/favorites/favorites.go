@@ -280,6 +280,96 @@ func (s *Service) FillInterpretation(repo, descriptionZh, problemSolvedZh string
 	return nil
 }
 
+// InterpretationFill describes one repository's Chinese interpretation backfill.
+type InterpretationFill struct {
+	Repo            string
+	DescriptionZh   string
+	ProblemSolvedZh string
+}
+
+// FillInterpretationsBatch applies multiple interpretation backfills in a single transaction.
+func (s *Service) FillInterpretationsBatch(items []InterpretationFill) error {
+	if len(items) == 0 {
+		return nil
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("开启收藏回填事务失败: %w", err)
+	}
+	stmt, err := tx.Prepare(`
+		UPDATE favorites SET
+			description_zh = CASE
+				WHEN description_zh = '' AND ? <> '' THEN ? ELSE description_zh END,
+			problem_solved_zh = CASE
+				WHEN problem_solved_zh = '' AND ? <> '' THEN ? ELSE problem_solved_zh END
+		WHERE repo = ?`)
+	if err != nil {
+		_ = tx.Rollback()
+		return fmt.Errorf("准备收藏回填语句失败: %w", err)
+	}
+	defer func() { _ = stmt.Close() }()
+	for _, it := range items {
+		repo := strings.TrimSpace(it.Repo)
+		if repo == "" || (strings.TrimSpace(it.DescriptionZh) == "" && strings.TrimSpace(it.ProblemSolvedZh) == "") {
+			continue
+		}
+		if _, err := stmt.Exec(it.DescriptionZh, it.DescriptionZh, it.ProblemSolvedZh, it.ProblemSolvedZh, repo); err != nil {
+			_ = tx.Rollback()
+			return fmt.Errorf("回填收藏 %q 的中文解读失败: %w", repo, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("提交收藏回填事务失败: %w", err)
+	}
+	return nil
+}
+
+// Search performs a SQL-filtered LIKE search across favorite metadata with LIMIT.
+func (s *Service) Search(query string, limit int) ([]Favorite, error) {
+	q := strings.TrimSpace(query)
+	if q == "" {
+		return []Favorite{}, nil
+	}
+	if limit <= 0 {
+		limit = 5
+	}
+	esc := strings.ReplaceAll(q, `\`, `\\`)
+	esc = strings.ReplaceAll(esc, `%`, `\%`)
+	esc = strings.ReplaceAll(esc, `_`, `\_`)
+	like := "%" + esc + "%"
+	rows, err := s.db.Query(`
+		SELECT repo, source, repo_url, language, description, description_zh,
+		       problem_solved_zh, tags, stars, forks, score, note, created_at
+		FROM favorites
+		WHERE repo LIKE ? ESCAPE '\'
+		   OR description_zh LIKE ? ESCAPE '\'
+		   OR description LIKE ? ESCAPE '\'
+		   OR problem_solved_zh LIKE ? ESCAPE '\'
+		   OR note LIKE ? ESCAPE '\'
+		   OR language LIKE ? ESCAPE '\'
+		ORDER BY id DESC
+		LIMIT ?`, like, like, like, like, like, like, limit)
+	if err != nil {
+		return nil, fmt.Errorf("搜索收藏失败: %w", err)
+	}
+	defer rows.Close()
+
+	out := make([]Favorite, 0, limit)
+	for rows.Next() {
+		var f Favorite
+		var tagsJSON string
+		if err := rows.Scan(
+			&f.Repo, &f.Source, &f.RepoURL, &f.Language, &f.Description, &f.DescriptionZh,
+			&f.ProblemSolvedZh, &tagsJSON, &f.Stars, &f.Forks, &f.Score, &f.Note, &f.CreatedAt,
+		); err != nil {
+			return nil, fmt.Errorf("读取收藏搜索行失败: %w", err)
+		}
+		f.Tags = parseTags(tagsJSON)
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
 // parseTags 把 JSON 文本还原为字符串切片；任何异常都安全降级为空切片。
 func parseTags(s string) []string {
 	if s == "" {

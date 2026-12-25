@@ -23,7 +23,6 @@ import (
 	"github.com/bailicode/baili-desk/internal/modules"
 	"github.com/bailicode/baili-desk/internal/processes"
 	"github.com/bailicode/baili-desk/internal/traffic"
-	"github.com/bailicode/baili-desk/internal/trendshift"
 	"github.com/bailicode/baili-desk/internal/version"
 )
 
@@ -279,17 +278,19 @@ func (a *App) dashboardSystem() DashboardSystem {
 	runtime.ReadMemStats(&ms)
 
 	s := DashboardSystem{
-		Version:        v.Version,
-		Commit:         v.Commit,
-		BuildTime:      v.BuildTime,
-		GoVersion:      v.GoVersion,
-		Platform:       v.Platform,
-		Debug:          a.cfg.App.Debug,
-		Goroutines:     runtime.NumGoroutine(),
-		HeapAllocMB:    float64(ms.HeapAlloc) / bytesPerMB,
-		AutoRefreshMin: a.cfg.TrendShift.AutoRefreshMinutes,
-		AutoRefreshOn:  a.autoRefreshTimer != nil,
+		Version:     v.Version,
+		Commit:      v.Commit,
+		BuildTime:   v.BuildTime,
+		GoVersion:   v.GoVersion,
+		Platform:    v.Platform,
+		Goroutines:  runtime.NumGoroutine(),
+		HeapAllocMB: float64(ms.HeapAlloc) / bytesPerMB,
 	}
+	a.cfgMu.RLock()
+	s.AutoRefreshMin = a.cfg.TrendShift.AutoRefreshMinutes
+	s.Debug = a.cfg.App.Debug
+	a.cfgMu.RUnlock()
+	s.AutoRefreshOn = a.isAutoRefreshScheduled()
 	if !a.startedAt.IsZero() {
 		s.StartedAt = a.startedAt.Format("2006-01-02 15:04:05")
 		s.UptimeSec = int64(time.Since(a.startedAt).Seconds())
@@ -372,53 +373,19 @@ func (a *App) dashboardTrend(mods modules.Config) DashboardTrend {
 	out.ProfiledZh = m.ProfiledZh
 	out.Available = m.TotalRepos > 0 && strings.TrimSpace(m.LoadError) == ""
 
-	// 六榜最新一天的明细合并后在内存聚合。List 每次单独持读锁，期间若正好
-	// 发生 Refresh，各卡片可能来自相邻两个快照版本；仪表盘是概览级视图，可接受。
-	all := make([]trendshift.Item, 0, 256)
-	for _, b := range m.Boards {
-		res, err := a.ts.List(trendshift.ListOptions{Source: b.Source})
-		if err != nil {
-			continue
-		}
-		out.NewCount += res.NewCount
-		all = append(all, res.Items...)
+	// 直接走 SQLite 轻量聚合，避免仪表盘首屏触发完整 TrendShift 快照加载与丢弃。
+	agg, err := a.ts.DashboardSummary()
+	if err != nil {
+		return out
 	}
+	out.NewCount = agg.NewCount
+	out.Languages = topCounts(agg.Languages, 10, "其它")
+	out.Licenses = topCounts(agg.Licenses, 8, "其它")
+	out.Tags = topCounts(agg.Tags, 10, "其它")
 
-	languages := map[string]int64{}
-	licenses := map[string]int64{}
-	tags := map[string]int64{}
-	repoMax := map[string]DashboardRepo{}
-	for _, it := range all {
-		lang := strings.TrimSpace(it.Language)
-		if lang == "" {
-			lang = "未知"
-		}
-		languages[lang]++
-		lic := strings.TrimSpace(it.LicenseName)
-		if lic == "" {
-			lic = "未知"
-		}
-		licenses[lic]++
-		for _, t := range it.Tags {
-			if t = strings.TrimSpace(t); t != "" {
-				tags[t]++
-			}
-		}
-		if it.Repo != "" {
-			prev, ok := repoMax[it.Repo]
-			if !ok || it.Stars > prev.Stars {
-				repoMax[it.Repo] = DashboardRepo{Repo: it.Repo, Stars: it.Stars, Language: lang}
-			}
-		}
-	}
-
-	out.Languages = topCounts(languages, 10, "其它")
-	out.Licenses = topCounts(licenses, 8, "其它")
-	out.Tags = topCounts(tags, 10, "其它")
-
-	repos := make([]DashboardRepo, 0, len(repoMax))
-	for _, r := range repoMax {
-		repos = append(repos, r)
+	repos := make([]DashboardRepo, 0, len(agg.RepoMax))
+	for _, r := range agg.RepoMax {
+		repos = append(repos, DashboardRepo{Repo: r.Repo, Stars: r.Stars, Language: r.Language})
 	}
 	sort.Slice(repos, func(i, j int) bool { return repos[i].Stars > repos[j].Stars })
 	if len(repos) > 10 {
@@ -426,20 +393,8 @@ func (a *App) dashboardTrend(mods modules.Config) DashboardTrend {
 	}
 	out.TopRepos = repos
 
-	// 每日上榜条目总数：逐榜取日历再按日期累加。JSON 模式下每个榜只有最新一天，
-	// 累加后自然也只剩一天，无需额外的降级分支。
-	daily := map[string]int64{}
-	for _, b := range m.Boards {
-		days, err := a.ts.CalendarDays(b.Source)
-		if err != nil {
-			continue
-		}
-		for _, d := range days {
-			daily[d.Date] += int64(d.Count)
-		}
-	}
-	days := make([]DashboardCount, 0, len(daily))
-	for k, v := range daily {
+	days := make([]DashboardCount, 0, len(agg.Daily))
+	for k, v := range agg.Daily {
 		days = append(days, DashboardCount{Name: k, Value: v})
 	}
 	sort.Slice(days, func(i, j int) bool { return days[i].Name < days[j].Name })
@@ -452,9 +407,6 @@ func (a *App) dashboardTrend(mods modules.Config) DashboardTrend {
 	a.dashTrendCache = out
 	a.dashTrendValid = true
 	a.dashTrendMu.Unlock()
-	if !strings.HasPrefix(a.currentActiveView(), "trend-") {
-		a.ts.ReleaseSnapshot()
-	}
 	return out
 }
 
@@ -617,6 +569,54 @@ func (a *App) dashboardGPU(mods modules.Config) DashboardGPU {
 // 映像名推进 AI 补全队列，状态栏每 2 秒读一次缓存时不应触发后台 AI 请求。
 // Service.Snapshot 自带 900ms 节流与 CPU 差值基线，两个页面共用一份状态；
 // 前端只在页面可见时轮询，同一时刻只有一个页面在采集，不会互相抢基线。
+func (a *App) dashboardResourcesFromSummary(sum processes.HostSummary) DashboardResources {
+	out := DashboardResources{GeneratedAt: time.Now().Format("2006-01-02 15:04:05")}
+	if a.procs == nil {
+		out.Message = "进程采集服务未初始化"
+	} else {
+		out.Available = sum.Available
+		out.Message = sum.Message
+		out.Warming = sum.Warming
+		if sum.GeneratedAt != "" {
+			out.GeneratedAt = sum.GeneratedAt
+		}
+		out.CPUPercent = sum.CPUPercent
+		out.LogicalCpus = sum.LogicalCPUs
+		out.MemoryBytes = sum.MemoryBytes
+		out.TotalMemoryBytes = sum.TotalMemoryBytes
+		out.MemoryPercent = sum.MemoryPercent
+		out.GpuAvailable = sum.GPU.Available
+		out.DedicatedUsedBytes = sum.GPU.DedicatedUsedBytes
+		out.DedicatedTotalBytes = sum.GPU.DedicatedTotalBytes
+		if sum.GPU.DedicatedTotalBytes > 0 {
+			out.VramPercent = clampPercent(float64(sum.GPU.DedicatedUsedBytes) / float64(sum.GPU.DedicatedTotalBytes) * 100)
+		}
+	}
+	a.fillTrafficSummary(&out)
+	return out
+}
+
+func (a *App) fillTrafficSummary(out *DashboardResources) {
+	if a.traffic != nil {
+		ts := a.traffic.Summary()
+		out.TrafficAvailable = ts.Available
+		out.TrafficWarming = ts.Warming
+		out.RxBytesPerSec = ts.RxBytesPerSec
+		out.TxBytesPerSec = ts.TxBytesPerSec
+		out.SessionRxBytes = ts.SessionRxBytes
+		out.SessionTxBytes = ts.SessionTxBytes
+		out.LinkSpeedBps = ts.LinkSpeedBps
+		out.ActiveAdapters = ts.ActiveAdapters
+		out.PrimaryAdapter = ts.PrimaryAdapter
+		out.TrafficPercent = traffic.UtilizationPercent(
+			ts.RxBytesPerSec,
+			ts.TxBytesPerSec,
+			ts.LinkSpeedBps,
+			a.getResourceBarSettings().TrafficBandwidthMbps,
+		)
+	}
+}
+
 func (a *App) dashboardResources(snap processes.Snapshot) DashboardResources {
 	out := DashboardResources{GeneratedAt: time.Now().Format("2006-01-02 15:04:05")}
 	if a.procs == nil {
@@ -641,24 +641,7 @@ func (a *App) dashboardResources(snap processes.Snapshot) DashboardResources {
 		out.VramPercent = snap.Totals.VramPercent
 	}
 
-	if a.traffic != nil {
-		ts := a.traffic.Summary()
-		out.TrafficAvailable = ts.Available
-		out.TrafficWarming = ts.Warming
-		out.RxBytesPerSec = ts.RxBytesPerSec
-		out.TxBytesPerSec = ts.TxBytesPerSec
-		out.SessionRxBytes = ts.SessionRxBytes
-		out.SessionTxBytes = ts.SessionTxBytes
-		out.LinkSpeedBps = ts.LinkSpeedBps
-		out.ActiveAdapters = ts.ActiveAdapters
-		out.PrimaryAdapter = ts.PrimaryAdapter
-		out.TrafficPercent = traffic.UtilizationPercent(
-			ts.RxBytesPerSec,
-			ts.TxBytesPerSec,
-			ts.LinkSpeedBps,
-			a.getResourceBarSettings().TrafficBandwidthMbps,
-		)
-	}
+	a.fillTrafficSummary(&out)
 	return out
 }
 

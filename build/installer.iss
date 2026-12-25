@@ -6,6 +6,10 @@
   #define MyAppVersion "0.0.0-dev"
 #endif
 
+#ifndef MyAppArch
+  #define MyAppArch "amd64"
+#endif
+
 #define MyAppName "百里工作台"
 #define MyAppExeName "BailiDesk.exe"
 #define MyAppPublisher "百里觅码 (bailicode)"
@@ -15,6 +19,13 @@
 [Setup]
 AppId={{952195A1-D001-4EDC-9B88-5F6D88B0C9C0}
 AppName={#MyAppName}
+#if MyAppArch == "arm64"
+ArchitecturesAllowed=arm64
+ArchitecturesInstallIn64BitMode=arm64
+#else
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+#endif
 AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} {#MyAppVersion}
 AppPublisher={#MyAppPublisher}
@@ -64,8 +75,8 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupA
 ; 放行局域网子网入站（TCP/UDP），确保 DLNA 投屏时音箱能拉取本机音频流与 SSDP 响应
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""bailidesk DLNA"""; Flags: runhidden
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""BailiDesk DLNA"""; Flags: runhidden
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""BailiDesk DLNA"" dir=in action=allow program=""{app}\{#MyAppExeName}"" protocol=TCP remoteip=localsubnet profile=any enable=yes"; Flags: runhidden
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""BailiDesk DLNA"" dir=in action=allow program=""{app}\{#MyAppExeName}"" protocol=UDP remoteip=localsubnet profile=any enable=yes"; Flags: runhidden
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""BailiDesk DLNA"" dir=in action=allow program=""{app}\{#MyAppExeName}"" protocol=TCP remoteip=localsubnet profile=private enable=yes"; Flags: runhidden
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""BailiDesk DLNA"" dir=in action=allow program=""{app}\{#MyAppExeName}"" protocol=UDP remoteip=localsubnet profile=private enable=yes"; Flags: runhidden
 Filename: "{app}\{#MyAppExeName}"; Description: "立即运行百里工作台"; Flags: nowait postinstall runascurrentuser
 
 [UninstallRun]

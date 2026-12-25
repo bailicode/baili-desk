@@ -413,15 +413,25 @@ func (st *Store) ListAIAnalyses(code string, limit int) ([]StockAIAnalysis, erro
 	defer rows.Close()
 
 	out := make([]StockAIAnalysis, 0, limit)
+	codes := make([]string, 0, limit)
 	for rows.Next() {
 		a, err := scanAIAnalysis(rows)
 		if err != nil {
 			return nil, fmt.Errorf("解析 AI 投研历史失败: %w", err)
 		}
-		st.enrichAnalysisLiveReturn(&a)
 		out = append(out, a)
+		codes = append(codes, a.Code)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(out) > 0 {
+		prices := st.lookupStockCurrentPrices(codes)
+		for i := range out {
+			applyLiveReturn(&out[i], prices[normalizeStockCode(out[i].Code)])
+		}
+	}
+	return out, nil
 }
 
 // GetAIAnalysis 读取单条研报及全部追问记录。
@@ -551,7 +561,10 @@ func normalizeDecisionCard(c AIDecisionCard) AIDecisionCard {
 
 // enrichAnalysisLiveReturn 结合本地主表最新价计算「分析后至今涨跌幅」。
 func (st *Store) enrichAnalysisLiveReturn(a *StockAIAnalysis) {
-	cur := st.lookupStockCurrentPrice(a.Code)
+	applyLiveReturn(a, st.lookupStockCurrentPrice(a.Code))
+}
+
+func applyLiveReturn(a *StockAIAnalysis, cur float64) {
 	if cur > 0 {
 		a.CurrentPrice = cur
 		if a.PriceAtAnalysis > 0 {
@@ -559,6 +572,54 @@ func (st *Store) enrichAnalysisLiveReturn(a *StockAIAnalysis) {
 			a.HasLiveReturn = true
 		}
 	}
+}
+
+func (st *Store) lookupStockCurrentPrices(codes []string) map[string]float64 {
+	out := make(map[string]float64, len(codes))
+	seen := make(map[string]bool, len(codes))
+	unique := make([]string, 0, len(codes))
+	for _, raw := range codes {
+		c := normalizeStockCode(raw)
+		if c == "" || seen[c] {
+			continue
+		}
+		seen[c] = true
+		unique = append(unique, c)
+	}
+	if len(unique) == 0 {
+		return out
+	}
+	const chunkSize = 400
+	for start := 0; start < len(unique); start += chunkSize {
+		end := start + chunkSize
+		if end > len(unique) {
+			end = len(unique)
+		}
+		chunk := unique[start:end]
+		placeholders := strings.Repeat("?,", len(chunk))
+		placeholders = placeholders[:len(placeholders)-1]
+		args := make([]any, len(chunk))
+		for i, c := range chunk {
+			args[i] = c
+		}
+		rows, err := st.db.Query(
+			`SELECT code, price FROM invest_stock_master WHERE code IN (`+placeholders+`)`,
+			args...,
+		)
+		if err != nil {
+			// Gracefully degrade when invest_stock_master is absent in isolated stores/tests.
+			return out
+		}
+		for rows.Next() {
+			var code string
+			var price float64
+			if scanErr := rows.Scan(&code, &price); scanErr == nil {
+				out[normalizeStockCode(code)] = price
+			}
+		}
+		_ = rows.Close()
+	}
+	return out
 }
 
 // ---------------------------------------------------------------------------

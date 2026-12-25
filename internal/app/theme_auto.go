@@ -53,19 +53,28 @@ func (a *App) autoLocation() themeauto.Location {
 	a.themeAutoLoc = loc
 	if !a.themeAutoFetching {
 		a.themeAutoFetching = true
-		go a.fetchAutoLocation()
+		a.goBackground(func(ctx context.Context) {
+			a.fetchAutoLocationCtx(ctx)
+		})
 	}
 	return loc
 }
 
 func (a *App) fetchAutoLocation() {
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	a.fetchAutoLocationCtx(a.rootContext())
+}
+
+func (a *App) fetchAutoLocationCtx(bgCtx context.Context) {
+	ctx, cancel := context.WithTimeout(bgCtx, 8*time.Second)
 	defer cancel()
 	loc, err := themeauto.FetchLocation(ctx, autoThemeHTTPClient)
 
 	a.themeAutoMu.Lock()
 	defer a.themeAutoMu.Unlock()
 	a.themeAutoFetching = false
+	if bgCtx.Err() != nil {
+		return
+	}
 	if err != nil {
 		a.log.Warn().Err(err).Msg("自动主题定位失败，继续使用系统时区兜底")
 		return

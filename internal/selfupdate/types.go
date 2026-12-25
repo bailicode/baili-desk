@@ -81,4 +81,5 @@ type InstallRequest struct {
 	DownloadPath   string
 	ExecutablePath string
 	UpdatesDir     string
+	ExpectedSHA256 string
 }

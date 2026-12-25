@@ -73,6 +73,11 @@ func UpdatesDir() string {
 	return filepath.Join(Dir(), "updates")
 }
 
+// HealthAssetsDir 返回健康模块受管背景图与提示音资源目录：~/.bailidesk/health/assets。
+func HealthAssetsDir() string {
+	return filepath.Join(Dir(), "health", "assets")
+}
+
 // LogDir 返回日志目录：~/.bailidesk/logs。
 func LogDir() string {
 	return filepath.Join(Dir(), "logs")
@@ -88,13 +93,13 @@ func CrashLogFile() string {
 	return filepath.Join(LogDir(), "crash.log")
 }
 
-// Ensure 创建用户数据目录与日志目录（幂等）。
+// Ensure 创建用户数据目录与日志目录（幂等，收紧为仅当前用户可读写 0o700）。
 func Ensure() error {
-	if err := os.MkdirAll(Dir(), 0o755); err != nil {
-		return err
+	for _, dir := range []string{Dir(), LogDir(), UpdatesDir(), HealthAssetsDir()} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return err
+		}
+		_ = os.Chmod(dir, 0o700)
 	}
-	if err := os.MkdirAll(LogDir(), 0o755); err != nil {
-		return err
-	}
-	return os.MkdirAll(UpdatesDir(), 0o755)
+	return nil
 }

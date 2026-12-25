@@ -45,8 +45,9 @@ import {
 } from '@element-plus/icons-vue'
 import type { EChartsCoreOption } from 'echarts/core'
 
-import MarkdownIt from 'markdown-it'
+import { isWailsRuntime, openExternal } from '@/api/backend'
 import EChart from '@/components/baili-desk/EChart.vue'
+import { createSafeMarkdown, handleSafeMarkdownClick } from '@/utils/safe-markdown'
 import { getDateLocale, useI18n } from '@/i18n'
 import { useInvestHandoffStore } from '@/stores/investHandoff'
 import { openWorkbenchView } from '@/api/workbench'
@@ -563,8 +564,18 @@ async function doDeleteReport(report: Report): Promise<void> {
 
 const reportViewing = ref<Report | null>(null)
 const reportMode = ref<'preview' | 'source'>('preview')
-// html:false 会对报告里的原始 HTML 做转义，避免 AI 生成内容注入脚本。
-const md = new MarkdownIt({ html: false, linkify: true, breaks: true })
+// html:false + validateLink 白名单 + 禁用外部图片，避免 AI 生成内容注入脚本/追踪像素。
+const md = createSafeMarkdown({ allowImages: false })
+function openExternalSafe(rawUrl: string): void {
+  if (isWailsRuntime()) {
+    void openExternal(rawUrl).catch((err) => ElMessage.error(err instanceof Error ? err.message : String(err)))
+  } else {
+    window.open(rawUrl, '_blank', 'noopener,noreferrer')
+  }
+}
+function onReportMarkdownClick(ev: MouseEvent): void {
+  handleSafeMarkdownClick(ev, openExternalSafe)
+}
 const reportHtml = computed(() => (reportViewing.value ? md.render(reportViewing.value.content) : ''))
 function openReport(report: Report): void {
   reportViewing.value = report
@@ -1088,7 +1099,7 @@ const size = 'small' as ComponentSize
           <el-radio-button value="source">{{ t('invest.report.modeSource') }}</el-radio-button>
         </el-radio-group>
       </div>
-      <div v-if="reportMode === 'preview'" class="report-content report-preview" v-html="reportHtml" />
+      <div v-if="reportMode === 'preview'" class="report-content report-preview" @click="onReportMarkdownClick" v-html="reportHtml" />
       <pre v-else class="report-content">{{ reportViewing?.content }}</pre>
       <template #footer>
         <el-button @click="reportViewing = null">{{ t('common.close') }}</el-button>
