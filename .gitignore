@@ -90,6 +90,3 @@ coverage.out
 Thumbs.db
 desktop.ini
 .codebuddy
-
-# 本地 Baili 开发工作流档案（不随开源仓库提交）
-.baili/
