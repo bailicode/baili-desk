@@ -322,6 +322,39 @@ func (s *Service) SaveAsset(dataBase64, ext string) (string, error) {
 	return AssetRefPrefix + name, nil
 }
 
+// ReadAssetDataURL 按相对引用（assets/<name> 或 /__notes_assets/<name> 或 <name>）
+// 读取本地图片并返回 data:<mime>;base64,... 字符串。
+//
+// 严格经过 validAssetName 校验以杜绝路径穿越；单图大小受 MaxAssetBytes 保护。
+func (s *Service) ReadAssetDataURL(ref string) (string, error) {
+	name := strings.TrimSpace(ref)
+	name = strings.TrimPrefix(name, AssetURLPrefix)
+	name = strings.TrimPrefix(name, AssetRefPrefix)
+	if !validAssetName(name) {
+		return "", ErrAssetName
+	}
+	fullPath := filepath.Join(s.assetsDir, name)
+	data, err := os.ReadFile(fullPath)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return "", fmt.Errorf("图片资源不存在: %w", err)
+		}
+		return "", fmt.Errorf("读取图片失败: %w", err)
+	}
+	if len(data) == 0 {
+		return "", errors.New("图片数据为空")
+	}
+	if len(data) > MaxAssetBytes {
+		return "", ErrAssetTooLarge
+	}
+	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(name), "."))
+	mime, ok := assetTypes[ext]
+	if !ok {
+		return "", ErrAssetType
+	}
+	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data), nil
+}
+
 // AssetMiddleware 为 Wails 资产服务器提供笔记图片路由。
 //
 // 只拦截 GET /__notes_assets/<文件名>，其余请求原样交给下一个 handler。

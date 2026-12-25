@@ -9,8 +9,9 @@
  *   - 右：NoteOutlineRail（可折叠文档大纲轨，宽屏充分利用右侧留白，窄屏通过容器查询自动让位）。
  */
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef, watch } from 'vue'
-import { getNotesMarkdown } from '@/utils/notes-markdown'
+import { getNotesMarkdown, getNotesRichMarkdown } from '@/utils/notes-markdown'
 import {
+  CopyDocument,
   Delete,
   Document,
   DocumentAdd,
@@ -35,6 +36,7 @@ import {
   noteDelete,
   noteGet,
   noteList,
+  noteReadAssetDataURL,
   noteSaveAsset,
   noteUpdate,
   openExternal,
@@ -45,8 +47,13 @@ import { useNavigationStore } from '@/stores/navigation'
 import { useTabsStore } from '@/stores/tabs'
 import { useWorkbenchHandoffStore } from '@/stores/workbenchHandoff'
 import type { Note, NoteSummary } from '@/types/notes'
-import { copyText } from '@/utils/clipboard'
+import { copyRichContent, copyText, normalizeDataUrlForRichClipboard } from '@/utils/clipboard'
 import { isImeComposing } from '@/utils/ime'
+import {
+  buildRichTextHtml,
+  composeNoteMarkdown,
+  extractLocalAssetRefsFromHtml,
+} from '@/utils/note-copy'
 import { filterSlashCommands, noteReadingMetrics } from '@/utils/note-helpers'
 import {
   continueMarkdownList,
@@ -117,6 +124,8 @@ const viewMode = ref<NoteViewMode>(readInitialMode())
 const sidebarOpen = ref<boolean>(readStorage(SIDEBAR_OPEN_KEY) !== '0')
 const fullWidth = ref<boolean>(readStorage(FULL_WIDTH_KEY) === '1')
 const outlineOpen = ref<boolean>(readStorage(OUTLINE_OPEN_KEY) !== '0')
+const copyMenuOpen = ref(false)
+const copyingNote = ref(false)
 
 const titleEl = ref<HTMLTextAreaElement | null>(null)
 const editorArea = ref<HTMLTextAreaElement | null>(null)
@@ -954,6 +963,118 @@ function exportMarkdown(): void {
   URL.revokeObjectURL(url)
 }
 
+function getCalloutLabels() {
+  return {
+    note: t('notes.callout.note'),
+    tip: t('notes.callout.tip'),
+    important: t('notes.callout.important'),
+    warning: t('notes.callout.warning'),
+  }
+}
+
+async function resolveCopySource(id: number): Promise<{ title: string; body: string }> {
+  if (id === selectedId.value && note.value) {
+    return {
+      title: title.value || t('notes.untitled'),
+      body: body.value,
+    }
+  }
+  const target = await noteGet(id)
+  return {
+    title: target.title === '无标题笔记' && !target.body ? '' : target.title,
+    body: target.body,
+  }
+}
+
+async function copyNoteById(id: number, mode: 'markdown' | 'rich'): Promise<void> {
+  copyMenuOpen.value = false
+  if (copyingNote.value) return
+  copyingNote.value = true
+
+  try {
+    if (mode === 'markdown') {
+      const src = await resolveCopySource(id)
+      const fullMd = composeNoteMarkdown(src.title, src.body)
+      if (!fullMd.trim()) {
+        ElMessage.warning(t('notes.toast.copyEmpty'))
+        return
+      }
+      await copyText(fullMd)
+      ElMessage.success(t('notes.toast.copiedMarkdown'))
+      return
+    }
+
+    let copyStats = { embeddedCount: 0, missingCount: 0 }
+    const buildPayload = async (): Promise<{ html: string; plainText: string }> => {
+      const src = await resolveCopySource(id)
+      const fullMd = composeNoteMarkdown(src.title, src.body)
+      if (!fullMd.trim()) {
+        throw new Error('__NOTE_EMPTY__')
+      }
+      const md = getNotesRichMarkdown()
+      const rawHtml = md.render(fullMd)
+      const refs = Array.from(
+        new Set([
+          ...extractLocalAssetRefsFromHtml(rawHtml, assetPrefix.value),
+          ...extractAssetRefs(src.body),
+        ]),
+      )
+      const assetDataUrls: Record<string, string> = {}
+      await Promise.all(
+        refs.map(async (ref) => {
+          try {
+            const rawUrl = await noteReadAssetDataURL(ref)
+            if (rawUrl) {
+              assetDataUrls[ref] = await normalizeDataUrlForRichClipboard(rawUrl)
+            }
+          } catch {
+            // 缺失的图片交由 buildRichTextHtml 统计进 missingRefs 并提示用户
+          }
+        }),
+      )
+      const built = buildRichTextHtml({
+        title: src.title,
+        body: src.body,
+        renderMarkdown: (input) => md.render(input),
+        assetDataUrls,
+        calloutLabels: getCalloutLabels(),
+        assetPrefix: assetPrefix.value,
+      })
+      copyStats = {
+        embeddedCount: built.embeddedCount,
+        missingCount: built.missingRefs.length,
+      }
+      return { html: built.html, plainText: built.plainText }
+    }
+
+    await copyRichContent(buildPayload())
+    if (copyStats.missingCount > 0) {
+      ElMessage.warning(
+        t('notes.toast.copiedRichPartial', {
+          embedded: copyStats.embeddedCount,
+          missing: copyStats.missingCount,
+        }),
+      )
+    } else if (copyStats.embeddedCount > 0) {
+      ElMessage.success(
+        t('notes.toast.copiedRichWithImages', { count: copyStats.embeddedCount }),
+      )
+    } else {
+      ElMessage.success(t('notes.toast.copiedRich'))
+    }
+  } catch (err) {
+    if (err instanceof Error && err.message === '__NOTE_EMPTY__') {
+      ElMessage.warning(t('notes.toast.copyEmpty'))
+      return
+    }
+    ElMessage.error(
+      t('notes.err.copyFailed', { error: err instanceof Error ? err.message : String(err) }),
+    )
+  } finally {
+    copyingNote.value = false
+  }
+}
+
 // ---------------------------------------------------------------------------
 // 草稿与偏好同步
 // ---------------------------------------------------------------------------
@@ -1096,6 +1217,8 @@ onBeforeUnmount(() => {
       @select="selectNote"
       @create="createNote('blank')"
       @delete="removeNoteById"
+      @copy-markdown="(id) => copyNoteById(id, 'markdown')"
+      @copy-rich="(id) => copyNoteById(id, 'rich')"
       @collapse="sidebarOpen = false"
       @open-trash="openTrashTab"
     />
@@ -1209,6 +1332,48 @@ onBeforeUnmount(() => {
             <el-icon :size="13"><Picture /></el-icon>
           </button>
           <input ref="fileInput" type="file" accept="image/*" hidden @change="onFilePick" />
+
+          <el-popover
+            v-model:visible="copyMenuOpen"
+            trigger="click"
+            placement="bottom-end"
+            :width="236"
+            popper-class="n-copy-popover"
+          >
+            <template #reference>
+              <button
+                type="button"
+                class="n-top-btn"
+                data-note-copy-trigger="1"
+                :class="{ 'is-on': copyMenuOpen }"
+                :title="t('notes.copy.menuTip')"
+                :aria-label="t('notes.copy.menuTip')"
+                :disabled="copyingNote"
+              >
+                <el-icon :size="13"><CopyDocument /></el-icon>
+              </button>
+            </template>
+            <div class="n-copy-menu">
+              <button
+                type="button"
+                class="n-copy-menu__item"
+                data-note-copy-action="markdown"
+                @click="copyNoteById(note.id, 'markdown')"
+              >
+                <span class="n-copy-menu__title">{{ t('notes.copy.markdown') }}</span>
+                <span class="n-copy-menu__desc">{{ t('notes.copy.markdownDesc') }}</span>
+              </button>
+              <button
+                type="button"
+                class="n-copy-menu__item"
+                data-note-copy-action="rich"
+                @click="copyNoteById(note.id, 'rich')"
+              >
+                <span class="n-copy-menu__title">{{ t('notes.copy.richText') }}</span>
+                <span class="n-copy-menu__desc">{{ t('notes.copy.richTextDesc') }}</span>
+              </button>
+            </div>
+          </el-popover>
 
           <button
             type="button"
@@ -2077,6 +2242,49 @@ onBeforeUnmount(() => {
 }
 .n-tpl-card__desc {
   font-size: 11.5px;
+  color: var(--c-muted);
+}
+
+.n-top-btn.is-on {
+  border-color: rgb(var(--ac-brand-400) / 0.42);
+  background: rgb(var(--ac-brand-400) / 0.11);
+  color: rgb(var(--ac-brand-300));
+}
+
+.n-copy-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.n-copy-menu__item {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  padding: 7px 9px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 130ms ease, color 130ms ease;
+}
+
+.n-copy-menu__item:hover {
+  background: var(--c-hover);
+}
+
+.n-copy-menu__title {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--c-strong);
+}
+
+.n-copy-menu__desc {
+  font-size: 10.5px;
+  line-height: 1.35;
   color: var(--c-muted);
 }
 </style>

@@ -113,6 +113,21 @@ func (a *App) NoteSaveAsset(dataBase64 string, ext string) (string, error) {
 	return ref, err
 }
 
+// NoteReadAssetDataURL 读取笔记本地图片并返回 data:<mime>;base64,... 字符串，
+// 供前端复制富文本时将图片数据直接内嵌而非写入本地路径。
+func (a *App) NoteReadAssetDataURL(ref string) (string, error) {
+	svc, err := a.noteService()
+	if err != nil {
+		return "", err
+	}
+	dataURL, err := svc.ReadAssetDataURL(ref)
+	if err != nil {
+		a.log.Warn().Err(err).Str("ref", ref).Msg("读取笔记图片失败")
+		return "", err
+	}
+	return dataURL, nil
+}
+
 // NoteAssetURLPrefix 返回 WebView 内访问笔记图片的路由前缀。
 func (a *App) NoteAssetURLPrefix() string {
 	return note.AssetURLPrefix

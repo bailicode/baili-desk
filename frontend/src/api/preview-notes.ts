@@ -49,6 +49,10 @@ let store: Note[] = [
 - [ ] 阅读与分屏视图支持直接勾选待办复选框
 - [ ] 左侧页面树按今天 / 近 7 天 / 近 30 天 / 更早自动分层
 
+## 示例配图
+
+![工作台示例配图](assets/preview-sample-diagram.png)
+
 ## 常用键盘快捷键
 
 | 操作 | 快捷键 | 说明 |
@@ -138,7 +142,12 @@ llama-server -m model-Q4_K_M.gguf --ctx-size 16384 --flash-attn on
   },
 ]
 
-const assetDataUrls = new Map<string, string>()
+const SAMPLE_PNG_BASE64 =
+  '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'
+
+const assetDataUrls = new Map<string, string>([
+  ['assets/preview-sample-diagram.png', `data:image/png;base64,${SAMPLE_PNG_BASE64}`],
+])
 
 function toSummary(n: Note): NoteSummary {
   return {
@@ -225,9 +234,22 @@ export const previewNotesService = {
     return ref
   },
 
+  readAssetDataURL(ref: string): string {
+    const name = ref
+      .trim()
+      .replace(/^\/__notes_assets\//, '')
+      .replace(/^assets\//, '')
+    const canonical = `assets/${name}`
+    const found = assetDataUrls.get(canonical)
+    if (!found) throw new Error('图片资源不存在')
+    return found
+  },
+
   resolvePreviewAssets(html: string): string {
     let out = html
     for (const [ref, dataUrl] of assetDataUrls.entries()) {
+      const name = ref.replace(/^assets\//, '')
+      out = out.replaceAll(`/__notes_assets/${name}`, dataUrl)
       out = out.replaceAll(ref, dataUrl)
     }
     return out

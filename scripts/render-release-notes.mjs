@@ -13,6 +13,8 @@
  *   --prev-tag <tag>      上一个发布标签，用于生成 Full Changelog 对比链接（可选）
  *   --out <path>          输出文件路径（省略则输出至 stdout）
  *   --changelog-only      仅输出提取的更新日志章节（供 git tag -a -F 使用）
+ *   --promote             将 CHANGELOG 中 [Unreleased] 条目归档为指定版本章节并保留空的 [Unreleased] 标题
+ *   --date <YYYY-MM-DD>   配合 --promote 使用的发布日期（默认当天 UTC）
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -29,27 +31,17 @@ export function normalizeVersion(tag) {
   return String(tag ?? '').trim().replace(/^v/i, '')
 }
 
-/**
- * 从 CHANGELOG.md 提取指定版本章节（## [v0.1.0-pre] - 2026-12-22 等常见写法）。
- * 若未找到对应章节，返回兜底简介，避免发布空说明。
- */
-export function extractChangelogSection(changelogText, tag) {
-  const version = normalizeVersion(tag)
-  const fallback = `> 百里工作台（BailiDesk）\`v${version}\`：本地优先跨平台桌面工作台，覆盖 AI 新闻、GitHub 榜单、TODO / 打卡 / 倒计时 / 修行、Markdown 笔记、投资管理与股票投研、健康强制休息、音乐与 DLNA 投屏及本机系统监控。`
-  if (!changelogText || !version) return fallback
-
-  const lines = changelogText.replace(/\r\n/g, '\n').split('\n')
-  const headingRe = new RegExp(`^##\\s+\\[?v?${escapeRegExp(version)}\\]?(?:\\s+[-–—]\\s+.*|\\s*)$`, 'i')
-
-  let startIdx = -1
+function findHeadingRange(lines, headingRe) {
+  let headingIdx = -1
   for (let i = 0; i < lines.length; i++) {
     if (headingRe.test(lines[i].trim())) {
-      startIdx = i + 1
+      headingIdx = i
       break
     }
   }
-  if (startIdx < 0) return fallback
+  if (headingIdx < 0) return null
 
+  const startIdx = headingIdx + 1
   let endIdx = lines.length
   for (let i = startIdx; i < lines.length; i++) {
     if (/^##\s+/.test(lines[i])) {
@@ -57,9 +49,98 @@ export function extractChangelogSection(changelogText, tag) {
       break
     }
   }
+  return { headingIdx, startIdx, endIdx }
+}
 
-  const section = lines.slice(startIdx, endIdx).join('\n').trim()
-  return section || fallback
+/**
+ * 判断章节正文是否包含实质内容（忽略空行、HTML 注释和下面没有内容的空 `###` 子标题）。
+ */
+function hasSubstantiveContent(section) {
+  const withoutComments = String(section ?? '').replace(/<!--[\s\S]*?-->/g, '')
+  for (const rawLine of withoutComments.replace(/\r\n/g, '\n').split('\n')) {
+    const line = rawLine.trim()
+    if (!line) continue
+    if (/^###\s+/.test(line)) continue
+    return true
+  }
+  return false
+}
+
+/**
+ * 从 CHANGELOG.md 提取指定版本章节（## [v0.1.0-pre] - 2026-12-22 等常见写法）。
+ * 优先匹配精确版本；若尚未归档但存在非空的 `## [Unreleased]` 章节，则自动回退提取其中的列表条目；
+ * 否则返回兜底简介，避免发布空说明。
+ */
+export function extractChangelogSection(changelogText, tag) {
+  const version = normalizeVersion(tag)
+  const fallback = `> 百里工作台（BailiDesk）\`v${version}\`：本地优先跨平台桌面工作台，覆盖 AI 新闻、GitHub 榜单、TODO / 打卡 / 倒计时 / 修行、Markdown 笔记、投资管理与股票投研、健康强制休息、音乐与 DLNA 投屏及本机系统监控。`
+  if (!changelogText || !version) return fallback
+
+  const lines = changelogText.replace(/\r\n/g, '\n').split('\n')
+  const versionHeadingRe = new RegExp(`^##\\s+\\[?v?${escapeRegExp(version)}\\]?(?:\\s+[-–—]\\s+.*|\\s*)$`, 'i')
+  const versionRange = findHeadingRange(lines, versionHeadingRe)
+  if (versionRange) {
+    const section = lines.slice(versionRange.startIdx, versionRange.endIdx).join('\n').trim()
+    return section || fallback
+  }
+
+  const unreleasedHeadingRe = /^##\s+\[?Unreleased\]?(?:\s+[-–—]\s+.*|\s*)$/i
+  const unreleasedRange = findHeadingRange(lines, unreleasedHeadingRe)
+  if (unreleasedRange) {
+    const section = lines.slice(unreleasedRange.startIdx, unreleasedRange.endIdx).join('\n').trim()
+    if (hasSubstantiveContent(section)) return section
+  }
+
+  return fallback
+}
+
+/**
+ * 将 CHANGELOG.md 中的 `## [Unreleased]` 条目归档为 `## [v<version>] - <date>`，并在顶部保留空的 `## [Unreleased]`。
+ */
+export function promoteUnreleased(
+  changelogText,
+  tag,
+  dateStr = new Date().toISOString().slice(0, 10),
+) {
+  const version = normalizeVersion(tag)
+  if (!version) throw new Error('promoteUnreleased: tag is required')
+  const cleanDate = String(dateStr ?? '').trim()
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
+    throw new Error(`promoteUnreleased: invalid date "${cleanDate}" (expected YYYY-MM-DD)`)
+  }
+
+  const eol = String(changelogText ?? '').includes('\r\n') ? '\r\n' : '\n'
+  const lines = String(changelogText ?? '').replace(/\r\n/g, '\n').split('\n')
+
+  const versionHeadingRe = new RegExp(`^##\\s+\\[?v?${escapeRegExp(version)}\\]?(?:\\s+[-–—]\\s+.*|\\s*)$`, 'i')
+  if (findHeadingRange(lines, versionHeadingRe)) {
+    throw new Error(`promoteUnreleased: version v${version} already exists in changelog`)
+  }
+
+  const unreleasedHeadingRe = /^##\s+\[?Unreleased\]?(?:\s+[-–—]\s+.*|\s*)$/i
+  const unreleasedRange = findHeadingRange(lines, unreleasedHeadingRe)
+  if (!unreleasedRange) {
+    throw new Error('promoteUnreleased: missing ## [Unreleased] section in changelog')
+  }
+
+  const unreleasedBody = lines.slice(unreleasedRange.startIdx, unreleasedRange.endIdx).join('\n').trim()
+  if (!hasSubstantiveContent(unreleasedBody)) {
+    throw new Error('promoteUnreleased: ## [Unreleased] section has no entries to promote')
+  }
+
+  const before = lines.slice(0, unreleasedRange.headingIdx)
+  const after = lines.slice(unreleasedRange.endIdx)
+  const promoted = [
+    ...before,
+    '## [Unreleased]',
+    '',
+    `## [v${version}] - ${cleanDate}`,
+    '',
+    ...unreleasedBody.split('\n'),
+    ...(after.length > 0 ? ['', ...after] : ['']),
+  ]
+
+  return promoted.join(eol)
 }
 
 /**
@@ -158,6 +239,8 @@ function parseArgs(argv) {
     prevTag: '',
     out: '',
     changelogOnly: false,
+    promote: false,
+    date: '',
   }
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
@@ -183,6 +266,12 @@ function parseArgs(argv) {
       case '--changelog-only':
         opts.changelogOnly = true
         break
+      case '--promote':
+        opts.promote = true
+        break
+      case '--date':
+        opts.date = argv[++i] ?? ''
+        break
       default:
         throw new Error(`未知参数: ${arg}`)
     }
@@ -193,8 +282,23 @@ function parseArgs(argv) {
 function main() {
   const opts = parseArgs(process.argv.slice(2))
   if (!opts.tag) {
-    console.error('用法: node scripts/render-release-notes.mjs --tag <tag> [--changelog CHANGELOG.md] [--checksums artifacts/SHA256SUMS.txt] [--repo owner/repo] [--prev-tag tag] [--out file] [--changelog-only]')
+    console.error('用法: node scripts/render-release-notes.mjs --tag <tag> [--changelog CHANGELOG.md] [--checksums artifacts/SHA256SUMS.txt] [--repo owner/repo] [--prev-tag tag] [--out file] [--changelog-only] [--promote] [--date YYYY-MM-DD]')
     process.exit(1)
+  }
+
+  if (opts.promote) {
+    const changelogPath = resolve(opts.changelog)
+    if (!existsSync(changelogPath)) {
+      throw new Error(`CHANGELOG file not found: ${changelogPath}`)
+    }
+    const updated = promoteUnreleased(
+      readFileSync(changelogPath, 'utf8'),
+      opts.tag,
+      opts.date || new Date().toISOString().slice(0, 10),
+    )
+    writeFileSync(changelogPath, updated, 'utf8')
+    console.log(`Promoted [Unreleased] to v${normalizeVersion(opts.tag)} in ${opts.changelog}`)
+    return
   }
 
   const changelogText = opts.changelog && existsSync(opts.changelog)

@@ -524,6 +524,107 @@ for (const rel of docNamingTargets) {
   }
 }
 
+// 17. Music playlist play-button separation & release fix-ledger guardrails (/baili-fix strict permanent gates).
+{
+  const playlistsVue = read('frontend/src/views/MusicPlaylistsView.vue')
+  if (/<span\s+class="card-play"/.test(playlistsVue)) {
+    note('music: MusicPlaylistsView.vue must render .card-play as an interactive <button>, not a decorative <span>')
+  }
+  const playBtn = playlistsVue.match(/<button\b[^>]*class="card-play"[^>]*>/)
+  if (!playBtn || !/@click\.stop="playPlaylistDirect\(playlist\)"/.test(playBtn[0])) {
+    note('music: MusicPlaylistsView.vue .card-play button must bind @click.stop="playPlaylistDirect(playlist)"')
+  }
+  for (const req of [
+    '@click="openPlaylist(playlist)"',
+    '@keydown.enter.self="openPlaylist(playlist)"',
+    '@keydown.space.self.prevent="openPlaylist(playlist)"',
+  ]) {
+    if (!playlistsVue.includes(req)) {
+      note(`music: MusicPlaylistsView.vue playlist card missing ${req}`)
+    }
+  }
+
+  const changelogTxt = read('CHANGELOG.md')
+  const unreleasedIdx = changelogTxt.search(/^##\s+\[Unreleased\]\s*$/m)
+  const firstVersionIdx = changelogTxt.search(/^##\s+\[v/m)
+  if (unreleasedIdx < 0) {
+    note('release: CHANGELOG.md must keep a ## [Unreleased] section for recording fixes')
+  } else if (firstVersionIdx >= 0 && unreleasedIdx > firstVersionIdx) {
+    note('release: CHANGELOG.md ## [Unreleased] must appear before the first versioned ## [v...] heading')
+  }
+
+  const renderNotesSrc = read('scripts/render-release-notes.mjs')
+  if (!/Unreleased/.test(renderNotesSrc) || !/export\s+function\s+promoteUnreleased\b/.test(renderNotesSrc)) {
+    note('release: scripts/render-release-notes.mjs must support Unreleased fallback and export promoteUnreleased')
+  }
+
+  const buildWorkflow = read('.github/workflows/build.yml')
+  if (!buildWorkflow.includes('scripts/render-release-notes.mjs') || !buildWorkflow.includes('--changelog CHANGELOG.md')) {
+    note('release: .github/workflows/build.yml must render release notes via scripts/render-release-notes.mjs --changelog CHANGELOG.md')
+  }
+}
+
+// 18. TODO long-text input auto-wrap & global IME scroll guard (/baili-fix strict permanent gates).
+{
+  const todoNodeVue = read('frontend/src/components/todo/TodoNode.vue')
+  if (/<input\b[^>]*class="todo-inline-input"/.test(todoNodeVue) || !/<textarea\b[^>]*class="todo-inline-input"/.test(todoNodeVue)) {
+    note('todo-ui: TodoNode.vue .todo-inline-input must stay an auto-growing <textarea>, not single-line <input>')
+  }
+  if (/<input\b[^>]*class="todo-title-input"/.test(todoNodeVue) || !/<textarea\b[^>]*class="todo-title-input"/.test(todoNodeVue)) {
+    note('todo-ui: TodoNode.vue .todo-title-input must stay an auto-growing <textarea>, not single-line <input>')
+  }
+  const todoComposerVue = read('frontend/src/components/todo/TodoComposer.vue')
+  if (/<input\b[^>]*ref="inputEl"/.test(todoComposerVue) || !/<textarea\b[^>]*class="todo-composer-input\b/.test(todoComposerVue)) {
+    note('todo-ui: TodoComposer.vue .todo-composer-input must stay an auto-growing <textarea>, not single-line <input>')
+  }
+  if (!/installImeInputScrollGuard\(\)/.test(mainTs)) {
+    note('todo-ui: frontend/src/main.ts must call installImeInputScrollGuard() to prevent Edge/Chromium IME last-char clipping')
+  }
+}
+
+// 19. Health popconfirm delete, nav expand preservation & notes rich-copy guardrails (/baili-fix strict permanent gates).
+{
+  const healthVue = read('frontend/src/views/HealthOverviewView.vue')
+  if (
+    !/\bElPopconfirm\b/.test(healthVue) ||
+    !/<el-popconfirm[\s\S]*?@confirm="deleteTaskConfirmed\(taskForm\)"/.test(healthVue) ||
+    /confirmDeleteTask/.test(healthVue)
+  ) {
+    note('health-ui: HealthOverviewView.vue must use <el-popconfirm> for deleting custom tasks (no modal-on-modal confirmDeleteTask)')
+  }
+
+  const navStoreTs = read('frontend/src/stores/navigation.ts')
+  const appStoreTs = read('frontend/src/stores/app.ts')
+  if (!/reconcileExpandedKeys/.test(navStoreTs)) {
+    note('nav: frontend/src/stores/navigation.ts must use reconcileExpandedKeys to avoid expanding collapsed groups on refresh')
+  }
+  const preserveCount = (appStoreTs.match(/preserveExpanded:\s*true/g) ?? []).length
+  if (preserveCount < 2) {
+    note('nav: frontend/src/stores/app.ts refreshBootstrap() must pass preserveExpanded: true in both preview and Wails branches')
+  }
+
+  const noteSvcGo = read('internal/note/service.go')
+  const readFn = noteSvcGo.match(/func\s+\(s\s+\*Service\)\s+ReadAssetDataURL\([\s\S]*?\n\}/)
+  if (!readFn || !/validAssetName\(name\)/.test(readFn[0])) {
+    note('notes: internal/note/service.go ReadAssetDataURL must validate asset names via validAssetName(name)')
+  }
+  const notesVue = read('frontend/src/views/NotesView.vue')
+  const notesSidebarVue = read('frontend/src/components/notes/NotesSidebar.vue')
+  if (
+    !notesVue.includes('data-note-copy-action="markdown"') ||
+    !notesVue.includes('data-note-copy-action="rich"') ||
+    !notesVue.includes('noteReadAssetDataURL')
+  ) {
+    note('notes: NotesView.vue must support copying pure Markdown and rich text with noteReadAssetDataURL embedded images')
+  }
+  if (!notesSidebarVue.includes('copy-markdown') || !notesSidebarVue.includes('copy-rich')) {
+    note('notes: NotesSidebar.vue must expose copy-markdown and copy-rich actions')
+  }
+  if (/\bfetch\(/.test(notesVue) || /\bfetch\(/.test(read('frontend/src/api/backend.ts'))) {
+    note('notes: Notes rich-copy must use Go bridge noteReadAssetDataURL, not browser fetch()')
+  }
+}
+
 if (errors.length) {
   console.error(`check-conventions: ${errors.length} violation(s)`)
   for (const e of errors) console.error(`  - ${e}`)

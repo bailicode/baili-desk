@@ -27,6 +27,7 @@ import {
 } from '@/types/music'
 import { extractCoverAccent } from '@/utils/musicAccent'
 import { formatDuration } from '@/utils/musicFormat'
+import { resolvePlayAllOutcome } from '@/utils/musicPlaylists'
 
 const { t } = useI18n()
 const player = useMusicPlayerStore()
@@ -46,6 +47,9 @@ const detail = shallowRef<MusicPlaylistDetailResult | null>(null)
 const detailLoading = ref(false)
 const detailError = ref('')
 const playAllLoading = ref(false)
+const playingPlaylistId = ref<string | null>(null)
+const playNotice = ref('')
+const playNoticeReason = ref('')
 const cardAccent = ref('')
 
 const showListError = computed(() => isMusicErrorReason(listResult.value.reason))
@@ -69,6 +73,8 @@ watch(
 async function loadPlaylists(): Promise<void> {
   detail.value = null
   detailError.value = ''
+  playNotice.value = ''
+  playNoticeReason.value = ''
   loading.value = true
   errorText.value = ''
   loadedAuthRevision = player.authRevision
@@ -87,12 +93,16 @@ async function loadPlaylists(): Promise<void> {
 function switchKind(value: string): void {
   if (kind.value === value) return
   kind.value = value
+  playNotice.value = ''
+  playNoticeReason.value = ''
   void loadPlaylists()
 }
 
 async function openPlaylist(playlist: MusicPlaylist): Promise<void> {
   detailLoading.value = true
   detailError.value = ''
+  playNotice.value = ''
+  playNoticeReason.value = ''
   try {
     const res = await musicPlaylistDetail(playlist.id)
     detail.value = res
@@ -114,6 +124,40 @@ async function openPlaylist(playlist: MusicPlaylist): Promise<void> {
 function backToList(): void {
   detail.value = null
   detailError.value = ''
+  playNotice.value = ''
+  playNoticeReason.value = ''
+}
+
+/** 列表卡片封面播放图标：直接播放整张歌单，不进入详情页。 */
+async function playPlaylistDirect(playlist: MusicPlaylist): Promise<void> {
+  if (!playlist.id || playAllLoading.value) return
+  playAllLoading.value = true
+  playingPlaylistId.value = playlist.id
+  playNotice.value = ''
+  playNoticeReason.value = ''
+  try {
+    const res = await musicPlayAll(playlist.id)
+    const outcome = resolvePlayAllOutcome(res, {
+      playFailedMessage: t('music.player.playFailed'),
+      emptyMessage: t('music.common.emptyPlaylist'),
+    })
+    if (!outcome.ok) {
+      playNotice.value = outcome.notice
+      playNoticeReason.value = outcome.reason
+      return
+    }
+    await player.playAll(outcome.tracks)
+    if (outcome.notice) {
+      playNotice.value = outcome.notice
+      playNoticeReason.value = outcome.reason
+    }
+  } catch {
+    playNotice.value = t('music.player.playFailed')
+    playNoticeReason.value = MUSIC_REASON.UNAVAILABLE
+  } finally {
+    playAllLoading.value = false
+    playingPlaylistId.value = null
+  }
 }
 
 /** 播放全部：曲目按云端顺序填入播放队列并播放首曲；队列是本地状态。 */
@@ -121,19 +165,25 @@ async function playAllTracks(): Promise<void> {
   const id = detail.value?.playlist.id
   if (!id || playAllLoading.value) return
   playAllLoading.value = true
+  playingPlaylistId.value = id
   detailError.value = ''
   try {
     const res = await musicPlayAll(id)
-    if (res.reason !== MUSIC_REASON.OK) {
-      detailError.value = res.message || t('music.player.playFailed')
+    const outcome = resolvePlayAllOutcome(res, {
+      playFailedMessage: t('music.player.playFailed'),
+      emptyMessage: t('music.common.emptyPlaylist'),
+    })
+    if (!outcome.ok) {
+      detailError.value = outcome.notice
       return
     }
-    await player.playAll(res.tracks)
-    if (res.first.reason !== MUSIC_REASON.OK) detailError.value = res.message
+    await player.playAll(outcome.tracks)
+    if (outcome.notice) detailError.value = outcome.notice
   } catch {
     detailError.value = t('music.player.playFailed')
   } finally {
     playAllLoading.value = false
+    playingPlaylistId.value = null
   }
 }
 
@@ -282,6 +332,16 @@ void loadPlaylists()
 
     <!-- 列表视图 -->
     <section v-else aria-live="polite">
+      <div v-if="playNotice" class="notice-card list-notice" role="alert" aria-live="polite">
+        <el-icon :size="19" class="text-c-warning"><WarningFilled /></el-icon>
+        <span>{{ playNotice }}</span>
+        <div v-if="needsMusicLogin(playNoticeReason)" class="notice-actions">
+          <el-button size="small" type="primary" @click="openLogin">
+            {{ playNoticeReason === MUSIC_REASON.CREDENTIAL_INVALID ? t('music.common.rescan') : t('music.login.scanLogin') }}
+          </el-button>
+        </div>
+      </div>
+
       <div v-if="loading" class="playlist-grid" aria-busy="true">
         <div v-for="i in 8" :key="i" class="skeleton-card">
           <div class="skeleton-cover" />
@@ -300,18 +360,32 @@ void loadPlaylists()
       </div>
 
       <div v-else-if="listResult.playlists.length" class="playlist-grid">
-        <button
+        <div
           v-for="playlist in listResult.playlists"
           :key="playlist.id"
           class="playlist-card music-card"
-          type="button"
+          role="button"
+          tabindex="0"
           :aria-label="t('music.playlists.openAria', { name: playlist.name, count: playlist.track_count })"
           @click="openPlaylist(playlist)"
+          @keydown.enter.self="openPlaylist(playlist)"
+          @keydown.space.self.prevent="openPlaylist(playlist)"
         >
           <div class="card-cover music-cover">
             <img v-if="playlist.cover_url" :src="musicCoverThumb(playlist.cover_url, 240)" decoding="async" :alt="t('music.common.playlistCoverAlt', { name: playlist.name })" loading="lazy" />
             <el-icon v-else :size="32" class="text-c-muted"><Headset /></el-icon>
-            <span class="card-play" aria-hidden="true"><el-icon :size="18"><VideoPlay /></el-icon></span>
+            <button
+              class="card-play"
+              :class="{ 'is-loading': playingPlaylistId === playlist.id, 'is-busy': playAllLoading }"
+              type="button"
+              :aria-disabled="playAllLoading ? 'true' : undefined"
+              :aria-busy="playingPlaylistId === playlist.id"
+              :aria-label="t('music.playlists.playAria', { name: playlist.name })"
+              :title="t('music.playlists.playAria', { name: playlist.name })"
+              @click.stop="playPlaylistDirect(playlist)"
+            >
+              <el-icon :size="18"><VideoPlay /></el-icon>
+            </button>
           </div>
           <p class="card-name">{{ playlist.name }}</p>
           <p class="card-meta">
@@ -322,7 +396,7 @@ void loadPlaylists()
               })
             }}
           </p>
-        </button>
+        </div>
       </div>
 
       <div v-else class="state-card">
@@ -375,22 +449,43 @@ void loadPlaylists()
   position: absolute;
   right: 10px;
   bottom: 10px;
+  z-index: 1;
   display: flex;
   width: 40px;
   height: 40px;
   align-items: center;
   justify-content: center;
+  padding: 0;
+  border: 0;
   border-radius: var(--music-radius-control);
   background: var(--c-strong);
   color: var(--c-bg);
+  box-shadow: var(--c-shadow-panel);
+  cursor: pointer;
   opacity: 0;
   transform: translateY(4px);
   transition: opacity 180ms var(--music-ease), transform 180ms var(--music-ease);
 }
 .playlist-card:hover .card-play,
-.playlist-card:focus-visible .card-play {
+.playlist-card:focus-visible .card-play,
+.playlist-card:focus-within .card-play,
+.card-play:focus-visible,
+.card-play.is-loading {
   opacity: 1;
   transform: translateY(0);
+}
+.card-play:hover {
+  transform: translateY(0) scale(1.06);
+}
+.card-play:focus-visible {
+  outline: 2px solid var(--music-accent);
+  outline-offset: 2px;
+}
+.card-play.is-busy {
+  cursor: wait;
+}
+.card-play.is-loading {
+  opacity: 0.8;
 }
 @media (hover: none) {
   .card-play {
@@ -518,6 +613,10 @@ void loadPlaylists()
 }
 .notice-actions.centered {
   margin-top: 16px;
+}
+.list-notice {
+  margin-top: 0;
+  margin-bottom: 16px;
 }
 .state-card {
   display: flex;

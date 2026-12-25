@@ -181,6 +181,53 @@ export const notesMessages: MessageDict = {
   'notes.tpl.readingDesc': { 'zh-CN': '核心观点、引用与个人反思', en: 'Key ideas, quotes & reflections', ja: '要点・引用・感想' },
 
   // 提示消息
+  'notes.copy.menuTip': { 'zh-CN': '复制笔记内容', en: 'Copy note', ja: 'ノートをコピー' },
+  'notes.copy.markdown': { 'zh-CN': '复制纯 Markdown', en: 'Copy Markdown', ja: 'Markdown をコピー' },
+  'notes.copy.markdownDesc': {
+    'zh-CN': '含标题与原始 Markdown 语法',
+    en: 'Title & raw Markdown source',
+    ja: 'タイトルと生の Markdown 構文',
+  },
+  'notes.copy.richText': {
+    'zh-CN': '复制富文本（含图片）',
+    en: 'Copy rich text (with images)',
+    ja: 'リッチテキストをコピー（画像埋込）',
+  },
+  'notes.copy.richTextDesc': {
+    'zh-CN': '图片内嵌数据，适合 Word / 飞书 / 微信',
+    en: 'Inline images for Word, Docs, Slack & email',
+    ja: '画像をデータ埋め込みして貼付可能',
+  },
+  'notes.toast.copiedMarkdown': {
+    'zh-CN': '已复制纯 Markdown',
+    en: 'Copied pure Markdown',
+    ja: 'Markdown をコピーしました',
+  },
+  'notes.toast.copiedRich': {
+    'zh-CN': '已复制富文本',
+    en: 'Copied rich text',
+    ja: 'リッチテキストをコピーしました',
+  },
+  'notes.toast.copiedRichWithImages': {
+    'zh-CN': '已复制富文本（已内嵌 {count} 张图片）',
+    en: 'Copied rich text ({count} image(s) embedded)',
+    ja: 'リッチテキストをコピーしました（画像 {count} 枚を埋め込み）',
+  },
+  'notes.toast.copiedRichPartial': {
+    'zh-CN': '已复制富文本（内嵌 {embedded} 张图片，{missing} 张缺失）',
+    en: 'Copied rich text ({embedded} embedded, {missing} missing)',
+    ja: 'リッチテキストをコピーしました（埋込 {embedded} 枚、欠損 {missing} 枚）',
+  },
+  'notes.toast.copyEmpty': {
+    'zh-CN': '当前笔记为空，暂无可复制内容',
+    en: 'This note is empty',
+    ja: 'コピーする内容がありません',
+  },
+  'notes.err.copyFailed': {
+    'zh-CN': '复制失败：{error}',
+    en: 'Copy failed: {error}',
+    ja: 'コピーに失敗しました：{error}',
+  },
   'notes.toast.movedToTrash': { 'zh-CN': '已移入回收站', en: 'Moved to Trash', ja: 'ゴミ箱に移動しました' },
   'notes.toast.imageInserted': { 'zh-CN': '图片已插入', en: 'Image inserted', ja: '画像を挿入しました' },
   'notes.err.loadList': {

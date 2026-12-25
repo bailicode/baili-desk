@@ -100,6 +100,7 @@ import {
   NoteRestore,
   NotePurge,
   NoteSaveAsset,
+  NoteReadAssetDataURL,
   NoteAssetURLPrefix,
 } from '../../wailsjs/go/app/App'
 
@@ -1105,6 +1106,17 @@ export async function notePurge(id: number): Promise<void> {
 export async function noteSaveAsset(dataBase64: string, ext: string): Promise<string> {
   if (!isWailsRuntime()) return (await import('@/api/preview-notes')).previewNotesService.saveAsset(dataBase64, ext)
   return (await NoteSaveAsset(dataBase64, ext)) as string
+}
+
+/**
+ * 读取笔记本地图片并返回 data:<mime>;base64,... 字符串，
+ * 供复制富文本时将真实图片数据内嵌而非写入本地路径。
+ */
+export async function noteReadAssetDataURL(ref: string): Promise<string> {
+  if (!isWailsRuntime()) {
+    return (await import('@/api/preview-notes')).previewNotesService.readAssetDataURL(ref)
+  }
+  return (await NoteReadAssetDataURL(ref)) as string
 }
 
 /** WebView 内访问笔记图片的路由前缀。 */

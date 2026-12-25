@@ -205,3 +205,46 @@ func TestDeletedAtMigrationOnLegacyTable(t *testing.T) {
 		t.Fatalf("旧数据读取失败: %#v err=%v", items, err)
 	}
 }
+
+func TestReadAssetDataURL(t *testing.T) {
+	svc := newTestService(t)
+	pngBytes := []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 10, 20, 30}
+	jpgBytes := []byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10}
+
+	pngRef, err := svc.SaveAsset(base64.StdEncoding.EncodeToString(pngBytes), "png")
+	if err != nil {
+		t.Fatalf("保存 PNG 失败: %v", err)
+	}
+	jpgRef, err := svc.SaveAsset(base64.StdEncoding.EncodeToString(jpgBytes), "jpg")
+	if err != nil {
+		t.Fatalf("保存 JPG 失败: %v", err)
+	}
+	pngName := strings.TrimPrefix(pngRef, AssetRefPrefix)
+
+	wantPNG := "data:image/png;base64," + base64.StdEncoding.EncodeToString(pngBytes)
+	for _, input := range []string{pngRef, AssetURLPrefix + pngName, pngName} {
+		got, err := svc.ReadAssetDataURL(input)
+		if err != nil {
+			t.Fatalf("ReadAssetDataURL(%q) 失败: %v", input, err)
+		}
+		if got != wantPNG {
+			t.Fatalf("ReadAssetDataURL(%q) 返回不符: got=%q want=%q", input, got, wantPNG)
+		}
+	}
+
+	wantJPG := "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(jpgBytes)
+	if got, err := svc.ReadAssetDataURL(jpgRef); err != nil || got != wantJPG {
+		t.Fatalf("JPG 读取失败: got=%q err=%v", got, err)
+	}
+
+	for _, bad := range []string{"../secret.txt", "assets/../secret.png", "bad.exe", ""} {
+		if _, err := svc.ReadAssetDataURL(bad); err != ErrAssetName {
+			t.Fatalf("非法引用 %q 应返回 ErrAssetName，实际: %v", bad, err)
+		}
+	}
+
+	missingRef := AssetRefPrefix + strings.Repeat("a", 32) + ".png"
+	if _, err := svc.ReadAssetDataURL(missingRef); err == nil || !strings.Contains(err.Error(), "不存在") {
+		t.Fatalf("缺失图片应返回明确错误，实际: %v", err)
+	}
+}

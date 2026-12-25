@@ -41,3 +41,20 @@ test('New TODO spatial components stay free of heavy backdrop-filter blur', () =
     assert.doesNotMatch(src, /backdrop-filter:\s*blur\(/i, `${rel} must not use backdrop-filter: blur(...)`)
   }
 })
+
+test('TODO task editors use auto-growing textareas and main.ts installs IME scroll guard', () => {
+  const nodeSrc = readSrc('src/components/todo/TodoNode.vue')
+  assert.doesNotMatch(nodeSrc, /<input\b[^>]*class="todo-inline-input"/, 'TodoNode inline subtask input must be <textarea>')
+  assert.doesNotMatch(nodeSrc, /<input\b[^>]*class="todo-title-input"/, 'TodoNode title rename input must be <textarea>')
+  assert.match(nodeSrc, /<textarea\b[^>]*rows="1"[^>]*class="todo-inline-input"/s)
+  assert.match(nodeSrc, /<textarea\b[^>]*rows="1"[^>]*class="todo-title-input"/s)
+  assert.match(nodeSrc, /syncAutoGrowTextarea/)
+
+  const composerSrc = readSrc('src/components/todo/TodoComposer.vue')
+  assert.doesNotMatch(composerSrc, /<input\b[^>]*ref="inputEl"/, 'TodoComposer input must be <textarea>')
+  assert.match(composerSrc, /<textarea\b[^>]*rows="1"[^>]*class="todo-composer-input\b/s)
+  assert.match(composerSrc, /syncAutoGrowTextarea/)
+
+  const mainSrc = readSrc('src/main.ts')
+  assert.match(mainSrc, /installImeInputScrollGuard\(\)/, 'main.ts must install global IME single-line input scroll guard')
+})

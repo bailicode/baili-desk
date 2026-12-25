@@ -6,6 +6,8 @@ Push-Location $Root
 try {
     node scripts/check-conventions.mjs
     if ($LASTEXITCODE -ne 0) { throw "check-conventions failed" }
+    node --test "scripts/*.test.mjs"
+    if ($LASTEXITCODE -ne 0) { throw "script tests failed" }
 } finally { Pop-Location }
 
 Write-Host "==> [2/4] Go Vet & Unit Tests" -ForegroundColor Cyan

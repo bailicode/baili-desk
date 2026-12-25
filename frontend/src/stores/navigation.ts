@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
 import type { MenuNode } from '@/types/baili-desk'
+import { reconcileExpandedKeys } from '@/utils/navigation-expand'
 
 /**
  * 导航树状态：树数据、展开项、当前高亮项、搜索关键字。
@@ -11,6 +12,7 @@ export const useNavigationStore = defineStore('navigation', () => {
   const keyword = ref('')
   const currentId = ref('')
   const expandedKeys = ref<string[]>([])
+  const initialized = ref(false)
 
   /** 扁平索引，便于按 id / viewKey 快速查找 */
   const flatNodes = computed<MenuNode[]>(() => {
@@ -31,10 +33,11 @@ export const useNavigationStore = defineStore('navigation', () => {
   /** 首个页面（含根级页面），作为默认首页兜底 */
   const firstPage = computed<MenuNode | undefined>(() => flatNodes.value.find((n) => n.kind === 'page'))
 
-  function setTree(nodes: MenuNode[]): void {
+  function setTree(nodes: MenuNode[], options?: { preserveExpanded?: boolean }): void {
     tree.value = nodes
-    // 默认展开全部分组
-    expandedKeys.value = nodes.filter((n) => n.kind === 'group').map((n) => n.id)
+    const shouldPreserve = options?.preserveExpanded ?? initialized.value
+    expandedKeys.value = reconcileExpandedKeys(nodes, expandedKeys.value, shouldPreserve)
+    initialized.value = true
   }
 
   function findById(id: string): MenuNode | undefined {

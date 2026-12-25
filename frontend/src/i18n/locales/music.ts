@@ -727,6 +727,11 @@ export const musicMessages: MessageDict = {
     en: 'Open playlist {name}, {count} tracks',
     ja: 'プレイリスト「{name}」（全 {count} 曲）を開く',
   },
+  'music.playlists.playAria': {
+    'zh-CN': '直接播放歌单 {name}',
+    en: 'Play playlist {name}',
+    ja: 'プレイリスト「{name}」を再生',
+  },
   'music.playlists.cardMeta': {
     'zh-CN': '{count} 首 · {kind}',
     en: '{count} tracks · {kind}',

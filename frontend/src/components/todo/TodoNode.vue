@@ -18,7 +18,7 @@
  *
  * 事件一律上抛给 TodoView，节点自身不碰数据。
  */
-import { computed, inject, nextTick, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { ElIcon, ElMessage } from 'element-plus'
 import {
   ArrowDown,
@@ -46,7 +46,12 @@ import type {
   TodoTaskNode,
 } from '@/types/todo'
 import { dueCountdown, formatDueAt, relativeTime } from '@/utils/time'
-import { isPlainEnter } from '@/utils/ime'
+import {
+  isImeComposing,
+  isPlainEnter,
+  normalizeSingleLineText,
+  syncAutoGrowTextarea,
+} from '@/utils/ime'
 import {
   focusElapsedSec,
   formatDuration,
@@ -122,7 +127,7 @@ const emit = defineEmits<{
 
 const adding = ref(false)
 const subTitle = ref('')
-const subInputEl = ref<HTMLInputElement | null>(null)
+const subInputEl = ref<HTMLTextAreaElement | null>(null)
 /** 已完成子任务折叠区：默认收起，展开后可取消勾选恢复为在办 */
 const showDoneChildren = ref(false)
 const editingNote = ref(false)
@@ -131,9 +136,47 @@ const noteExpanded = ref(false)
 
 const editingTitle = ref(false)
 const titleDraft = ref('')
+const titleInputEl = ref<HTMLTextAreaElement | null>(null)
 const editingDue = ref(false)
 const pickingDate = ref(false)
 const pulse = ref(false)
+
+let editorResizeObserver: ResizeObserver | null = null
+
+function observeEditorSize(el: HTMLTextAreaElement | null): void {
+  editorResizeObserver?.disconnect()
+  editorResizeObserver = null
+  if (typeof ResizeObserver === 'undefined' || !el) return
+  editorResizeObserver = new ResizeObserver(() => syncAutoGrowTextarea(el))
+  editorResizeObserver.observe(el)
+}
+
+watch([titleInputEl, subInputEl], ([tEl, sEl]) => {
+  const active = tEl ?? sEl
+  observeEditorSize(active)
+})
+
+onBeforeUnmount(() => {
+  editorResizeObserver?.disconnect()
+  editorResizeObserver = null
+})
+
+function onSingleLineTextareaInput(event: Event, assign: (val: string) => void): void {
+  const el = event.target as HTMLTextAreaElement
+  if (!isImeComposing(event as InputEvent) && /[\r\n]/.test(el.value)) {
+    const pos = el.selectionStart ?? el.value.length
+    const before = normalizeSingleLineText(el.value.slice(0, pos))
+    const cleaned = normalizeSingleLineText(el.value)
+    assign(cleaned)
+    el.value = cleaned
+    el.setSelectionRange(before.length, before.length)
+  }
+  syncAutoGrowTextarea(el)
+}
+
+function syncTextareaTarget(event: Event): void {
+  syncAutoGrowTextarea(event.target as HTMLTextAreaElement | null)
+}
 
 /** 封存态：不参与完成度、不走进度倒计时，行上另给「恢复」入口 */
 const isClosed = computed(
@@ -346,12 +389,15 @@ function startAdd(): void {
   // 展开后立刻把光标送进输入框：一次点击就能开始打字，省掉二次定位。
   // 等 nextTick 是因为输入框此刻还没渲染出来，拿不到 DOM。
   void nextTick(() => {
-    subInputEl.value?.focus()
+    const el = subInputEl.value
+    if (!el) return
+    el.focus()
+    syncAutoGrowTextarea(el)
   })
 }
 
 function submitSub(): void {
-  const title = subTitle.value.trim()
+  const title = normalizeSingleLineText(subTitle.value).trim()
   if (!title) {
     adding.value = false
     return
@@ -377,11 +423,18 @@ watch(addSubRequest, (req) => {
 function startEditTitle(): void {
   titleDraft.value = props.node.title
   editingTitle.value = true
+  void nextTick(() => {
+    const el = titleInputEl.value
+    if (!el) return
+    syncAutoGrowTextarea(el)
+    el.focus()
+    el.setSelectionRange(el.value.length, el.value.length)
+  })
 }
 
 function submitTitle(): void {
   if (!editingTitle.value) return
-  const title = titleDraft.value.trim()
+  const title = normalizeSingleLineText(titleDraft.value).trim()
   if (title && title !== props.node.title) {
     emit('title', { id: props.node.id, title })
   }
@@ -684,13 +737,17 @@ function onDragEnd(): void {
       <!-- 主体 -->
       <div class="min-w-0 flex-1">
         <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-          <input
+          <textarea
             v-if="editingTitle"
+            ref="titleInputEl"
             v-model="titleDraft"
-            type="text"
+            rows="1"
             maxlength="500"
             class="todo-title-input"
-            @keydown="(e) => { if (isPlainEnter(e)) { e.preventDefault(); submitTitle() } else if (e.key === 'Escape') { cancelTitle() } }"
+            @input="(e) => onSingleLineTextareaInput(e, (v) => (titleDraft = v))"
+            @compositionupdate="syncTextareaTarget"
+            @compositionend="syncTextareaTarget"
+            @keydown="(e) => { if (isPlainEnter(e)) { e.preventDefault(); submitTitle() } else if (e.key === 'Enter' && !isImeComposing(e)) { e.preventDefault() } else if (e.key === 'Escape') { cancelTitle() } }"
             @blur="submitTitle"
           />
           <span
@@ -1019,16 +1076,19 @@ function onDragEnd(): void {
 
         <!-- 内联加子任务 -->
         <div v-if="adding && (!compact || expanded)" class="todo-editor">
-          <el-icon class="shrink-0 text-c-placeholder" :size="12"><ArrowRight /></el-icon>
-          <input
+          <el-icon class="mt-[7px] shrink-0 text-c-placeholder" :size="12"><ArrowRight /></el-icon>
+          <textarea
             ref="subInputEl"
             v-model="subTitle"
-            type="text"
+            rows="1"
             :placeholder="t('todo.node.subPlaceholder')"
             class="todo-inline-input"
-            @keydown="(e) => { if (isPlainEnter(e)) { e.preventDefault(); submitSub() } else if (e.key === 'Escape') { cancelSub() } }"
+            @input="(e) => onSingleLineTextareaInput(e, (v) => (subTitle = v))"
+            @compositionupdate="syncTextareaTarget"
+            @compositionend="syncTextareaTarget"
+            @keydown="(e) => { if (isPlainEnter(e)) { e.preventDefault(); submitSub() } else if (e.key === 'Enter' && !isImeComposing(e)) { e.preventDefault() } else if (e.key === 'Escape') { cancelSub() } }"
           />
-          <button type="button" class="todo-btn is-primary" @click="submitSub">{{ t('todo.composer.add') }}</button>
+          <button type="button" class="todo-btn is-primary mt-[1px] shrink-0" @click="submitSub">{{ t('todo.composer.add') }}</button>
         </div>
 
         <!-- 备注预览（长文默认折叠） -->
@@ -1490,14 +1550,21 @@ function onDragEnd(): void {
 }
 
 .todo-title-input {
-  min-width: 0;
-  flex: 1;
-  max-width: 460px;
+  display: block;
+  min-width: 180px;
+  flex: 1 1 240px;
+  max-width: 100%;
+  max-height: 140px;
+  resize: none;
+  overflow-x: hidden;
+  overflow-y: hidden;
   border-radius: 5px;
   border: 1px solid rgb(var(--ac-brand-400) / 0.5);
   background: var(--c-surface-2);
   padding: 2px 6px;
   font-size: 13.5px;
+  line-height: 1.45;
+  word-break: break-word;
   color: var(--c-strong);
   outline: none;
 }
@@ -1683,8 +1750,8 @@ function onDragEnd(): void {
 .todo-editor {
   margin-top: 8px;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-wrap: nowrap;
+  align-items: flex-start;
   gap: 6px;
 }
 
@@ -1843,13 +1910,20 @@ function onDragEnd(): void {
   cursor: default;
 }
 .todo-inline-input {
+  display: block;
   min-width: 0;
   flex: 1;
+  max-height: 112px;
+  resize: none;
+  overflow-x: hidden;
+  overflow-y: hidden;
   border-radius: 5px;
   border: 1px solid var(--c-border);
   background: var(--c-surface-2);
   padding: 3px 7px;
   font-size: 12px;
+  line-height: 1.5;
+  word-break: break-word;
   color: var(--c-strong);
   outline: none;
 }

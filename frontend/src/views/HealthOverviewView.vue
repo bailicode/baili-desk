@@ -6,10 +6,11 @@
  * （支持间隔与每日定点排程、单任务暂停/重置/立即休息/自定义编辑）→ 近 7 日趋势与最近记录。
  */
 import { computed, h, onMounted, reactive, ref } from 'vue'
-import { ElForm, ElFormItem, ElInputNumber, ElMessage, ElMessageBox } from 'element-plus'
+import { ElForm, ElFormItem, ElInputNumber, ElMessage, ElMessageBox, ElPopconfirm } from 'element-plus'
 import 'element-plus/es/components/form/style/css'
 import 'element-plus/es/components/form-item/style/css'
 import 'element-plus/es/components/input-number/style/css'
+import 'element-plus/es/components/popconfirm/style/css'
 import {
   AlarmClock,
   Delete,
@@ -148,6 +149,7 @@ const localizedIdleTaskNames = computed(() =>
 
 const dialogVisible = ref(false)
 const savingTask = ref(false)
+const deletingTask = ref(false)
 const dailyTimeInput = ref('')
 
 const taskForm = reactive<HealthTaskConfig>({
@@ -245,23 +247,16 @@ async function toggleTaskEnabled(t: HealthTaskConfig, enabled: boolean): Promise
   await healthStore.saveTask({ ...t, enabled })
 }
 
-async function confirmDeleteTask(t: HealthTaskConfig): Promise<void> {
+async function deleteTaskConfirmed(t: HealthTaskConfig): Promise<void> {
+  if (!t.id || t.builtin || deletingTask.value) return
+  deletingTask.value = true
   try {
-    await ElMessageBox.confirm(
-      tr('health.msg.confirmDelete', { title: localizedTaskTitle(t, tr) }),
-      tr('health.msg.confirmDeleteTitle'),
-      {
-        confirmButtonText: tr('common.delete'),
-        cancelButtonText: tr('common.cancel'),
-        type: 'warning',
-      },
-    )
-  } catch {
-    return
-  }
-  if (await healthStore.removeTask(t.id)) {
-    dialogVisible.value = false
-    ElMessage.success(tr('health.msg.taskDeleted', { title: localizedTaskTitle(t, tr) }))
+    if (await healthStore.removeTask(t.id)) {
+      dialogVisible.value = false
+      ElMessage.success(tr('health.msg.taskDeleted', { title: localizedTaskTitle(t, tr) }))
+    }
+  } finally {
+    deletingTask.value = false
   }
 }
 
@@ -1011,16 +1006,27 @@ onMounted(() => {
       <template #footer>
         <div class="flex items-center justify-between">
           <div>
-            <el-button
+            <el-popconfirm
               v-if="taskForm.id && !taskForm.builtin"
-              size="small"
-              type="danger"
-              plain
-              @click="confirmDeleteTask(taskForm)"
+              :title="tr('health.msg.confirmDelete', { title: localizedTaskTitle(taskForm, tr) })"
+              :confirm-button-text="tr('common.delete')"
+              :cancel-button-text="tr('common.cancel')"
+              confirm-button-type="danger"
+              width="240"
+              @confirm="deleteTaskConfirmed(taskForm)"
             >
-              <el-icon class="mr-1"><Delete /></el-icon>
-              {{ tr('health.dialog.deleteTask') }}
-            </el-button>
+              <template #reference>
+                <el-button
+                  size="small"
+                  type="danger"
+                  plain
+                  :loading="deletingTask"
+                >
+                  <el-icon class="mr-1"><Delete /></el-icon>
+                  {{ tr('health.dialog.deleteTask') }}
+                </el-button>
+              </template>
+            </el-popconfirm>
           </div>
           <div class="flex gap-2">
             <el-button size="small" @click="dialogVisible = false">{{ tr('common.cancel') }}</el-button>
