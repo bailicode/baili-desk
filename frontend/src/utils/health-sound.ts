@@ -8,6 +8,18 @@
 import type { HealthSoundPresetId } from '@/types/health'
 
 let sharedAudioCtx: AudioContext | null = null
+let closeTimer: ReturnType<typeof setTimeout> | null = null
+
+function scheduleAutoClose(): void {
+  if (closeTimer !== null) clearTimeout(closeTimer)
+  closeTimer = setTimeout(() => {
+    closeTimer = null
+    if (sharedAudioCtx && sharedAudioCtx.state !== 'closed') {
+      void sharedAudioCtx.close().catch(() => {})
+    }
+    sharedAudioCtx = null
+  }, 2500)
+}
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null
@@ -19,6 +31,7 @@ function getAudioContext(): AudioContext | null {
   if (sharedAudioCtx.state === 'suspended') {
     void sharedAudioCtx.resume().catch(() => {})
   }
+  scheduleAutoClose()
   return sharedAudioCtx
 }
 

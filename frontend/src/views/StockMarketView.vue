@@ -6,7 +6,7 @@
  * - 消费 investHandoff（来自仪表盘或持仓管理页的直达研究台 / 子视图请求）
  * - 点击任意个股平滑切入全宽 StockDetailDesk；5 子视图通过 v-show 保留筛选、分页与滚动位置
  */
-import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onActivated, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Close, Loading, Refresh, RefreshRight } from '@element-plus/icons-vue'
 
@@ -21,12 +21,12 @@ import {
   refreshStocks,
 } from '@/api/stockMarket'
 import { openWorkbenchView } from '@/api/workbench'
-import StockAIHistoryTab from '@/components/stock/StockAIHistoryTab.vue'
-import StockBarometerTab from '@/components/stock/StockBarometerTab.vue'
-import StockDetailDesk from '@/components/stock/StockDetailDesk.vue'
-import StockNewsTab from '@/components/stock/StockNewsTab.vue'
-import StockScreenerTab from '@/components/stock/StockScreenerTab.vue'
-import StockSectorsTab from '@/components/stock/StockSectorsTab.vue'
+const StockAIHistoryTab = defineAsyncComponent(() => import('@/components/stock/StockAIHistoryTab.vue'))
+const StockBarometerTab = defineAsyncComponent(() => import('@/components/stock/StockBarometerTab.vue'))
+const StockDetailDesk = defineAsyncComponent(() => import('@/components/stock/StockDetailDesk.vue'))
+const StockNewsTab = defineAsyncComponent(() => import('@/components/stock/StockNewsTab.vue'))
+const StockScreenerTab = defineAsyncComponent(() => import('@/components/stock/StockScreenerTab.vue'))
+const StockSectorsTab = defineAsyncComponent(() => import('@/components/stock/StockSectorsTab.vue'))
 import { useTabActive } from '@/composables/useTabActive'
 import { getDateLocale, useI18n } from '@/i18n'
 import { useInvestHandoffStore } from '@/stores/investHandoff'
@@ -759,17 +759,7 @@ onBeforeUnmount(() => {
   background: currentColor;
 }
 .session-badge.is-live .session-dot {
-  animation: pulse-dot 1.8s ease-in-out infinite;
-}
-
-@keyframes pulse-dot {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.35;
-  }
+  box-shadow: 0 0 0 3px rgba(240, 85, 107, 0.22);
 }
 
 .topbar-actions {

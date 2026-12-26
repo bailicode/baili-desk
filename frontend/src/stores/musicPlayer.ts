@@ -183,6 +183,29 @@ export const useMusicPlayerStore = defineStore('musicPlayer', () => {
   const audioEl = shallowRef<HTMLAudioElement | null>(null)
   const audioActive = ref(shouldResumeOnStart)
   const audioWaiters: Array<(el: HTMLAudioElement | null) => void> = []
+  let audioIdleUnmountTimer: ReturnType<typeof setTimeout> | null = null
+  const AUDIO_IDLE_UNMOUNT_MS = 60_000
+
+  function clearAudioIdleTimer(): void {
+    if (audioIdleUnmountTimer !== null) {
+      clearTimeout(audioIdleUnmountTimer)
+      audioIdleUnmountTimer = null
+    }
+  }
+
+  watch(isPlaying, (playing) => {
+    if (playing) {
+      clearAudioIdleTimer()
+    } else if (audioActive.value && !dlnaCasting.value) {
+      clearAudioIdleTimer()
+      audioIdleUnmountTimer = setTimeout(() => {
+        audioIdleUnmountTimer = null
+        if (!isPlaying.value && !dlnaCasting.value) {
+          audioActive.value = false
+        }
+      }, AUDIO_IDLE_UNMOUNT_MS)
+    }
+  })
 
   // DLNA 投屏：音箱主动拉取本地转发端点，工作台只做遥控。
   const dlnaCasting = ref(false)
@@ -209,7 +232,7 @@ export const useMusicPlayerStore = defineStore('musicPlayer', () => {
   }
 
   // 曲目红心：本地已红心的曲目标识集合，供所有红心按钮与「我喜欢的音乐」页共用。
-  const likedIDs = ref<Set<string>>(new Set())
+  const likedIDs = shallowRef<Set<string>>(new Set())
   /** 最近一次红心操作的提示文案（含云端同步失败时的降级说明） */
   const likeMessage = ref('')
 

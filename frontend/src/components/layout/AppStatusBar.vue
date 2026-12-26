@@ -56,7 +56,9 @@ import {
 } from '@/utils/status-bar-format'
 import { focusRemainText } from '@/utils/todo-focus'
 import { formatCompactSpeed, formatSpeed, formatTrafficBytes } from '@/utils/traffic-format'
-import MusicQueuePanel from '@/components/MusicQueuePanel.vue'
+import { defineAsyncComponent } from 'vue'
+const MusicQueuePanel = defineAsyncComponent(() => import('@/components/MusicQueuePanel.vue'))
+const queuePopoverOpen = ref(false)
 
 const POLL_MS = 2000
 const GB = 1024 ** 3
@@ -776,7 +778,14 @@ onBeforeUnmount(() => {
           </el-tooltip>
 
           <!-- 队列浮层：从状态栏按钮向上弹出，与播放器条/播放页共用 MusicQueuePanel -->
-          <el-popover placement="top-end" :width="360" trigger="click" :show-after="80">
+          <el-popover
+            placement="top-end"
+            :width="360"
+            trigger="click"
+            :show-after="80"
+            @show="queuePopoverOpen = true"
+            @hide="queuePopoverOpen = false"
+          >
             <template #reference>
               <button
                 type="button"
@@ -786,7 +795,7 @@ onBeforeUnmount(() => {
                 <el-icon :size="12"><List /></el-icon>
               </button>
             </template>
-            <MusicQueuePanel />
+            <MusicQueuePanel v-if="queuePopoverOpen" />
           </el-popover>
 
           <!-- 播放器条显示开关：隐藏只收起界面、播放不中断；状态栏常驻保证随时可恢复 -->

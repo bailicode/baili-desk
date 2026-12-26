@@ -12,7 +12,7 @@ import {
   AINewsListItems,
   AINewsListPeriods,
 } from '../../wailsjs/go/app/App'
-import { ainews as GoAINewsModels } from '../../wailsjs/go/models'
+import type { ainews as GoAINewsModels } from '../../wailsjs/go/models'
 import { copyText, isWailsRuntime, openExternal } from '@/api/backend'
 import type {
   AINewsDailiesResult,
@@ -37,7 +37,7 @@ export async function listAINewsItems(opts: AINewsListItemsOptions = {}): Promis
   if (!isWailsRuntime()) {
     return (await loadPreview()).previewAINewsItems(opts)
   }
-  const payload = GoAINewsModels.ListItemsOptions.createFrom({
+  const payload = {
     mode: opts.mode ?? 'selected',
     category: opts.category ?? '',
     window: opts.window ?? '7d',
@@ -47,7 +47,7 @@ export async function listAINewsItems(opts: AINewsListItemsOptions = {}): Promis
     cursor: opts.cursor ?? '',
     lang: opts.lang ?? 'zh',
     forceRefresh: opts.forceRefresh ?? false,
-  })
+  } as unknown as GoAINewsModels.ListItemsOptions
   const raw = await AINewsListItems(payload)
   return raw as unknown as AINewsItemsResult
 }

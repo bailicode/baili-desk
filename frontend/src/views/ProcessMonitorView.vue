@@ -760,7 +760,7 @@ onBeforeUnmount(() => {
             <span class="text-[10.5px] text-c-placeholder">{{ t('tools.proc.pieCpuSub', { count: host?.logicalCpus ?? '—' }) }}</span>
           </div>
           <div class="min-h-0 flex-1">
-            <EChart :option="cpuPieOption" />
+            <EChart :option="cpuPieOption" lazy />
           </div>
         </section>
         <section class="wb-panel flex min-h-0 flex-col px-3 pb-2 pt-2.5">
@@ -769,7 +769,7 @@ onBeforeUnmount(() => {
             <span class="text-[10.5px] text-c-placeholder">{{ t('tools.proc.pieMemSub') }}</span>
           </div>
           <div class="min-h-0 flex-1">
-            <EChart :option="memPieOption" />
+            <EChart :option="memPieOption" lazy />
           </div>
         </section>
         <section class="wb-panel flex min-h-0 flex-col px-3 pb-2 pt-2.5">
@@ -778,7 +778,7 @@ onBeforeUnmount(() => {
             <span class="text-[10.5px] text-c-placeholder">{{ t('tools.proc.pieVramSub') }}</span>
           </div>
           <div class="min-h-0 flex-1">
-            <EChart v-if="vramPieOption" :option="vramPieOption" />
+            <EChart v-if="vramPieOption" :option="vramPieOption" lazy />
             <div v-else class="flex h-full items-center justify-center text-xs text-c-placeholder">
               {{ t('tools.proc.pieVramUnavailable') }}
             </div>
@@ -1056,7 +1056,7 @@ onBeforeUnmount(() => {
               class="wb-panel flex min-h-0 flex-col px-3 pb-2 pt-2.5"
             >
               <span class="shrink-0 text-[11px] font-medium text-c-muted">{{ r.title }}</span>
-              <div class="min-h-0 flex-1"><EChart :option="r.option" /></div>
+              <div class="min-h-0 flex-1"><EChart :option="r.option" lazy /></div>
             </section>
           </div>
 

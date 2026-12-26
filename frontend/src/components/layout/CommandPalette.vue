@@ -549,8 +549,17 @@ function onPointerUp(e: PointerEvent): void {
   pressedOutside = false
 }
 
-onMounted(() => {
+onMounted(async () => {
   dialogRef.value?.addEventListener('close', onDialogClose)
+  if (appStore.commandPaletteOpen && dialogRef.value && !dialogRef.value.open) {
+    query.value = ''
+    selectedIndex.value = 0
+    remoteHits.value = []
+    searching.value = false
+    dialogRef.value.showModal()
+    await nextTick()
+    inputRef.value?.focus()
+  }
 })
 onBeforeUnmount(() => {
   dialogRef.value?.removeEventListener('close', onDialogClose)

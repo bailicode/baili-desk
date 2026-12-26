@@ -7,11 +7,11 @@
  * 底部全局播放器条由外壳常驻，本页只做「所见即当前」的完整展示。
  * 视觉采用 iOS「正在播放」式沉浸封面与取色氛围光，不改变任何播放逻辑。
  */
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import { DArrowLeft, DArrowRight, Headset, List, Search, VideoPause, VideoPlay } from '@element-plus/icons-vue'
 
 import { musicLoginState } from '@/api/backend'
-import MusicQueuePanel from '@/components/MusicQueuePanel.vue'
+const MusicQueuePanel = defineAsyncComponent(() => import('@/components/MusicQueuePanel.vue'))
 import WordLyrics from '@/components/WordLyrics.vue'
 import { useTabActive } from '@/composables/useTabActive'
 import { useI18n } from '@/i18n'
@@ -211,7 +211,7 @@ function openSearch(): void {
 
     <!-- 播放页的队列入口，与状态栏抽屉共用同一份本地队列状态 -->
     <el-drawer v-model="queueOpen" :title="t('music.common.playQueue')" size="420px" append-to-body destroy-on-close class="music-queue-drawer">
-      <MusicQueuePanel />
+      <MusicQueuePanel v-if="queueOpen" />
     </el-drawer>
   </div>
 </template>

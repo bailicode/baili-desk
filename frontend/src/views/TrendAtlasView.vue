@@ -663,7 +663,7 @@ function openRepoLink(): void {
 
         <!-- 星图画布 -->
         <div class="atlas-canvas">
-          <EChart v-if="option" :option="option" @chart-click="onChartClick" />
+          <EChart v-if="option" :option="option" lazy @chart-click="onChartClick" />
           <div v-else-if="isSyncing" class="atlas-hint flex-col gap-2 text-center px-6">
             <p class="text-[13px] font-medium text-c-strong">{{ t('trend.empty.syncingTitle') }}</p>
             <p class="text-[11.5px] text-c-muted">{{ t('trend.empty.syncingHint') }}</p>

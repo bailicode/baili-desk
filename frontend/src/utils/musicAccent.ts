@@ -120,3 +120,16 @@ function hslToRgb(h: number, s: number, l: number): [number, number, number] {
     Math.round(channel(h - 1 / 3) * 255),
   ]
 }
+
+/**
+ * Releases the LRU accent cache and shared offscreen canvas when all Music
+ * tabs close and playback is idle.
+ */
+export function clearMusicAccentCache(): void {
+  accentCache.clear()
+  if (sharedCanvas) {
+    sharedCanvas.width = 0
+    sharedCanvas.height = 0
+    sharedCanvas = null
+  }
+}

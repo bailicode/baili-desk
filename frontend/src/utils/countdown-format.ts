@@ -8,7 +8,7 @@ import type {
   CountdownRecurrenceRule,
   CountdownReminder,
 } from '@/types/countdown'
-import { LUNAR_DAY_NAMES, LUNAR_MONTH_NAMES } from '@/utils/countdown-rules'
+import { LUNAR_DAY_NAMES, LUNAR_MONTH_NAMES } from '@/utils/lunar-names'
 
 export interface CategoryStyle {
   label: string

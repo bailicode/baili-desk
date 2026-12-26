@@ -4,9 +4,22 @@
  * - Wails 桌面运行时通知 Go 侧 TelemetryHub / HealthService / L1 缓存 / 监控归档联动释放。
  */
 import { isWailsRuntime } from '@/api/backend'
-import { ReleaseModuleMemory, SetActiveView, TriggerMemoryTrim } from '../../wailsjs/go/app/App'
+import {
+  ConsumePendingWakeActions,
+  RecycleRenderer,
+  ReleaseModuleMemory,
+  SetActiveView,
+  SetTraySleepState,
+  TriggerMemoryTrim,
+} from '../../wailsjs/go/app/App'
 
 export type MemoryReleaseReason = 'close' | 'hibernate'
+export type RendererRecycleMode = 'reset' | 'sleep'
+
+export interface WakeActionsPayload {
+  navigateView: string
+  theme: string
+}
 
 export function setActiveViewBackend(viewKey: string, windowVisible: boolean): void {
   if (!isWailsRuntime()) return
@@ -29,4 +42,36 @@ export function triggerMemoryTrim(deep: boolean): void {
   void TriggerMemoryTrim(deep).catch(() => {
     // 忽略启动早期或销毁阶段 IPC 错误
   })
+}
+
+export async function recycleRenderer(
+  mode: RendererRecycleMode,
+  theme: 'dark' | 'light',
+): Promise<boolean> {
+  if (!isWailsRuntime()) return false
+  try {
+    return await RecycleRenderer(mode, theme)
+  } catch {
+    return false
+  }
+}
+
+export function setTraySleepState(eligible: boolean, theme: 'dark' | 'light'): void {
+  if (!isWailsRuntime()) return
+  void SetTraySleepState(eligible, theme).catch(() => {
+    // 忽略启动早期或销毁阶段 IPC 错误
+  })
+}
+
+export async function consumePendingWakeActions(): Promise<WakeActionsPayload> {
+  if (!isWailsRuntime()) return { navigateView: '', theme: '' }
+  try {
+    const res = await ConsumePendingWakeActions()
+    return {
+      navigateView: res?.navigateView ?? '',
+      theme: res?.theme ?? '',
+    }
+  } catch {
+    return { navigateView: '', theme: '' }
+  }
 }

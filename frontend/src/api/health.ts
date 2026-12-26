@@ -22,7 +22,7 @@ import {
   HealthTriggerNow,
   HealthUpdateSettings,
 } from '../../wailsjs/go/app/App'
-import { health as GoHealthModels } from '../../wailsjs/go/models'
+import type { health as GoHealthModels } from '../../wailsjs/go/models'
 import { EventsOn } from '../../wailsjs/runtime/runtime'
 import { isWailsRuntime } from '@/api/backend'
 import type {
@@ -70,14 +70,14 @@ export async function fetchHealthSnapshot(): Promise<HealthSnapshot> {
 
 export async function updateHealthSettings(settings: HealthSettings): Promise<HealthSnapshot> {
   if (!isWailsRuntime()) return (await loadPreview()).previewUpdateHealthSettings(settings)
-  const payload = GoHealthModels.Settings.createFrom(settings)
+  const payload = settings as unknown as GoHealthModels.Settings
   const raw = await HealthUpdateSettings(payload)
   return raw as unknown as HealthSnapshot
 }
 
 export async function saveHealthTask(task: HealthTaskConfig): Promise<HealthSnapshot> {
   if (!isWailsRuntime()) return (await loadPreview()).previewSaveHealthTask(task)
-  const payload = GoHealthModels.TaskConfig.createFrom(task)
+  const payload = task as unknown as GoHealthModels.TaskConfig
   const raw = await HealthSaveTask(payload)
   return raw as unknown as HealthSnapshot
 }

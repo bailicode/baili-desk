@@ -553,7 +553,7 @@ watch(sectorType, () => {
           </div>
         </div>
         <div class="treemap-canvas">
-          <EChart v-if="treemapOption" :option="treemapOption" @chart-click="onTreemapClick" />
+          <EChart v-if="treemapOption" :option="treemapOption" lazy @chart-click="onTreemapClick" />
           <el-empty v-else description="暂无可展示的板块图谱" :image-size="60" />
         </div>
       </section>

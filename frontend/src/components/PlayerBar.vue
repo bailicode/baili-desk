@@ -4,7 +4,7 @@
  * - 固定稳定 50px 高度，移除旧版 3 秒自动收缩导致的布局高度跳动与 blur(26px) 重度毛玻璃；
  * - 仍通过外壳 v-show 控制显隐，隐藏界面时 <audio> 保持挂载，音频播放与本地续播不中断。
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   DArrowLeft,
   DArrowRight,
@@ -26,7 +26,7 @@ import { musicCoverThumb } from '@/utils/music-cover'
 import { formatTime } from '@/utils/musicFormat'
 import { playModeMeta } from '@/utils/musicPlayMode'
 import CastIcon from './CastIcon.vue'
-import MusicQueuePanel from './MusicQueuePanel.vue'
+const MusicQueuePanel = defineAsyncComponent(() => import('./MusicQueuePanel.vue'))
 
 const { t } = useI18n()
 const player = useMusicPlayerStore()
@@ -329,7 +329,7 @@ onBeforeUnmount(() => {
     </div>
 
     <el-drawer v-model="queueOpen" :title="t('music.common.playQueue')" size="400px" append-to-body destroy-on-close class="music-queue-drawer">
-      <MusicQueuePanel />
+      <MusicQueuePanel v-if="queueOpen" />
     </el-drawer>
 
     <el-dialog v-model="castOpen" :title="t('music.bar.castDialogTitle')" width="460px" append-to-body destroy-on-close>

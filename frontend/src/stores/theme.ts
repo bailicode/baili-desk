@@ -171,7 +171,12 @@ export const useThemeStore = defineStore('theme', () => {
   }
 
   function onVisibility(): void {
-    if (document.visibilityState === 'visible') void refreshAuto(true)
+    if (document.visibilityState === 'visible') {
+      startTimer()
+      void refreshAuto(true)
+    } else {
+      stopTimer()
+    }
   }
 
   /**

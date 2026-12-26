@@ -663,7 +663,7 @@ const signalPills = computed<SignalPill[]>(() => {
     </div>
 
     <div class="kline-canvas">
-      <EChart v-if="chartOption" :option="chartOption" />
+      <EChart v-if="chartOption" :option="chartOption" lazy />
       <el-empty v-else description="暂无 K 线历史数据" :image-size="64" />
     </div>
 

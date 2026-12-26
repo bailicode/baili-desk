@@ -1248,7 +1248,13 @@ onBeforeUnmount(() => {
   clearPreviewTimer()
   clearSearchTimer()
   closeFloatingMenus()
-  syncDraftStore()
+  const stillOpen = tabsStore.tabs.some((t) => t.viewKey === 'notes')
+  const isDirty = saveState.value === 'saving' || saveState.value === 'error'
+  if (stillOpen || isDirty) {
+    syncDraftStore()
+  } else {
+    drafts.saveNoteDraft(null)
+  }
   flushSave()
   tabsStore.markTabDirty('notes', false)
 })

@@ -11,9 +11,20 @@ import {
   type PropType,
 } from 'vue'
 
-import { releaseModuleMemory, setActiveViewBackend, triggerMemoryTrim } from '@/api/memory'
+import {
+  recycleRenderer,
+  releaseModuleMemory,
+  setActiveViewBackend,
+  setTraySleepState,
+  triggerMemoryTrim,
+} from '@/api/memory'
+import { useDraftsStore } from '@/stores/drafts'
+import { useHealthStore } from '@/stores/health'
+import { useMusicPlayerStore } from '@/stores/musicPlayer'
 import { useTabsStore } from '@/stores/tabs'
+import { useThemeStore } from '@/stores/theme'
 import type { TabItem } from '@/types/tab'
+import { shouldTriggerTraySleep } from '@/utils/memory-recycle'
 import {
   DEFAULT_IDLE_TTL_MS,
   DEFAULT_KEEP_ALIVE_BUDGET,
@@ -36,7 +47,32 @@ import EmptyWorkspace from '@/views/EmptyWorkspace.vue'
 const IDLE_SWEEP_MS = 30_000
 
 const tabsStore = useTabsStore()
+const playerStore = useMusicPlayerStore()
+const healthStore = useHealthStore()
+const draftsStore = useDraftsStore()
+const themeStore = useThemeStore()
 const cachedKeys = ref<string[]>([])
+
+watch(
+  () => [
+    playerStore.isPlaying,
+    playerStore.dlnaCasting,
+    !!healthStore.activeLock,
+    tabsStore.dirtyKeys.length,
+    !!draftsStore.noteDraft?.dirty,
+    themeStore.resolved,
+  ] as const,
+  ([playing, casting, locked, dirtyCount, noteDirty, resolved]) => {
+    const eligible = shouldTriggerTraySleep({
+      isPlayingAudio: playing || casting,
+      hasActiveHealthLock: locked,
+      dirtyKeysCount: dirtyCount,
+      hasUnsavedNoteDraft: noteDirty,
+    })
+    setTraySleepState(eligible, resolved === 'light' ? 'light' : 'dark')
+  },
+  { immediate: true },
+)
 const hostCache = new Map<string, Component>()
 
 let idleTimer: ReturnType<typeof setInterval> | null = null
@@ -130,7 +166,22 @@ function onVisibilityChange(): void {
         syncCachedKeys(next)
         notifyHibernated(evicted)
       }
-      triggerMemoryTrim(true)
+      const player = useMusicPlayerStore()
+      const health = useHealthStore()
+      const drafts = useDraftsStore()
+      if (
+        shouldTriggerTraySleep({
+          isPlayingAudio: player.isPlaying || player.dlnaCasting,
+          hasActiveHealthLock: !!health.activeLock,
+          dirtyKeysCount: tabsStore.dirtyKeys.length,
+          hasUnsavedNoteDraft: !!drafts.noteDraft?.dirty,
+        })
+      ) {
+        const theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'
+        void recycleRenderer('sleep', theme)
+      } else {
+        triggerMemoryTrim(true)
+      }
     }, TRAY_HIDE_HIBERNATE_MS)
   } else {
     if (hideTimer !== null) {

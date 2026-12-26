@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"time"
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
@@ -34,13 +35,37 @@ func (a *App) startHealthService() {
 	)
 	a.healthSvc.SetHooks(health.EventHooks{
 		OnStateUpdate: func(snap health.Snapshot) {
-			if a.ctx != nil {
-				wailsruntime.EventsEmit(a.ctx, "health:state", snap)
-			}
+			a.safeEmit("health:state", snap)
 		},
 		OnTick: func(delta health.TickDelta) {
-			if a.ctx != nil {
-				wailsruntime.EventsEmit(a.ctx, "health:tick", delta)
+			if a.IsWebViewSleeping() || a.wailsCtx() == nil {
+				return
+			}
+			// Preserve 1s precision when locked, viewing Health Overview, or within
+			// the final 60s before a reminder; otherwise throttle idle IPC to 5s.
+			shouldEmit := delta.ActiveLock != nil || a.currentActiveView() == "health-overview"
+			if !shouldEmit {
+				minRemain := -1
+				for _, rt := range delta.Runtimes {
+					if rt.TaskPaused {
+						continue
+					}
+					if minRemain < 0 || rt.RemainingSec < minRemain {
+						minRemain = rt.RemainingSec
+					}
+				}
+				flags := fmt.Sprintf("%v|%v|%v|%d", delta.Paused, delta.SystemLocked, delta.IsIdle, len(delta.Runtimes))
+				now := time.Now()
+				a.healthTickMu.Lock()
+				if (minRemain >= 0 && minRemain <= 60) || flags != a.lastHealthFlags || a.lastHealthTickAt.IsZero() || now.Sub(a.lastHealthTickAt) >= 5*time.Second {
+					a.lastHealthTickAt = now
+					a.lastHealthFlags = flags
+					shouldEmit = true
+				}
+				a.healthTickMu.Unlock()
+			}
+			if shouldEmit {
+				a.safeEmit("health:tick", delta)
 			}
 		},
 		OnPreNotify: func(ev health.PreNotifyEvent) {
@@ -101,6 +126,8 @@ func (a *App) startHealthService() {
 		},
 		OnShowWindow: func() {
 			if a.ctx != nil {
+				// 强制穿透跨源休眠页，确保锁屏覆层立即挂载并水合 activeLock。
+				a.WakeWebView("", "")
 				// 在唤出/全屏主窗口之前记录其原始显示状态，供锁屏结束后按原样恢复。
 				preLockWindowMu.Lock()
 				preLockWindow = winui.CaptureMainWindowState()

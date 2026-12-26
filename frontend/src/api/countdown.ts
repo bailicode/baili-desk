@@ -14,7 +14,7 @@ import {
   CountdownUnarchive as GoCountdownUnarchive,
   CountdownUpdate as GoCountdownUpdate,
 } from '../../wailsjs/go/app/App'
-import { countdown as GoModels } from '../../wailsjs/go/models'
+import type { countdown as GoModels } from '../../wailsjs/go/models'
 import { EventsOn } from '../../wailsjs/runtime/runtime'
 import { isWailsRuntime } from '@/api/backend'
 import type {
@@ -42,7 +42,7 @@ function emitPreviewUpdated(): void {
 }
 
 function toGoInput(input: CountdownInput): GoModels.Input {
-  return GoModels.Input.createFrom(input)
+  return input as unknown as GoModels.Input
 }
 
 export function subscribeCountdownEvents(handlers: CountdownEventHandlers): () => void {

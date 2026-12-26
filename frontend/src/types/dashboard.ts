@@ -36,6 +36,7 @@ export interface DashboardSystem {
   autoRefreshMinutes: number
   groups: number
   pages: number
+  lunarDateZh?: string
   files: DashboardFile[]
 }
 

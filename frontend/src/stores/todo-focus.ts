@@ -11,7 +11,7 @@
  * startedAt + focusSec + now 现算，不再多存一份会漂移的计数。
  */
 import { defineStore } from 'pinia'
-import { computed, ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 
 import {
   extendTaskFocus,
@@ -31,7 +31,7 @@ export interface TodoFocusSession {
 }
 
 export const useTodoFocusStore = defineStore('todo-focus', () => {
-  const tasks = ref<TodoTask[]>([])
+  const tasks = shallowRef<TodoTask[]>([])
   /** 独立时钟：1 秒一跳，只在有进行中任务时运行 */
   const now = ref(Date.now())
   const loaded = ref(false)
@@ -43,8 +43,27 @@ export const useTodoFocusStore = defineStore('todo-focus', () => {
   /**
    * 已经问过的会话（键 = id:开始时刻:计划时长）。追加时间后计划时长变化 → 键变化，
    * 下一次到点会重新询问，不会因为「问过一次」就永远静音。
+   * 同步写入 sessionStorage，避免跨源 /__reset 或 /__sleep 热重载后重复弹出旧提醒。
    */
-  const asked = new Set<string>()
+  const ASKED_STORAGE_KEY = 'bailidesk.todo-focus.asked'
+  function loadAskedSet(): Set<string> {
+    try {
+      const raw = sessionStorage.getItem(ASKED_STORAGE_KEY)
+      if (!raw) return new Set<string>()
+      const arr = JSON.parse(raw)
+      return Array.isArray(arr) ? new Set(arr.filter((x) => typeof x === 'string')) : new Set<string>()
+    } catch {
+      return new Set<string>()
+    }
+  }
+  function persistAskedSet(): void {
+    try {
+      sessionStorage.setItem(ASKED_STORAGE_KEY, JSON.stringify([...asked]))
+    } catch {
+      // 忽略无 sessionStorage 环境
+    }
+  }
+  const asked = loadAskedSet()
 
   const sessions = computed<TodoFocusSession[]>(() => {
     const out: TodoFocusSession[] = []
@@ -107,6 +126,7 @@ export const useTodoFocusStore = defineStore('todo-focus', () => {
       const t = tasks.value.find((x) => x.id === id)
       if (!t || !isFocusing(t) || keyOf(t) !== k) asked.delete(k)
     }
+    persistAskedSet()
     openNextPrompt()
   }
 
@@ -164,7 +184,10 @@ export const useTodoFocusStore = defineStore('todo-focus', () => {
     })
     // 换了一次会话，之前「已问过」的记录作废
     const t = tasks.value.find((x) => x.id === id)
-    if (t) asked.delete(keyOf(t))
+    if (t) {
+      asked.delete(keyOf(t))
+      persistAskedSet()
+    }
     return span
   }
 

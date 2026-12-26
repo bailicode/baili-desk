@@ -121,8 +121,8 @@ func TestPoolPragmaAndShrinkMemory(t *testing.T) {
 	if err := st.DB().QueryRow("PRAGMA cache_size").Scan(&cacheSize); err != nil {
 		t.Fatalf("failed to read PRAGMA cache_size: %v", err)
 	}
-	if cacheSize != -4000 {
-		t.Fatalf("expected PRAGMA cache_size=-4000, got %d", cacheSize)
+	if cacheSize != -1000 {
+		t.Fatalf("expected PRAGMA cache_size=-1000, got %d", cacheSize)
 	}
 	var journalMode string
 	if err := st.DB().QueryRow("PRAGMA journal_mode").Scan(&journalMode); err != nil {

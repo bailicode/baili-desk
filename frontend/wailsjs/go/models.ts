@@ -2464,6 +2464,7 @@ export namespace app {
 	    autoRefreshMinutes: number;
 	    groups: number;
 	    pages: number;
+	    lunarDateZh: string;
 	    files: DashboardFile[];
 	
 	    static createFrom(source: any = {}) {
@@ -2486,6 +2487,7 @@ export namespace app {
 	        this.autoRefreshMinutes = source["autoRefreshMinutes"];
 	        this.groups = source["groups"];
 	        this.pages = source["pages"];
+	        this.lunarDateZh = source["lunarDateZh"];
 	        this.files = this.convertValues(source["files"], DashboardFile);
 	    }
 	
@@ -3428,6 +3430,20 @@ export namespace app {
 	        this.manualInstall = source["manualInstall"];
 	        this.notify = source["notify"];
 	        this.updatedAt = source["updatedAt"];
+	    }
+	}
+	export class WakeActions {
+	    navigateView: string;
+	    theme: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WakeActions(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.navigateView = source["navigateView"];
+	        this.theme = source["theme"];
 	    }
 	}
 	export class WorkbenchSearchHit {

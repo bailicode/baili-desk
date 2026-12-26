@@ -74,3 +74,12 @@ export function getNotesRichMarkdown(): MarkdownItInstance {
   }
   return sharedRichMd
 }
+
+/**
+ * Releases cached MarkdownIt instances when the Notes tab closes so parser
+ * state does not remain pinned for the rest of the session.
+ */
+export function releaseNotesMarkdown(): void {
+  sharedMd = null
+  sharedRichMd = null
+}

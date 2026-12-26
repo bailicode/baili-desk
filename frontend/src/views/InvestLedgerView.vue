@@ -793,7 +793,7 @@ const size = 'small' as ComponentSize
       <div class="chart-row">
         <el-card shadow="never" class="chart-card">
           <template #header>{{ t('invest.chart.allocationTitle') }}</template>
-          <div v-if="overview.allocation.length" class="chart-box"><EChart :option="allocationOption" /></div>
+          <div v-if="overview.allocation.length" class="chart-box"><EChart :option="allocationOption" lazy /></div>
           <el-empty v-else :description="t('invest.empty.noHoldingsShort')" :image-size="60" />
         </el-card>
         <el-card shadow="never" class="chart-card">
@@ -803,7 +803,7 @@ const size = 'small' as ComponentSize
               <span class="chart-hint">{{ t('invest.chart.switchHint') }}</span>
             </div>
           </template>
-          <div v-if="overview.daily.length" class="chart-box"><EChart :option="dailyOption" /></div>
+          <div v-if="overview.daily.length" class="chart-box"><EChart :option="dailyOption" lazy /></div>
           <el-empty v-else :description="t('invest.empty.noProfitHistory')" :image-size="60" />
         </el-card>
       </div>
@@ -1001,7 +1001,7 @@ const size = 'small' as ComponentSize
                 <el-button size="small" :icon="Plus" @click="openSnapshot">{{ t('invest.snapshot.addBtn') }}</el-button>
               </div>
             </template>
-            <div v-if="detail.snapshots.length" class="detail-chart"><EChart :option="balanceOption" /></div>
+            <div v-if="detail.snapshots.length" class="detail-chart"><EChart :option="balanceOption" lazy /></div>
             <el-empty v-else :description="t('invest.empty.noSnapshots')" :image-size="60" />
           </el-card>
 

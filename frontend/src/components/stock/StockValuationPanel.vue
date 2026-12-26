@@ -769,7 +769,7 @@ const flowChartOption = computed<EChartsCoreOption | null>(() => {
               <span class="curve-hint">虚线为历史 PE 中位数</span>
             </div>
             <div class="curve-canvas">
-              <EChart v-if="valCurveOption" :option="valCurveOption" />
+              <EChart v-if="valCurveOption" :option="valCurveOption" lazy />
               <el-empty v-else description="暂无历史估值曲线样本" :image-size="48" />
             </div>
           </div>
@@ -836,7 +836,7 @@ const flowChartOption = computed<EChartsCoreOption | null>(() => {
         <div class="fin-chart-wrap">
           <div class="sub-chart-title">近 {{ Math.min(8, safeFinancials.length) }} 期营业收入 / 归母净利润及同比增速</div>
           <div class="fin-chart-canvas">
-            <EChart v-if="financialChartOption" :option="financialChartOption" />
+            <EChart v-if="financialChartOption" :option="financialChartOption" lazy />
           </div>
         </div>
       </template>
@@ -867,7 +867,7 @@ const flowChartOption = computed<EChartsCoreOption | null>(() => {
       </header>
 
       <div v-if="flowChartOption" class="flow-chart-canvas">
-        <EChart :option="flowChartOption" />
+        <EChart :option="flowChartOption" lazy />
       </div>
       <div v-else class="empty-pad">
         <el-empty description="暂无近 20 日主力资金流向数据" :image-size="56" />

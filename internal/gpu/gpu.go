@@ -150,6 +150,10 @@ type advancedCollector interface {
 	SampleWithOptions(opts SampleOptions) (Point, []ProcessUsage, error)
 }
 
+type sensorReleaser interface {
+	ReleaseSensors()
+}
+
 // Service 提供 GPU 指标查询能力。
 type Service struct {
 	mu        sync.Mutex
@@ -222,6 +226,20 @@ func (s *Service) Close() error {
 	err := s.collector.Close()
 	s.collector = nil
 	return err
+}
+
+// ReleaseSensors stops any isolated GPU sensor worker and drops cached history
+// and per-process lists when the GPU monitor tab is closed.
+func (s *Service) ReleaseSensors() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if rel, ok := s.collector.(sensorReleaser); ok {
+		rel.ReleaseSensors()
+	}
+	s.history = nil
+	s.processes = nil
+	s.lastHasProcs = false
+	s.lastHasSensor = false
 }
 
 // Snapshot 返回最新指标、历史曲线与进程占用。

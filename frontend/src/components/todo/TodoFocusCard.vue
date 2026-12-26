@@ -284,8 +284,7 @@ onBeforeUnmount(() => store.detach())
   position: absolute;
   inset: -3px;
   border-radius: 999px;
-  border: 1px solid rgb(var(--ac-brand-400) / 0.55);
-  animation: focus-dot-wave 1.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  border: 1px solid rgb(var(--ac-brand-400) / 0.45);
 }
 .focus-dock__pulse.is-alert {
   background: rgb(var(--ac-rose-400));
@@ -293,21 +292,6 @@ onBeforeUnmount(() => store.detach())
 }
 .focus-dock__pulse.is-alert::after {
   border-color: rgb(var(--ac-rose-400) / 0.6);
-  animation-duration: 1.1s;
-}
-@keyframes focus-dot-wave {
-  0% {
-    opacity: 0.85;
-    transform: scale(0.6);
-  }
-  70% {
-    opacity: 0;
-    transform: scale(1.7);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1.7);
-  }
 }
 
 .focus-dock__count {
@@ -399,28 +383,14 @@ onBeforeUnmount(() => store.detach())
   border-radius: 999px;
   background: rgb(var(--ac-brand-300));
   box-shadow: 0 0 6px 0 rgb(var(--ac-brand-300) / 0.6);
-  animation: focus-row-breath 2.2s ease-in-out infinite;
 }
 .is-urgent .focus-row__dot {
   background: rgb(var(--ac-amber-300));
   box-shadow: 0 0 6px 0 rgb(var(--ac-amber-300) / 0.7);
-  animation-duration: 1.5s;
 }
 .is-expired .focus-row__dot {
   background: rgb(var(--ac-rose-400));
   box-shadow: 0 0 7px 0 rgb(var(--ac-rose-400) / 0.85);
-  animation-duration: 0.9s;
-}
-@keyframes focus-row-breath {
-  0%,
-  100% {
-    opacity: 0.55;
-    transform: scale(0.85);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1);
-  }
 }
 
 .focus-row__title {

@@ -155,6 +155,15 @@ func (s *Service) List() (Snapshot, error) {
 	return snap, nil
 }
 
+// ClearCache drops the short-TTL cached port snapshot when the ports tab closes.
+func (s *Service) ClearCache() {
+	s.mu.Lock()
+	s.cached = Snapshot{}
+	s.cachedAt = time.Time{}
+	s.hasCache = false
+	s.mu.Unlock()
+}
+
 // ListCached returns a shared snapshot if it is younger than maxAge, otherwise
 // performs a fresh scan. Used by Dashboard polling to avoid redundant OS table scans.
 func (s *Service) ListCached(maxAge time.Duration) (Snapshot, error) {

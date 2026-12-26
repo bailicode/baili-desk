@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"hash/maphash"
+	"net/http"
 	"net/url"
 	"strings"
 	"sync"
@@ -228,12 +229,36 @@ type App struct {
 	lastTreeTrimAt   time.Time
 	treeTrimTimer    *time.Timer
 	startupTrimTimer *time.Timer
+	hideTrimTimer    *time.Timer
 	activeViewMu     sync.RWMutex
 	activeView       string
 	windowVisible    bool
 	windowVisibleSet bool
 	trimTreeFn       func() int
 	trimSelfFn       func()
+
+	// Cross-origin renderer recycle state (Windows-only B1).
+	webviewSleeping      atomic.Bool
+	traySleepEligible    atomic.Bool
+	recycleMu            sync.Mutex
+	traySleepTheme       string
+	recycleServer        *http.Server
+	recycleURLBase       string
+	recycleToken         string
+	recycleResetFallback *time.Timer
+	recycleReloadFn      func()
+	recycleExecJSFn      func(js string)
+	sleepWatchStop       chan struct{}
+	sleepWatchInterval   time.Duration
+	captureWinStateFn    func() winui.MainWindowSnapshot
+	pendingWakeMu        sync.Mutex
+	pendingWakeView      string
+	pendingWakeTheme     string
+
+	// Health tick throttling state (reduces 1 Hz idle IPC churn).
+	healthTickMu     sync.Mutex
+	lastHealthTickAt time.Time
+	lastHealthFlags  string
 	// windowTitle 记录最近一次写进窗口标题的字符串：任务栏按钮在不合并模式下
 	// 直接显示窗口标题，2 秒刷新一次时只有内容真的变了才调 SetWindowText，
 	// 否则会让任务栏按钮无谓重绘。
@@ -458,6 +483,25 @@ func (a *App) ensureMusicDLNA() *dlna.Renderer {
 	return a.musicDLNA
 }
 
+// closeIdleMusicStreamProxy stops the lazily-created loopback audio proxy when
+// all music tabs close and audio is idle, resetting musicProxyTried so it can
+// restart cleanly on next playback.
+func (a *App) closeIdleMusicStreamProxy() {
+	if a == nil {
+		return
+	}
+	a.musicInitMu.Lock()
+	proxy := a.musicStreamProxy
+	a.musicStreamProxy = nil
+	a.musicProxyTried = false
+	a.musicInitMu.Unlock()
+	if proxy != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		_ = proxy.Close(ctx)
+		cancel()
+	}
+}
+
 // currentModules 返回当前模块开关的快照（读锁保护，供导航过滤与页面守卫使用）。
 func (a *App) currentModules() modules.Config {
 	a.modulesMu.RLock()
@@ -630,6 +674,7 @@ func (a *App) Startup(ctx context.Context) {
 func (a *App) Shutdown(ctx context.Context) {
 	// 1. 立即取消全局后台上下文，中止在途网络请求与长循环。
 	a.cancelRootContext()
+	a.stopRecycleServer()
 	a.stopMemoryTimers()
 	a.stopAutoRefresh()
 	// 自更新定时器会访问 SQLite 并可能广播事件，必须在 store.Close 之前停掉。

@@ -79,6 +79,8 @@ export function ClearAICooldowns():Promise<void>;
 
 export function CompleteOnboarding(arg1:modules.Config,arg2:string):Promise<void>;
 
+export function ConsumePendingWakeActions():Promise<app.WakeActions>;
+
 export function CountdownAdd(arg1:countdown.Input):Promise<countdown.Detail>;
 
 export function CountdownArchive(arg1:number):Promise<void>;
@@ -223,6 +225,8 @@ export function InstallUpdate():Promise<app.UpdateInstallResult>;
 
 export function IsHealthLockActive():Promise<boolean>;
 
+export function IsWebViewSleeping():Promise<boolean>;
+
 export function KillGpuProcess(arg1:number):Promise<gpu.KillResult>;
 
 export function LedgerAddHolding(arg1:investledger.HoldingInput):Promise<number>;
@@ -335,7 +339,11 @@ export function OpenUpdateAsset():Promise<void>;
 
 export function PickSkillInstallDir():Promise<string>;
 
+export function QueueThemeWhileSleeping(arg1:string):Promise<void>;
+
 export function Quit():Promise<void>;
+
+export function RecycleRenderer(arg1:string,arg2:string):Promise<boolean>;
 
 export function RefreshTrendData():Promise<trendshift.Meta>;
 
@@ -372,6 +380,8 @@ export function SetLocale(arg1:string):Promise<void>;
 export function SetProcessMonitor(arg1:string,arg2:number,arg3:number):Promise<processes.MonitorState>;
 
 export function SetTheme(arg1:string):Promise<void>;
+
+export function SetTraySleepState(arg1:boolean,arg2:string):Promise<void>;
 
 export function StockMarketAnalyzeDailyPolicy():Promise<stockmarket.PolicyDigest>;
 
@@ -468,5 +478,7 @@ export function TodoToggleDone(arg1:number):Promise<void>;
 export function TriggerMemoryTrim(arg1:boolean):Promise<void>;
 
 export function UpdateTrendData():Promise<trendshift.UpdateResult>;
+
+export function WakeWebView(arg1:string,arg2:string):Promise<void>;
 
 export function WorkbenchSearch(arg1:string,arg2:number):Promise<app.WorkbenchSearchResult>;

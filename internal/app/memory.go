@@ -115,13 +115,46 @@ func (a *App) stopMemoryTimers() {
 		a.treeTrimTimer.Stop()
 		a.treeTrimTimer = nil
 	}
+	if a.hideTrimTimer != nil {
+		a.hideTrimTimer.Stop()
+		a.hideTrimTimer = nil
+	}
 	a.memTrimMu.Unlock()
 }
 
 // NotifyWindowVisible informs backend services (TelemetryHub and HealthService)
 // whether the main window is currently visible so background loops can throttle.
+// When hidden in tray, it also arms a Go-side fallback trim timer in case the
+// renderer visibilitychange callback is delayed or missed.
 func (a *App) NotifyWindowVisible(visible bool) {
 	a.setWindowVisibleState(visible)
+	a.memTrimMu.Lock()
+	if visible {
+		if a.hideTrimTimer != nil {
+			a.hideTrimTimer.Stop()
+			a.hideTrimTimer = nil
+		}
+		a.stopSleepWakeWatcher()
+	} else if a.hideTrimTimer == nil {
+		a.hideTrimTimer = time.AfterFunc(trayHideFallbackWait, func() {
+			a.memTrimMu.Lock()
+			a.hideTrimTimer = nil
+			a.memTrimMu.Unlock()
+			if a.isWindowVisible() {
+				return
+			}
+			// Wails v2 WindowHide() calls Win32 SW_HIDE without PutIsVisible(false),
+			// so WebView2 visibilitychange never fires. Drive /__sleep from Go once
+			// frontend guards report tray-sleep eligibility.
+			if a.traySleepEligible.Load() && !a.IsHealthLockActive() {
+				if a.RecycleRenderer("sleep", a.getTraySleepTheme()) {
+					return
+				}
+			}
+			a.TriggerMemoryTrim(true)
+		})
+	}
+	a.memTrimMu.Unlock()
 	if a.telemetryHub != nil {
 		a.telemetryHub.SetWindowVisible(visible)
 	}
@@ -173,6 +206,7 @@ func (a *App) ReleaseModuleMemory(viewKeys []string, reason string) {
 		case k == "system-gpu":
 			if isClose && a.gpu != nil {
 				a.gpu.ClearMonitorArchive()
+				a.gpu.ReleaseSensors()
 				if a.telemetryHub != nil {
 					a.telemetryHub.SetCap(telemetry.CapGPUMonitor, false)
 				}
@@ -183,6 +217,10 @@ func (a *App) ReleaseModuleMemory(viewKeys []string, reason string) {
 				if a.telemetryHub != nil {
 					a.telemetryHub.SetCap(telemetry.CapProcMonitor, false)
 				}
+			}
+		case k == "system-ports":
+			if isClose && a.ports != nil {
+				a.ports.ClearCache()
 			}
 		case k == "system-traffic":
 			if a.traffic != nil {
@@ -200,14 +238,34 @@ func (a *App) ReleaseModuleMemory(viewKeys []string, reason string) {
 			if a.ts != nil {
 				a.ts.ReleaseSnapshot()
 			}
+			a.dashTrendMu.Lock()
+			a.dashTrendValid = false
+			a.dashTrendCache = DashboardTrend{}
+			a.dashTrendMu.Unlock()
+		case k == "music-all-inactive":
+			if isClose {
+				a.closeIdleMusicStreamProxy()
+			}
 		}
 	}
 	if a.isWindowVisible() {
-		// Foreground tab close/hibernate: drop idle sockets and SQLite cache
-		// without forcing GC pauses or emptying active WebView2 working sets.
+		// Foreground tab close/hibernate: drop idle sockets, shrink SQLite pool,
+		// and return Go heap slack (<2ms) without emptying active WebView2 working sets.
 		httpx.CloseIdleConnections()
 		if a.store != nil {
 			a.store.ShrinkMemory()
+		}
+		now := time.Now()
+		runGC := false
+		a.memTrimMu.Lock()
+		if a.lastTrimAt.IsZero() || now.Sub(a.lastTrimAt) >= memTrimMinInterval {
+			a.lastTrimAt = now
+			runGC = true
+		}
+		a.memTrimMu.Unlock()
+		if runGC {
+			runtime.GC()
+			debug.FreeOSMemory()
 		}
 		return
 	}
@@ -215,8 +273,8 @@ func (a *App) ReleaseModuleMemory(viewKeys []string, reason string) {
 	a.scheduleProcessTreeTrim()
 }
 
-// TriggerMemoryTrim releases idle HTTP connections, shrinks SQLite caches, and
-// (only while hidden in tray) runs GC/FreeOSMemory and trims OS working sets.
+// TriggerMemoryTrim releases idle HTTP connections, shrinks SQLite caches,
+// frees Go heap slack, and (only while hidden in tray) trims OS working sets.
 func (a *App) TriggerMemoryTrim(deep bool) {
 	now := time.Now()
 	a.memTrimMu.Lock()
@@ -243,11 +301,11 @@ func (a *App) TriggerMemoryTrim(deep bool) {
 	if a.traffic != nil {
 		a.traffic.TrimInactiveHistory()
 	}
+	runtime.GC()
+	debug.FreeOSMemory()
 	if a.isWindowVisible() {
 		return
 	}
-	runtime.GC()
-	debug.FreeOSMemory()
 	if deep {
 		a.memTrimMu.Lock()
 		a.lastTreeTrimAt = time.Now()

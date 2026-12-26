@@ -1,10 +1,16 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
-import { releaseModuleMemory } from '@/api/memory'
+import { releaseModuleMemory, recycleRenderer } from '@/api/memory'
+import { useDraftsStore } from '@/stores/drafts'
+import { useHealthStore } from '@/stores/health'
+import { useMusicPlayerStore } from '@/stores/musicPlayer'
 import { useNavigationStore } from '@/stores/navigation'
 import type { TabItem } from '@/types/tab'
 import type { MenuNode } from '@/types/baili-desk'
+import { shouldTriggerForegroundRecycle } from '@/utils/memory-recycle'
+import { clearMusicAccentCache } from '@/utils/musicAccent'
+import { releaseNotesMarkdown } from '@/utils/notes-markdown'
 
 /**
  * 选项卡（工作区）状态。
@@ -25,6 +31,8 @@ export const useTabsStore = defineStore('tabs', () => {
   const cachedKeys = ref<string[]>([])
   const dirtyKeys = ref<string[]>([])
   const lastActiveAt = ref<Record<string, number>>({})
+  /** 本会话曾打开过的独立视图集合（用于判定是否值得在关闭全部标签后执行跨源回收） */
+  const visitedViews = new Set<string>()
 
   const activeTab = computed<TabItem | null>(
     () => tabs.value.find((t) => t.key === activeKey.value) ?? null,
@@ -78,8 +86,43 @@ export const useTabsStore = defineStore('tabs', () => {
     if (hadTrend && !stillHasTrend) {
       releasedViews.push('trend-all-inactive')
     }
+    const hadMusic = removed.some((t) => t.viewKey.startsWith('music-'))
+    const stillHasMusic = [...remainingViews].some((vk) => vk.startsWith('music-'))
+    const player = useMusicPlayerStore()
+    if (hadMusic && !stillHasMusic && !player.isPlaying && !player.dlnaCasting) {
+      clearMusicAccentCache()
+      releasedViews.push('music-all-inactive')
+    }
+    const hadNotes = removed.some((t) => t.viewKey === 'notes')
+    const stillHasNotes = remainingViews.has('notes')
+    const drafts = useDraftsStore()
+    if (hadNotes && !stillHasNotes) {
+      releaseNotesMarkdown()
+      if (drafts.noteDraft && !drafts.noteDraft.dirty) {
+        drafts.saveNoteDraft(null)
+      }
+    }
     if (releasedViews.length > 0) {
       releaseModuleMemory(releasedViews, 'close')
+    }
+
+    const health = useHealthStore()
+    if (
+      shouldTriggerForegroundRecycle({
+        remainingTabCount: tabs.value.length,
+        visitedViewCount: visitedViews.size,
+        isPlayingAudio: player.isPlaying || player.dlnaCasting,
+        hasActiveHealthLock: !!health.activeLock,
+        dirtyKeysCount: dirtyKeys.value.length,
+        hasUnsavedNoteDraft: !!drafts.noteDraft?.dirty,
+      })
+    ) {
+      visitedViews.clear()
+      const theme =
+        typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
+          ? 'dark'
+          : 'light'
+      void recycleRenderer('reset', theme)
     }
   }
 
@@ -98,6 +141,8 @@ export const useTabsStore = defineStore('tabs', () => {
     // 树尚未加载时（启动早期 / 单测）跳过校验，保持兼容。
     const navStore = useNavigationStore()
     if (navStore.tree.length > 0 && !navStore.findByViewKey(tab.viewKey)) return
+
+    if (tab.viewKey) visitedViews.add(tab.viewKey)
 
     const pinned = tab.pinned ?? isPinnedView(tab.viewKey)
     const existing = tabs.value.find((t) => t.key === tab.key)

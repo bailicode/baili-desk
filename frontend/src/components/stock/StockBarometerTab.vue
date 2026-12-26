@@ -529,7 +529,7 @@ const updatedLabel = computed(() => {
           <div class="sentiment-body">
             <div class="gauge-col">
               <div class="gauge-wrap">
-                <EChart v-if="gaugeOption" :option="gaugeOption" />
+                <EChart v-if="gaugeOption" :option="gaugeOption" lazy />
               </div>
               <div class="gauge-scale" aria-hidden="true">
                 <span>0 冰点</span>
@@ -634,6 +634,7 @@ const updatedLabel = computed(() => {
             <EChart
               v-if="distributionOption"
               :option="distributionOption"
+              lazy
               @chart-click="onDistributionClick"
             />
             <el-empty v-else description="暂无涨跌分布数据" :image-size="60" />
@@ -803,7 +804,7 @@ const updatedLabel = computed(() => {
             <span class="meta-muted">每日自动落库沉淀</span>
           </header>
           <div class="history-chart-wrap">
-            <EChart v-if="historyOption" :option="historyOption" />
+            <EChart v-if="historyOption" :option="historyOption" lazy />
             <el-empty v-else description="暂无历史情绪沉淀，连续使用后自动形成周期曲线" :image-size="56" />
           </div>
         </div>

@@ -110,6 +110,9 @@ func init() {
 // Main 程序入口。
 func Main() {
 	cobra.MousetrapHelpText = ""
+	if len(os.Args) >= 2 && os.Args[1] == "_nvml-sensor" {
+		os.Exit(gpu.RunNVMLSensorWorker())
+	}
 	// 第一件事：落一行启动打点。双击启动失败时最常见的形态是「只有进程，没有任何
 	// 日志」，有了这条记录才能区分「代码跑了但写不了日志」和「进程压根没进 Go 运行时」。
 	logging.MarkStartup()
@@ -608,6 +611,7 @@ func run(_ context.Context, f *flags) error {
 	// 与 Wails 主线程并存；放在 Run 之后再启动会抢不到线程导致界面卡死。
 	showMainWindow := func() {
 		if ctx := application.Ctx(); ctx != nil {
+			application.WakeWebView("", "")
 			wailsruntime.WindowUnminimise(ctx)
 			wailsruntime.WindowShow(ctx)
 			winui.BringMainWindowToFront()
@@ -627,10 +631,10 @@ func run(_ context.Context, f *flags) error {
 			if application.IsHealthLockActive() {
 				return
 			}
-			showMainWindow()
-			if ctx := application.Ctx(); ctx != nil && viewKey != "" {
-				wailsruntime.EventsEmit(ctx, "tray:navigate", viewKey)
+			if viewKey != "" {
+				application.WakeWebView(viewKey, "")
 			}
+			showMainWindow()
 		},
 		OnToggleAutoStart: func(target bool) bool {
 			if err := application.SetAutoStart(target); err != nil {
@@ -643,9 +647,7 @@ func run(_ context.Context, f *flags) error {
 				logger.Warn().Err(err).Str("theme", theme).Msg("从托盘切换主题失败")
 				return
 			}
-			if ctx := application.Ctx(); ctx != nil {
-				wailsruntime.EventsEmit(ctx, "tray:theme", application.GetTheme())
-			}
+			application.QueueThemeWhileSleeping(application.GetTheme())
 		},
 		OnOpenDataDir: func() {
 			if application.IsHealthLockActive() {

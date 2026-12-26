@@ -2,6 +2,7 @@
 import { computed, defineAsyncComponent, h, onBeforeUnmount, onMounted, watch } from 'vue'
 import { ElNotification } from 'element-plus'
 
+import { consumePendingWakeActions } from '@/api/memory'
 import { subscribeCountdownEvents } from '@/api/countdown'
 import { subscribeBadgeEarned } from '@/api/game'
 import {
@@ -13,8 +14,6 @@ import {
 import { t } from '@/i18n'
 import AppSidebar from '@/components/layout/AppSidebar.vue'
 import AppStatusBar from '@/components/layout/AppStatusBar.vue'
-import CommandPalette from '@/components/layout/CommandPalette.vue'
-import HealthLockOverlay from '@/components/health/HealthLockOverlay.vue'
 import PlayerBar from '@/components/PlayerBar.vue'
 import TabBar from '@/components/tabs/TabBar.vue'
 import ViewContainer from '@/components/baili-desk/ViewContainer.vue'
@@ -44,6 +43,12 @@ import { resolveGlobalShortcut } from '@/utils/shortcuts'
  *   └────────────────────────────────────────────┘
  */
 const appStore = useAppStore()
+const CommandPalette = defineAsyncComponent(
+  () => import('@/components/layout/CommandPalette.vue'),
+)
+const HealthLockOverlay = defineAsyncComponent(
+  () => import('@/components/health/HealthLockOverlay.vue'),
+)
 const OnboardingModal = defineAsyncComponent(
   () => import('@/components/layout/OnboardingModal.vue'),
 )
@@ -164,6 +169,14 @@ onMounted(() => {
       themeStore.setMode(theme as ThemeMode)
     }
   })
+  void consumePendingWakeActions().then((acts) => {
+    if (acts.theme === 'auto' || acts.theme === 'light' || acts.theme === 'dark') {
+      themeStore.setMode(acts.theme as ThemeMode)
+    }
+    if (acts.navigateView) {
+      openWorkbenchView(acts.navigateView)
+    }
+  })
   updateStore.init((ev) => {
     ElNotification({
       title: t('layout.updateAvailableTitle'),
@@ -261,9 +274,9 @@ onBeforeUnmount(() => {
     </template>
 
     <AppStatusBar />
-    <CommandPalette />
+    <CommandPalette v-if="appStore.commandPaletteOpen" />
     <OnboardingModal v-if="appStore.onboardingOpen" />
     <MusicQRDialog v-if="player.qrDialogOpen" />
-    <HealthLockOverlay />
+    <HealthLockOverlay v-if="!!healthStore.activeLock" />
   </div>
 </template>

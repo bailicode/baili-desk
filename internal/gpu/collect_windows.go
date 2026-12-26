@@ -109,9 +109,12 @@ type windowsCollector struct {
 	summaryCounters map[string]uintptr
 	pdhBuf          []byte
 
-	device  Device
-	caps    Capabilities
-	message string
+	device        Device
+	caps          Capabilities
+	message       string
+	sensorMu      sync.Mutex
+	sensorChecked bool
+	sensorOK      bool
 }
 
 // newCollector 建立 PDH 查询并预热一次。
@@ -199,33 +202,20 @@ func (c *windowsCollector) addCounter(path string) error {
 	return nil
 }
 
-// Devices 取显卡名称与显存上限。
+// Devices 取显卡名称与显存上限（仅读取注册表，冷启动绝不加载 nvml.dll 或拉起子进程）。
 //
-// 显存上限的优先级：nvidia-smi 的 memory.total（物理显存，最准）→
-// 注册表 HardwareInformation.qwMemorySize（通用）→ 放弃（返回 0）。
+// 显存上限使用注册表 HardwareInformation.qwMemorySize（通用、64 位无溢出），
+// 避免在冷启动阶段触发 NVML 22 MiB 驱动映像常驻。
 // 注意不能用 Win32_VideoController.AdapterRAM：它是 32 位字段，
 // 显存超过 4 GB 的卡会溢出成错误值。
 func (c *windowsCollector) Devices() ([]Device, error) {
 	dev := Device{Source: "unknown"}
 
-	if st := c.nv.refresh(); st.name != "" {
-		dev.Name = st.name
-		dev.Vendor = "NVIDIA"
-		if st.memTotalBytes > 0 {
-			dev.DedicatedTotalBytes = st.memTotalBytes
-			dev.Source = "nvml"
-		}
-	}
-
-	if dev.Name == "" || dev.DedicatedTotalBytes == 0 {
-		if name, vram, ok := registryPrimaryGPU(); ok {
-			if dev.Name == "" {
-				dev.Name = name
-			}
-			if dev.DedicatedTotalBytes == 0 && vram > 0 {
-				dev.DedicatedTotalBytes = vram
-				dev.Source = "registry"
-			}
+	if name, vram, ok := registryPrimaryGPU(); ok {
+		dev.Name = name
+		if vram > 0 {
+			dev.DedicatedTotalBytes = vram
+			dev.Source = "registry"
 		}
 	}
 
@@ -319,9 +309,14 @@ func (c *windowsCollector) SampleWithOptions(opts SampleOptions) (Point, []Proce
 		procs = aggregateProcessesWithNames(engines, processLocal, processShared, names)
 	}
 
-	// Only query vendor sensors (NVML or throttled nvidia-smi fallback) when requested.
+	// Only query vendor sensors (isolated NVML worker or throttled nvidia-smi fallback) when requested.
 	if opts.NeedSensors {
-		if st := c.nv.refresh(); st.name != "" {
+		st := c.nv.refresh()
+		c.sensorMu.Lock()
+		c.sensorChecked = true
+		c.sensorOK = st.name != ""
+		c.sensorMu.Unlock()
+		if st.name != "" {
 			p.TempC = st.tempC
 			p.PowerW = st.powerW
 			p.PowerLimitW = st.powerLimitW
@@ -340,11 +335,24 @@ func (c *windowsCollector) SampleWithOptions(opts SampleOptions) (Point, []Proce
 func (c *windowsCollector) Capabilities() Capabilities { return c.caps }
 
 func (c *windowsCollector) Message() string {
-	msg := c.message
-	if msg == "" && !c.nv.available() {
-		msg = "未找到 nvidia-smi，温度 / 功耗 / 风扇不可采集（使用率与显存不受影响）"
+	if c.message != "" {
+		return c.message
 	}
-	return msg
+	c.sensorMu.Lock()
+	checked, ok := c.sensorChecked, c.sensorOK
+	c.sensorMu.Unlock()
+	if checked && !ok {
+		return "未找到 NVML 或 nvidia-smi，温度 / 功耗 / 风扇不可采集（使用率与显存不受影响）"
+	}
+	return ""
+}
+
+// ReleaseSensors stops the isolated NVML sensor worker so Windows immediately
+// reclaims the ~22 MiB NVML driver footprint when leaving the GPU monitor page.
+func (c *windowsCollector) ReleaseSensors() {
+	if c.nv != nil {
+		c.nv.releaseSensors()
+	}
 }
 
 // Close 关闭 PDH 查询句柄与 NVML 会话。
@@ -700,34 +708,29 @@ type nvStats struct {
 
 const minNVSMIInterval = 3 * time.Second
 
-// nvidiaSampler prefers pure-Go NVML (zero subprocesses, <0.2ms) and only falls
-// back to throttled nvidia-smi.exe (at most once per 3s) when NVML is unavailable.
+// nvidiaSampler runs NVML inside an isolated on-demand child process ("_nvml-sensor")
+// so the main process never maps nvml.dll (~22 MiB permanent footprint), and falls
+// back to throttled nvidia-smi.exe (at most once per 3s) when the worker is unavailable.
 type nvidiaSampler struct {
 	mu       sync.Mutex
-	nvml     nvmlReader
+	worker   nvmlWorkerClient
 	path     string
 	resolved bool
 	stats    nvStats
 	lastAt   time.Time
 }
 
-// available 表示 NVML 或 nvidia-smi 是否可用。
-func (n *nvidiaSampler) available() bool {
-	if n.nvml.available() {
-		return true
-	}
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	return n.resolveLocked() != ""
+func (n *nvidiaSampler) releaseSensors() {
+	n.worker.stop()
 }
 
 func (n *nvidiaSampler) close() {
-	n.nvml.close()
+	n.worker.stop()
 }
 
-// refresh 查询显卡温度/功耗/风扇，优先走 NVML，回退到节流后的 nvidia-smi。
+// refresh 查询显卡温度/功耗/风扇，优先走隔离 NVML 子进程，回退到节流后的 nvidia-smi。
 func (n *nvidiaSampler) refresh() nvStats {
-	if st, ok := n.nvml.sample(); ok {
+	if st, ok := n.worker.sample(); ok {
 		n.mu.Lock()
 		if st.name != "" {
 			n.stats = st

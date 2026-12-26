@@ -99,6 +99,10 @@ func (s *Service) Close() error {
 // archived per-app histories (invoked when the Process monitor tab is closed).
 func (s *Service) ClearMonitorHistory() {
 	s.clearMonitorHistory()
+	s.mu.Lock()
+	s.last = Snapshot{}
+	s.hasLast = false
+	s.mu.Unlock()
 }
 
 // SampleSummary returns an O(1) host CPU/memory summary without enumerating

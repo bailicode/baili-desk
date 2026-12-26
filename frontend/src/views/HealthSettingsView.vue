@@ -8,7 +8,7 @@
  *   3. 最大推迟次数（0–10 次，后端强校验）与临近任务合并
  *   4. 提示音（默认提供 3 款内置音色 + 音量 + 试听 + 自定义本地音频与回退）
  */
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { ElInputNumber, ElMessage } from 'element-plus'
 import 'element-plus/es/components/input-number/style/css'
 import {
@@ -167,6 +167,13 @@ function baseName(p: string): string {
 
 onMounted(() => {
   void healthStore.ensureStarted()
+})
+
+onBeforeUnmount(() => {
+  if (saveNoticeTimer !== null) {
+    window.clearTimeout(saveNoticeTimer)
+    saveNoticeTimer = null
+  }
 })
 </script>
 

@@ -114,6 +114,10 @@ export function CompleteOnboarding(arg1, arg2) {
   return window['go']['app']['App']['CompleteOnboarding'](arg1, arg2);
 }
 
+export function ConsumePendingWakeActions() {
+  return window['go']['app']['App']['ConsumePendingWakeActions']();
+}
+
 export function CountdownAdd(arg1) {
   return window['go']['app']['App']['CountdownAdd'](arg1);
 }
@@ -402,6 +406,10 @@ export function IsHealthLockActive() {
   return window['go']['app']['App']['IsHealthLockActive']();
 }
 
+export function IsWebViewSleeping() {
+  return window['go']['app']['App']['IsWebViewSleeping']();
+}
+
 export function KillGpuProcess(arg1) {
   return window['go']['app']['App']['KillGpuProcess'](arg1);
 }
@@ -626,8 +634,16 @@ export function PickSkillInstallDir() {
   return window['go']['app']['App']['PickSkillInstallDir']();
 }
 
+export function QueueThemeWhileSleeping(arg1) {
+  return window['go']['app']['App']['QueueThemeWhileSleeping'](arg1);
+}
+
 export function Quit() {
   return window['go']['app']['App']['Quit']();
+}
+
+export function RecycleRenderer(arg1, arg2) {
+  return window['go']['app']['App']['RecycleRenderer'](arg1, arg2);
 }
 
 export function RefreshTrendData() {
@@ -700,6 +716,10 @@ export function SetProcessMonitor(arg1, arg2, arg3) {
 
 export function SetTheme(arg1) {
   return window['go']['app']['App']['SetTheme'](arg1);
+}
+
+export function SetTraySleepState(arg1, arg2) {
+  return window['go']['app']['App']['SetTraySleepState'](arg1, arg2);
 }
 
 export function StockMarketAnalyzeDailyPolicy() {
@@ -892,6 +912,10 @@ export function TriggerMemoryTrim(arg1) {
 
 export function UpdateTrendData() {
   return window['go']['app']['App']['UpdateTrendData']();
+}
+
+export function WakeWebView(arg1, arg2) {
+  return window['go']['app']['App']['WakeWebView'](arg1, arg2);
 }
 
 export function WorkbenchSearch(arg1, arg2) {

@@ -849,7 +849,7 @@ onMounted(() => {
             <span class="text-[11px] text-c-muted">{{ tr('health.chart.legend') }}</span>
           </div>
           <div class="mt-2 h-[210px] w-full">
-            <EChart :option="trendOption" />
+            <EChart :option="trendOption" lazy />
           </div>
         </div>
 

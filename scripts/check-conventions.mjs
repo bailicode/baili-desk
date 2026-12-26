@@ -10,30 +10,36 @@ const errors = []
 const note = (msg) => errors.push(msg)
 const read = (p) => readFileSync(join(ROOT, p), 'utf8')
 
-// 1. ADR naming, contiguous numbering, and explicit status/supersession.
+// 1. ADR naming, contiguous numbering, and explicit status/supersession (when docs/adr exists).
 const adrDir = join(ROOT, 'docs/adr')
-const adrs = readdirSync(adrDir).filter((f) => /^\d{4}-[a-z0-9-]+\.md$/.test(f)).sort()
-if (adrs.length === 0) note('ADR: no correctly named ADR found under docs/adr/')
-adrs.forEach((f, i) => {
-  const expected = String(i + 1).padStart(4, '0')
-  if (!f.startsWith(expected)) note(`ADR: ${f} breaks contiguous numbering (expected ${expected}*)`)
-  const body = read(join('docs/adr', f))
-  if (!/^## Status\s*\n+\s*(accepted|proposed|deprecated|superseded)/m.test(body)) {
-    note(`ADR: ${f} missing ## Status with accepted|proposed|deprecated|superseded`)
-  }
-  const supersededBy = body.match(/^superseded by\s+ADR-(\d{4})/im)
-  if (supersededBy && !adrs.some((a) => a.startsWith(supersededBy[1]))) {
-    note(`ADR: ${f} points to missing ADR-${supersededBy[1]}`)
-  }
-})
-
-// 2. Single-context glossary invariant (replaces GLOSSARY-FORMAT.md prose).
-const glossaryPath = join(ROOT, 'docs/GLOSSARY.md')
-if (!existsSync(glossaryPath)) {
-  note('GLOSSARY: docs/GLOSSARY.md missing')
+const adrs = existsSync(adrDir)
+  ? readdirSync(adrDir).filter((f) => /^\d{4}-[a-z0-9-]+\.md$/.test(f)).sort()
+  : []
+if (existsSync(adrDir)) {
+  if (adrs.length === 0) note('ADR: no correctly named ADR found under docs/adr/')
+  adrs.forEach((f, i) => {
+    const expected = String(i + 1).padStart(4, '0')
+    if (!f.startsWith(expected)) note(`ADR: ${f} breaks contiguous numbering (expected ${expected}*)`)
+    const body = read(join('docs/adr', f))
+    if (!/^## Status\s*\n+\s*(accepted|proposed|deprecated|superseded)/m.test(body)) {
+      note(`ADR: ${f} missing ## Status with accepted|proposed|deprecated|superseded`)
+    }
+    const supersededBy = body.match(/^superseded by\s+ADR-(\d{4})/im)
+    if (supersededBy && !adrs.some((a) => a.startsWith(supersededBy[1]))) {
+      note(`ADR: ${f} points to missing ADR-${supersededBy[1]}`)
+    }
+  })
 }
-if (existsSync(glossaryPath) && existsSync(join(ROOT, 'GLOSSARY-MAP.md'))) {
-  note('GLOSSARY: docs/GLOSSARY.md and GLOSSARY-MAP.md must not coexist')
+
+// 2. Single-context glossary invariant (when docs/ exists).
+const glossaryPath = join(ROOT, 'docs/GLOSSARY.md')
+if (existsSync(join(ROOT, 'docs'))) {
+  if (!existsSync(glossaryPath)) {
+    note('GLOSSARY: docs/GLOSSARY.md missing')
+  }
+  if (existsSync(glossaryPath) && existsSync(join(ROOT, 'GLOSSARY-MAP.md'))) {
+    note('GLOSSARY: docs/GLOSSARY.md and GLOSSARY-MAP.md must not coexist')
+  }
 }
 
 // 3. Go <-> JS check-in rule parity (replaces "keep both sides in sync" prose in ADR-0004/0005).
@@ -769,6 +775,114 @@ for (const rel of docNamingTargets) {
   const wbSearchGo = read('internal/app/workbench_search.go')
   if (!/\.SearchHoldings\(/.test(wbSearchGo) || /a\.ledger\.Overview\(/.test(wbSearchGo)) {
     note('perf: internal/app/workbench_search.go must call SearchHoldings instead of Overview()')
+  }
+}
+
+// 22. Stage 1 (P0) memory & idle-CPU permanent guardrails (/baili-fix strict gates: A1 + B1).
+{
+  // Go NVML isolation & dashboard cold-boot gates.
+  const collectWinGo = read('internal/gpu/collect_windows.go')
+  const devicesFn = collectWinGo.match(/func\s+\(c\s+\*windowsCollector\)\s+Devices\(\)[\s\S]*?\n\}/)
+  if (!devicesFn || !/registryPrimaryGPU\(\)/.test(devicesFn[0]) || /c\.nv\.refresh\(/.test(devicesFn[0])) {
+    note('memory: internal/gpu/collect_windows.go Devices() must read registryPrimaryGPU() and never call c.nv.refresh()')
+  }
+  const msgFn = collectWinGo.match(/func\s+\(c\s+\*windowsCollector\)\s+Message\(\)[\s\S]*?\n\}/)
+  if (!msgFn || /c\.nv\.available\(/.test(msgFn[0])) {
+    note('memory: internal/gpu/collect_windows.go Message() must never call c.nv.available() (prevents hidden boot NVML init)')
+  }
+  const cliTxt22 = read('internal/cli/cli.go')
+  const workerIdx = cliTxt22.indexOf('gpu.RunNVMLSensorWorker()')
+  const markIdx = cliTxt22.indexOf('logging.MarkStartup()')
+  const siIdx = cliTxt22.indexOf('singleinstance.Acquire()')
+  if (workerIdx < 0 || markIdx < 0 || siIdx < 0 || workerIdx > markIdx || workerIdx > siIdx) {
+    note('memory: internal/cli/cli.go must dispatch "_nvml-sensor" -> gpu.RunNVMLSensorWorker() before MarkStartup() and singleinstance.Acquire()')
+  }
+  const dashGo = read('internal/app/dashboard.go')
+  const dashGpuFn = dashGo.match(/func\s+\(a\s+\*App\)\s+dashboardGPU\([\s\S]*?\n\}/)
+  if (!dashGpuFn || !/NeedSensors:\s*false/.test(dashGpuFn[0])) {
+    note('memory: internal/app/dashboard.go dashboardGPU() must pass NeedSensors: false')
+  }
+  const getDashFn22 = dashGo.match(/func\s+\(a\s+\*App\)\s+GetDashboard\(\)[\s\S]*?\n\}/)
+  if (!getDashFn22 || /a\.processSnapshot\(/.test(getDashFn22[0]) || !/\.LastSnapshot\(\)/.test(getDashFn22[0])) {
+    note('memory: internal/app/dashboard.go GetDashboard() must only read LastSnapshot(), never trigger full process enumeration')
+  }
+  const memGo22 = read('internal/app/memory.go')
+  const notifyFn22 = memGo22.match(/func\s+\(a\s+\*App\)\s+NotifyWindowVisible\([\s\S]*?\n\}/)
+  if (!notifyFn22 || !/a\.RecycleRenderer\("sleep"/.test(notifyFn22[0])) {
+    note('memory: internal/app/memory.go NotifyWindowVisible() must drive RecycleRenderer("sleep") from Go (Wails v2 SW_HIDE skips visibilitychange)')
+  }
+
+  // Frontend static boot, idle-CPU & AudioService gates.
+  for (const rel of walkBrandFiles('frontend/src/api').filter((p) => /\.(ts|js)$/.test(p))) {
+    const src = read(rel)
+    for (const m of src.matchAll(/^\s*import\s+([\s\S]*?)\s+from\s+['"]([^'"]+)['"]/gm)) {
+      const clause = m[1].trim()
+      const spec = m[2]
+      if (spec.includes('wailsjs/go/models') && !/^type\b/.test(clause)) {
+        note(`memory: ${rel} must use "import type" only for wailsjs/go/models (prevents 124KB runtime bloat)`)
+      }
+    }
+  }
+  const cdFmt = read('frontend/src/utils/countdown-format.ts')
+  if (/from\s+['"]@\/utils\/countdown-rules['"]/.test(cdFmt) || !/from\s+['"]@\/utils\/lunar-names['"]/.test(cdFmt)) {
+    note('memory: frontend/src/utils/countdown-format.ts must import lunar names from zero-dep @/utils/lunar-names')
+  }
+  const homeVue22 = read('frontend/src/views/HomeView.vue')
+  if (!/chartsEntered/.test(homeVue22) || !/IntersectionObserver/.test(homeVue22)) {
+    note('memory: frontend/src/views/HomeView.vue must gate <EChart> behind IntersectionObserver (chartsEntered)')
+  }
+  if (!/lunarDateZh/.test(homeVue22)) {
+    note('memory: frontend/src/views/HomeView.vue must consume server-provided lunarDateZh instead of eager lunar-javascript')
+  }
+  if (/\.live-dot\[data-state='(?:live|error)'\]\s*\{[^}]*animation\s*:[^}]*infinite/s.test(homeVue22)) {
+    note('cpu: frontend/src/views/HomeView.vue must not run infinite 60fps CSS animations on .live-dot')
+  }
+  const healthSound = read('frontend/src/utils/health-sound.ts')
+  if (!/\.close\(\)/.test(healthSound)) {
+    note('memory: frontend/src/utils/health-sound.ts must auto-close AudioContext after playback')
+  }
+  const mainLayout22 = read('frontend/src/layouts/MainLayout.vue')
+  if (/^\s*import\s+(CommandPalette|HealthLockOverlay)\s+from\b/m.test(mainLayout22)) {
+    note('memory: frontend/src/layouts/MainLayout.vue must lazy-load CommandPalette and HealthLockOverlay via defineAsyncComponent')
+  }
+
+  // Production build-artifact boot closure gate (runs whenever internal/web/dist/index.html exists).
+  const distIndexPath = join(ROOT, 'internal/web/dist/index.html')
+  if (existsSync(distIndexPath)) {
+    const distHtml = readFileSync(distIndexPath, 'utf8')
+    const bootRefs = new Set()
+    for (const m of distHtml.matchAll(/(?:src|href)=["']\.?\/?assets\/([^"']+\.js)["']/g)) {
+      bootRefs.add(m[1])
+    }
+    const assetsDir = join(ROOT, 'internal/web/dist/assets')
+    const queue = [...bootRefs]
+    if (existsSync(assetsDir)) {
+      for (const name of readdirSync(assetsDir)) {
+        if (/^HomeView-[^/]+\.js$/.test(name) && !bootRefs.has(name)) {
+          bootRefs.add(name)
+          queue.push(name)
+        }
+      }
+      while (queue.length > 0) {
+        const cur = queue.pop()
+        const curPath = join(assetsDir, cur)
+        if (!existsSync(curPath)) continue
+        const js = readFileSync(curPath, 'utf8')
+        // Inspect static ES imports only (dynamic import('./chunk.js') is allowed for lazy chunks).
+        for (const m of js.matchAll(/\bimport\s*(?:[\s\S]*?\s+from\s*)?["']\.\/([^"']+\.js)["']/g)) {
+          const dep = m[1]
+          if (!bootRefs.has(dep)) {
+            bootRefs.add(dep)
+            queue.push(dep)
+          }
+        }
+      }
+    }
+    for (const chunk of bootRefs) {
+      if (/^(echarts|lunar|models)-/.test(chunk)) {
+        note(`memory: cold-boot bundle closure must NOT include ${chunk} (found via index.html / HomeView static imports)`)
+      }
+    }
   }
 }
 

@@ -123,9 +123,9 @@ func Open(path string, kp KeyProvider) (*Store, error) {
 	//    （如同时触发 GameProfile 起步笔与 TODO 状态变更）时的 "database is locked"。
 	//  - journal_mode=WAL：读不阻塞写、写不阻塞读，进一步降低锁竞争面。
 	// 不设 SetMaxOpenConns(1)：仓库内 Atlas/Profile 存在「rows 遍历后再发查询」的
-	// 模式，单连接会导致自死锁；这里使用 4 最大连接 / 1 空闲 / 30 秒回收 + 4MB 页缓存上限与关闭 mmap。
+	// 模式，单连接会导致自死锁；这里使用 4 最大连接 / 1 空闲 / 30 秒回收 + 1MB 页缓存上限与关闭 mmap。
 	// journal_mode=WAL 只需在建库/打开时执行一次（持久化在库头），避免连接池每次重连争抢 WAL 锁。
-	dsn := path + "?_pragma=busy_timeout(5000)&_pragma=synchronous(NORMAL)&_pragma=cache_size(-4000)&_pragma=temp_store(MEMORY)&_pragma=mmap_size(0)"
+	dsn := path + "?_pragma=busy_timeout(5000)&_pragma=synchronous(NORMAL)&_pragma=cache_size(-1000)&_pragma=temp_store(MEMORY)&_pragma=mmap_size(0)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("打开 SQLite 库 %s 失败: %w", path, err)
@@ -254,12 +254,15 @@ func (s *Store) DeleteSecret(name string) error {
 	return nil
 }
 
-// ShrinkMemory asks SQLite to free as much heap memory as possible across the shared pool.
+// ShrinkMemory asks SQLite to free heap memory and drains idle pooled connections
+// so every connection releases its per-connection page cache.
 func (s *Store) ShrinkMemory() {
 	if s == nil || s.db == nil {
 		return
 	}
 	_, _ = s.db.Exec("PRAGMA shrink_memory")
+	s.db.SetMaxIdleConns(0)
+	s.db.SetMaxIdleConns(1)
 }
 
 // Close 关闭数据库连接。共享连接的生命周期由 Store 拥有，todo / favorites

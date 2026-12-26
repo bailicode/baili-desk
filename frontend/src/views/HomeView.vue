@@ -451,8 +451,35 @@ onMounted(() => {
   }
 })
 
+const chartSectionRef = ref<HTMLElement | null>(null)
+const chartsEntered = ref(false)
+let chartObserver: IntersectionObserver | null = null
+
+watch(chartSectionRef, (el) => {
+  chartObserver?.disconnect()
+  chartObserver = null
+  if (!el || chartsEntered.value) return
+  if (typeof IntersectionObserver === 'undefined') {
+    chartsEntered.value = true
+    return
+  }
+  chartObserver = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((e) => e.isIntersecting)) {
+        chartsEntered.value = true
+        chartObserver?.disconnect()
+        chartObserver = null
+      }
+    },
+    { rootMargin: '120px 0px' },
+  )
+  chartObserver.observe(el)
+})
+
 onBeforeUnmount(() => {
   disposed = true
+  chartObserver?.disconnect()
+  chartObserver = null
   stopTimers()
   offTrendUpdated?.()
   offTrendUpdating?.()
@@ -503,17 +530,26 @@ const lunarCached = ref('')
 let lunarCacheKey = ''
 
 watch(
-  [todayKey, locale],
-  ([key, loc]) => {
+  [todayKey, locale, () => data.value?.system?.lunarDateZh ?? ''],
+  ([key, loc, serverLunar]) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) {
       lunarCached.value = ''
       lunarCacheKey = ''
       return
     }
-    const cacheId = `${loc}:${key}`
-    if (cacheId === lunarCacheKey) return
-    lunarCacheKey = cacheId
     if (loc === 'zh-CN') {
+      if (serverLunar) {
+        lunarCached.value = serverLunar
+        lunarCacheKey = `${loc}:${key}:srv`
+        return
+      }
+      if (isWailsRuntime()) {
+        // Desktop runtime receives lunarDateZh from Go lunar-go; avoid loading 299KB lunar-javascript.
+        return
+      }
+      const cacheId = `${loc}:${key}`
+      if (cacheId === lunarCacheKey) return
+      lunarCacheKey = cacheId
       const dateObj = new Date(`${key}T00:00:00`)
       void import('@/utils/lunar-calendar').then((mod) => {
         if (lunarCacheKey === cacheId) {
@@ -521,6 +557,9 @@ watch(
         }
       })
     } else {
+      const cacheId = `${loc}:${key}`
+      if (cacheId === lunarCacheKey) return
+      lunarCacheKey = cacheId
       const dateObj = new Date(`${key}T00:00:00`)
       lunarCached.value = dateObj.toLocaleDateString(getDateLocale(), {
         weekday: 'short',
@@ -655,6 +694,7 @@ const chartGroups = computed<ChartGroup[]>(() => {
   const trendEmpty = tData.updating
     ? t('home.chart.trendSyncing')
     : tData.syncError || (tData.empty ? t('home.chart.trendEmptyHint') : tData.loadError || t('home.chart.trendEmpty'))
+  const ready = chartsEntered.value
   return [
     {
       key: 'trend',
@@ -664,7 +704,7 @@ const chartGroups = computed<ChartGroup[]>(() => {
         card(
           'calendar',
           t('home.chart.calendarTitle'),
-          has(tData.daily) ? calendarOption(tData.daily) : null,
+          ready && has(tData.daily) ? calendarOption(tData.daily) : null,
           210,
           t('home.chart.calendarHint'),
           true,
@@ -673,7 +713,7 @@ const chartGroups = computed<ChartGroup[]>(() => {
         card(
           'daily',
           t('home.chart.dailyTitle'),
-          has(tData.daily) ? trendLineOption(tData.daily) : null,
+          ready && has(tData.daily) ? trendLineOption(tData.daily) : null,
           220,
           t('home.chart.dailyHint'),
           false,
@@ -682,7 +722,7 @@ const chartGroups = computed<ChartGroup[]>(() => {
         card(
           'lang',
           t('home.chart.langTitle'),
-          has(tData.languages) ? hBarOption(tData.languages) : null,
+          ready && has(tData.languages) ? hBarOption(tData.languages) : null,
           230,
           '',
           false,
@@ -846,8 +886,8 @@ const chartGroups = computed<ChartGroup[]>(() => {
           </div>
         </section>
 
-        <!-- 六、榜单图表：日历全宽，趋势与语言并列（低于首屏启用 content-visibility: auto） -->
-        <div v-if="showTrendSection" class="wb-cv-auto mt-4">
+        <!-- 六、榜单图表：日历全宽，趋势与语言并列（低于首屏启用 content-visibility: auto + 视口门控） -->
+        <div v-if="showTrendSection" ref="chartSectionRef" class="wb-cv-auto mt-4">
           <div v-for="group in chartGroups" :key="group.key">
             <div class="mb-2 flex items-baseline justify-between gap-2 border-b border-c-border-soft pb-1.5">
               <h2 class="wb-section-title">{{ group.title }}</h2>
@@ -867,7 +907,7 @@ const chartGroups = computed<ChartGroup[]>(() => {
                   <span v-if="c.hint" class="truncate text-[10.5px] text-c-placeholder">{{ c.hint }}</span>
                 </div>
                 <div class="mt-1" :style="{ height: `${c.height}px` }">
-                  <EChart v-if="c.option" :option="c.option" lazy />
+                  <EChart v-if="chartsEntered && c.option" :option="c.option" lazy />
                   <div v-else class="flex h-full items-center justify-center text-xs text-c-placeholder">
                     {{ c.empty }}
                   </div>
@@ -937,7 +977,8 @@ const chartGroups = computed<ChartGroup[]>(() => {
 }
 
 .live-dot[data-state='live'] {
-  animation: live-breathe 2.8s ease-in-out infinite;
+  background: var(--c-success);
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.16);
 }
 
 .live-dot[data-state='idle'] {
@@ -947,19 +988,7 @@ const chartGroups = computed<ChartGroup[]>(() => {
 
 .live-dot[data-state='error'] {
   background: var(--c-danger);
-  box-shadow: 0 0 0 3px rgba(240, 85, 107, 0.16);
-  animation: live-breathe 1.1s ease-in-out infinite;
-}
-
-@keyframes live-breathe {
-  0%,
-  100% {
-    opacity: 1;
-  }
-
-  50% {
-    opacity: 0.42;
-  }
+  box-shadow: 0 0 0 3px rgba(240, 85, 107, 0.22);
 }
 
 .status-strip,

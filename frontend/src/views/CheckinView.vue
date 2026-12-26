@@ -514,7 +514,7 @@ const heatOption = computed<EChartsCoreOption | null>(() => {
             </div>
           </header>
           <div class="checkin-heat-chart">
-            <EChart v-if="heatOption" :option="heatOption" />
+            <EChart v-if="heatOption" :option="heatOption" lazy />
             <div v-else class="flex h-full items-center justify-center text-[11px] text-c-placeholder">
               {{ t('checkin.heat.empty') }}
             </div>

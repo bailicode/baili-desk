@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/6tail/lunar-go/calendar"
 	"github.com/bailicode/baili-desk/internal/gpu"
 	"github.com/bailicode/baili-desk/internal/logging"
 	"github.com/bailicode/baili-desk/internal/modules"
@@ -74,6 +75,7 @@ type DashboardSystem struct {
 	AutoRefreshMin int             `json:"autoRefreshMinutes"`
 	Groups         int             `json:"groups"`
 	Pages          int             `json:"pages"`
+	LunarDateZh    string          `json:"lunarDateZh"`
 	Files          []DashboardFile `json:"files"`
 }
 
@@ -209,14 +211,18 @@ type DashboardSelf struct {
 // 进程快照只在这里取一次，供自身进程信息使用；整机资源由状态栏的独立接口采集。
 func (a *App) GetDashboard() Dashboard {
 	mods := a.currentModules()
-	snap := a.processSnapshot()
+	var cachedSnap processes.Snapshot
+	var hasCachedSnap bool
+	if a.procs != nil {
+		cachedSnap, hasCachedSnap = a.procs.LastSnapshot()
+	}
 	d := Dashboard{
 		GeneratedAt: time.Now().Format("2006-01-02 15:04:05"),
 		System:      a.dashboardSystem(),
 		Trend:       a.dashboardTrend(mods),
 		Ports:       a.dashboardPorts(mods),
 		GPU:         a.dashboardGPU(mods),
-		Self:        a.dashboardSelf(snap),
+		Self:        a.dashboardSelfCached(cachedSnap, hasCachedSnap),
 	}
 	d.Warnings = []string{}
 	if mods.Enabled(modules.TrendShift) && a.ts != nil && !d.Trend.Available {
@@ -306,7 +312,43 @@ func (a *App) dashboardSystem() DashboardSystem {
 		}
 	}
 	s.Files = a.dashboardFiles()
+	s.LunarDateZh = formatLunarDayZh(time.Now())
 	return s
+}
+
+// formatLunarDayZh formats a Gregorian date into the Chinese lunar display string
+// matching frontend/src/utils/lunar-calendar.js (e.g. "十月十九", "正月初一 · 春节").
+func formatLunarDayZh(t time.Time) string {
+	lunar := calendar.NewLunarFromDate(t)
+	if lunar == nil {
+		return ""
+	}
+	base := fmt.Sprintf("%s月%s", lunar.GetMonthInChinese(), lunar.GetDayInChinese())
+	seen := make(map[string]struct{}, 4)
+	marks := make([]string, 0, 4)
+	addMark := func(m string) {
+		m = strings.TrimSpace(m)
+		if m == "" {
+			return
+		}
+		if _, dup := seen[m]; dup {
+			return
+		}
+		seen[m] = struct{}{}
+		marks = append(marks, m)
+	}
+	if fests := lunar.GetFestivals(); fests != nil {
+		for e := fests.Front(); e != nil; e = e.Next() {
+			if s, ok := e.Value.(string); ok {
+				addMark(s)
+			}
+		}
+	}
+	addMark(lunar.GetJieQi())
+	if len(marks) > 0 {
+		return base + " · " + strings.Join(marks, " · ")
+	}
+	return base
 }
 
 func (a *App) dashboardFiles() []DashboardFile {
@@ -525,7 +567,7 @@ func (a *App) dashboardGPU(mods modules.Config) DashboardGPU {
 	}
 	snap, err := a.gpu.SampleWithOptions(gpu.SampleOptions{
 		NeedProcesses: false,
-		NeedSensors:   true,
+		NeedSensors:   false,
 		NeedNames:     false,
 	})
 	if err != nil {
@@ -648,6 +690,19 @@ func (a *App) dashboardResources(snap processes.Snapshot) DashboardResources {
 // ---------------------------------------------------------------------------
 // 工作台自身进程信息
 // ---------------------------------------------------------------------------
+
+// dashboardSelfCached returns PID/name immediately without triggering a full OS
+// process enumeration on cold boot; tree counts populate once a snapshot is cached.
+func (a *App) dashboardSelfCached(snap processes.Snapshot, hasCached bool) DashboardSelf {
+	if hasCached {
+		return a.dashboardSelf(snap)
+	}
+	return DashboardSelf{
+		Available: true,
+		Name:      SelfProcessName,
+		PID:       os.Getpid(),
+	}
+}
 
 // dashboardSelf 只取进程身份与树规模；CPU / 内存 / 显存由状态栏的资源概览接口负责。
 func (a *App) dashboardSelf(snap processes.Snapshot) DashboardSelf {
