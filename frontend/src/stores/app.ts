@@ -12,10 +12,14 @@ import { localizedAppTitle } from '@/i18n'
 import { useNavigationStore } from '@/stores/navigation'
 import type { Bootstrap, RuntimeInfo, UIPreferences } from '@/types/baili-desk'
 import { filterMenuByModules } from '@/utils/module-presets'
+import {
+  DEFAULT_SIDEBAR_COLLAPSED,
+  SIDEBAR_COLLAPSED_KEY,
+  resolveSidebarCollapsed,
+} from '@/utils/sidebar-default'
 import { clampSidebarWidth } from '@/utils/tab-cache'
 
 const SIDEBAR_WIDTH_KEY = 'wb-sidebar-width'
-const SIDEBAR_COLLAPSED_KEY = 'wb-sidebar-collapsed'
 
 function readSavedSidebarWidth(): number | null {
   try {
@@ -23,17 +27,6 @@ function readSavedSidebarWidth(): number | null {
     if (!raw) return null
     const parsed = Number(raw)
     return Number.isFinite(parsed) ? clampSidebarWidth(parsed) : null
-  } catch {
-    return null
-  }
-}
-
-function readSavedCollapsed(): boolean | null {
-  try {
-    const raw = localStorage.getItem(SIDEBAR_COLLAPSED_KEY)
-    if (raw === '1') return true
-    if (raw === '0') return false
-    return null
   } catch {
     return null
   }
@@ -55,7 +48,7 @@ export const useAppStore = defineStore('app', () => {
 
   const preferences = ref<UIPreferences>({
     sidebarWidth: readSavedSidebarWidth() ?? 200,
-    sidebarCollapsed: readSavedCollapsed() ?? false,
+    sidebarCollapsed: resolveSidebarCollapsed(DEFAULT_SIDEBAR_COLLAPSED),
     homeViewKey: 'home',
     theme: 'auto',
   })
@@ -124,11 +117,10 @@ export const useAppStore = defineStore('app', () => {
 
     runtime.value = data.runtime
     const savedWidth = readSavedSidebarWidth()
-    const savedCollapsed = readSavedCollapsed()
     preferences.value = {
       ...data.preferences,
       sidebarWidth: savedWidth ?? clampSidebarWidth(data.preferences.sidebarWidth || 200),
-      sidebarCollapsed: savedCollapsed ?? data.preferences.sidebarCollapsed,
+      sidebarCollapsed: resolveSidebarCollapsed(data.preferences.sidebarCollapsed),
     }
     sidebarCollapsed.value = preferences.value.sidebarCollapsed
     useNavigationStore().setTree(data.menu ?? [])
@@ -152,11 +144,10 @@ export const useAppStore = defineStore('app', () => {
     const data = await fetchBootstrap()
     runtime.value = data.runtime
     const savedWidth = readSavedSidebarWidth()
-    const savedCollapsed = readSavedCollapsed()
     preferences.value = {
       ...data.preferences,
       sidebarWidth: savedWidth ?? preferences.value.sidebarWidth,
-      sidebarCollapsed: savedCollapsed ?? sidebarCollapsed.value,
+      sidebarCollapsed: resolveSidebarCollapsed(sidebarCollapsed.value),
     }
     sidebarCollapsed.value = preferences.value.sidebarCollapsed
     useNavigationStore().setTree(data.menu ?? [], { preserveExpanded: true })

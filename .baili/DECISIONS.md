@@ -231,3 +231,13 @@
 - **新增永久护栏**：
   - 门禁规则：`scripts/check-conventions.mjs` **第 22 节**（Go NVML/Dashboard 契约、前端 `import type` / `lunar-names` / `IntersectionObserver` / 禁无限 `.live-dot` 动画 / `AudioContext.close()` / 壳组件懒加载，以及 **生产构建产物冷启闭包门禁**：`internal/web/dist/index.html` + `HomeView` 静态导入图禁止出现 `echarts-*`/`lunar-*`/`models-*`）。
   - 回归单测：`internal/gpu/nvml_worker_test.go`、`internal/app/dashboard_test.go`、`internal/app/webview_recycle_test.go`、`frontend/tests/memory-recycle.test.mjs`。
+
+### [2026-12-28] 首次启动左侧导航栏默认收起（baili-fix · strict）
+- **根因**：首启默认折叠态分散硬编码在四处且均为 `false`（展开）：`internal/config/config.go` `Default().UI.SidebarCollapsed`、`internal/config/config.example.yaml` `ui.sidebarCollapsed`（首次安装写入 `~/.bailidesk/config.yaml` 并被 `GetBootstrap` 返回）、`frontend/src/stores/app.ts` `readSavedCollapsed() ?? false` 与 `frontend/src/api/preview.ts` `PREVIEW_BOOTSTRAP.preferences.sidebarCollapsed`。首次打开无 `localStorage.wb-sidebar-collapsed` 记忆时，四处默认值一致使侧栏展开为 200px。
+- **方案与改动（共识：仅改首启默认，保留用户记忆）**：
+  - 四处默认值统一改为 `true`（56px 图标轨）；抽离共享纯函数 `frontend/src/utils/sidebar-default.{js,d.ts}`（`DEFAULT_SIDEBAR_COLLAPSED`、`SIDEBAR_COLLAPSED_KEY`、`readSavedCollapsed`、`resolveSidebarCollapsed`），`app.ts` 全量委托，用户手动展开/收起仍以 `localStorage` `'0'/'1'` 为准，老用户既有 `config.yaml` 显式 `false` 不受影响。
+  - `CHANGELOG.md` `[Unreleased] → ### 🐛 修复与改进` 登记本次改动。
+- **新增永久护栏**：
+  - 门禁规则：`scripts/check-conventions.mjs` 第 23 节，跨语言锁定 Go 内置默认、内嵌 `config.example.yaml`、前端 `sidebar-default.js`、`app.ts` 委托与 `preview.ts` 五处一致性，防止任一端回退到首启展开。
+  - 回归单测：`internal/config/config_test.go` `TestFirstLaunchSidebarCollapsedByDefault`（首启默认 true + 内嵌模板 true + 老用户显式 false 保留）与 `frontend/tests/sidebar-default.test.mjs`（首启收起、用户记忆优先、存储异常回退、store/preview 契约）。
+- **验证 Proof**：`check-conventions.mjs`、`scripts/*.test.mjs`（10/10）、`go vet ./...`、`go test ./internal/config`、`vue-tsc --noEmit`、`npm test`（256/256）、`npm run build` 全绿；无头 Chromium 端到端实测并截图留证（存系统临时目录，未污染仓库）：首启侧栏 `56px` 且未写偏好 → 手动展开 `200px`（`0`）刷新保持 `200px` → 手动收起（`1`）刷新保持 `56px`，0 页面报错。
