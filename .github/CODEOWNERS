@@ -1,0 +1,34 @@
+# BailiDesk CODEOWNERS
+# 核心架构、安全、门禁、CI 与依赖清单强制要求 @bailicode 审核。
+
+# 默认兜底：全部 PR 需由仓库维护者审核
+* @bailicode
+
+# CI、安全与贡献规范
+/.github/ @bailicode
+/CONTRIBUTING.md @bailicode
+/scripts/ @bailicode
+
+# 核心启动、持久化、加密、更新与 Wails 桥接
+/main.go @bailicode
+/cmd/ @bailicode
+/internal/cli/ @bailicode
+/internal/store/ @bailicode
+/internal/config/ @bailicode
+/internal/userdir/ @bailicode
+/internal/app/ @bailicode
+/internal/modules/ @bailicode
+/internal/selfupdate/ @bailicode
+/internal/agentbridge/ @bailicode
+/frontend/wailsjs/ @bailicode
+
+# 依赖与构建打包配置
+/go.mod @bailicode
+/go.sum @bailicode
+/wails.json @bailicode
+/Makefile @bailicode
+/build/ @bailicode
+/frontend/package.json @bailicode
+/frontend/package-lock.json @bailicode
+/manual/package.json @bailicode
+/manual/package-lock.json @bailicode
