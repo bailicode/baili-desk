@@ -21,13 +21,13 @@
 
 <br />
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/chian-v2_compressed.gif" />
-  <source media="(prefers-color-scheme: light)" srcset="./assets/readme/chian-v2_compressed.gif" />
-  <img src="./manual/public/images/home-dashboard.webp" alt="百里工作台首页仪表盘实机截图" width="100%" />
-</picture>
+<p>
+  <a href="./assets/BailiDesk-promo.mp4">
+    <img src="./assets/readme/promo-poster.webp" width="100%" alt="百里工作台 BailiDesk 发布宣传片封面，点击播放 36 秒实机演示视频" />
+  </a>
+</p>
 
-<p><sub>自动适配 GitHub 深/浅色模式预览 · 应用内支持暗色 / 亮色 / 日出日落自动切换</sub></p>
+<p><sub>▶ <a href="./assets/BailiDesk-promo.mp4">点击播放 36 秒实机演示宣传片（MP4）</a> · 应用内支持暗色 / 亮色 / 日出日落自动切换</sub></p>
 
 </div>
 
@@ -375,6 +375,7 @@ BailiDesk version                # 打印版本信息
 
 - 作者：**百里觅码（bailicode）** · 产品首页：[desk.bailicode.com](https://desk.bailicode.com) · 联系邮箱：[hi@bailicode.com](mailto:hi@bailicode.com)
 - 遇到 Bug 或有新模块想法？欢迎提交 [GitHub Issue](https://github.com/bailicode/baili-desk/issues)；发现安全漏洞请遵循 [SECURITY.md](./.github/SECURITY.md) 私下报告。
+- **参与贡献**：提交功能或 PR 前请先阅读 [CONTRIBUTING.md](./CONTRIBUTING.md)（了解项目边界、自检门禁与提交规范）。
 - **开源协议**：本项目自研源代码以 [**Apache License 2.0**](./LICENSE) 开源（`Copyright 2026 百里觅码 (bailicode)`），二次分发或衍生作品须按协议第 4(d) 条保留 [**NOTICE**](./NOTICE) 归属声明；「百里觅码」「百里工作台」「BailiDesk」名称及原创图标依第 6 条归作者所有。
 - **第三方边界**：完整的第三方版权、上游 `NOTICE` 摘录及接口条款边界请见 [**THIRD_PARTY_NOTICES.md**](./THIRD_PARTY_NOTICES.md)；外部数据均仅在用户本机按需直连，本仓库不托管、不镜像、不二次分发第三方原始数据。
 - **免责声明**：本软件免费开源、按「现状（AS IS）」提供；行情与 AI 投研分析**绝对不构成任何投资建议**，健康提醒**不构成任何医学诊断或治疗建议**，严格锁屏与结束进程涉及系统高权限操作请谨慎使用。完整条款见 [**DISCLAIMER.md**](./DISCLAIMER.md)（软件内「系统管理 → 关于」页亦可随时离线查看全文）。

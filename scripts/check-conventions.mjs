@@ -886,6 +886,29 @@ for (const rel of docNamingTargets) {
   }
 }
 
+// 23. First-launch sidebar default: collapsed across Go config, preview and frontend store.
+{
+  const goCfg = read('internal/config/config.go')
+  if (!/SidebarCollapsed:\s*true\b/.test(goCfg)) {
+    note('sidebar: internal/config/config.go Default().UI.SidebarCollapsed must be true (collapsed on first launch)')
+  }
+  const exampleYaml = read('internal/config/config.example.yaml')
+  if (!/^\s*sidebarCollapsed:\s*true\s*$/m.test(exampleYaml)) {
+    note('sidebar: internal/config/config.example.yaml ui.sidebarCollapsed must be true')
+  }
+  const sidebarDefault = 'frontend/src/utils/sidebar-default.js'
+  if (!/DEFAULT_SIDEBAR_COLLAPSED\s*=\s*true\b/.test(read(sidebarDefault))) {
+    note('sidebar: frontend/src/utils/sidebar-default.js DEFAULT_SIDEBAR_COLLAPSED must be true')
+  }
+  const appTs = read('frontend/src/stores/app.ts')
+  if (!appTs.includes("from '@/utils/sidebar-default'") || !/resolveSidebarCollapsed\(/.test(appTs)) {
+    note('sidebar: frontend/src/stores/app.ts must use resolveSidebarCollapsed from @/utils/sidebar-default')
+  }
+  if (!/sidebarCollapsed:\s*true\b/.test(read('frontend/src/api/preview.ts'))) {
+    note('sidebar: frontend/src/api/preview.ts PREVIEW_BOOTSTRAP.preferences.sidebarCollapsed must be true')
+  }
+}
+
 if (errors.length) {
   console.error(`check-conventions: ${errors.length} violation(s)`)
   for (const e of errors) console.error(`  - ${e}`)

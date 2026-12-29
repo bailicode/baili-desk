@@ -151,7 +151,7 @@ func Default() *Config {
 		},
 		UI: UI{
 			SidebarWidth:     200,
-			SidebarCollapsed: false,
+			SidebarCollapsed: true,
 			HomeViewKey:      "home",
 			Theme:            "auto",
 			Locale:           "auto",
