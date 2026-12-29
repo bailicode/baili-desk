@@ -1,0 +1,59 @@
+name: 问题反馈（Bug Report）
+description: 反馈程序崩溃、功能异常或界面错位（安全漏洞请勿发公开 Issue，请走 SECURITY.md）
+title: "fix: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈问题！若你发现的是**安全漏洞**，请勿提交公开 Issue，改走 [私密漏洞报告](https://github.com/bailicode/baili-desk/security/advisories/new)（详见 [SECURITY.md](https://github.com/bailicode/baili-desk/blob/main/.github/SECURITY.md)）。
+  - type: input
+    id: version
+    attributes:
+      label: BailiDesk 版本
+      description: 可在「系统管理 → 关于」查看，或运行 `BailiDesk version`
+      placeholder: 例如：v0.1.0-pre.4 或 commit hash
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: 操作系统与架构
+      options:
+        - Windows (x64 / amd64)
+        - Windows (arm64)
+        - macOS (Apple Silicon / arm64)
+        - macOS (Intel / amd64)
+        - Linux (x64 / amd64)
+        - Linux (arm64)
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述
+      description: 简洁说明发生了什么异常。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 请尽量给出可稳定复现的步骤。
+      placeholder: |
+        1. 打开「……」页面
+        2. 点击「……」
+        3. 出现……
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期行为 vs 实际行为
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 相关日志或截图
+      description: 日志位于 `~/.bailidesk/logs/`（Windows 为 `%USERPROFILE%\.bailidesk\logs\`）。**上传前请务必脱敏，移除 API Key、Cookie 或个人隐私数据！**

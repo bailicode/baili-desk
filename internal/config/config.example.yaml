@@ -55,8 +55,8 @@ log:
 ui:
   # 左侧导航栏宽度（像素）
   sidebarWidth: 200
-  # 启动时是否收起左侧导航
-  sidebarCollapsed: false
+  # 启动时是否收起左侧导航（首次安装默认收起，用户手动展开/收起后以本地记忆为准）
+  sidebarCollapsed: true
   # 首页对应的 viewKey（该选项卡固定不可关闭）
   homeViewKey: home
   # 界面主题模式：dark / light / auto（按当地日出日落自动切换），实际偏好优先存于工作台库

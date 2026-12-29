@@ -14,7 +14,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElProgress } from 'element-plus'
 import 'element-plus/es/components/progress/style/css'
-import { CopyDocument, Document, FolderOpened, Reading } from '@element-plus/icons-vue'
+import { CopyDocument, Document, FolderOpened, Reading, TopRight } from '@element-plus/icons-vue'
 
 import logoUrl from '@/assets/images/bl-work-mark.svg'
 import {
@@ -26,7 +26,7 @@ import {
 import { localizedAppTitle, useI18n } from '@/i18n'
 import { useAppStore } from '@/stores/app'
 import { useUpdateStore } from '@/stores/update'
-import { getManualUrl, WORKBENCH_REPO_URL } from '@/utils/links'
+import { getManualUrl, getReadmeUrl, WORKBENCH_REPO_URL, WORKBENCH_X_URL } from '@/utils/links'
 import type { AppInfo, AppPathKey } from '@/types/baili-desk'
 import type { TabItem } from '@/types/tab'
 
@@ -64,6 +64,13 @@ const OFFICIAL_SITE_URL = 'https://desk.bailicode.com'
 const OFFICIAL_SITE_LABEL = new URL(OFFICIAL_SITE_URL).host
 const REPO_URL = WORKBENCH_REPO_URL
 const REPO_LABEL = REPO_URL.replace(/^https?:\/\//, '')
+const X_URL = WORKBENCH_X_URL
+const X_HANDLE = `@${new URL(X_URL).pathname.replace(/^\//, '')}`
+const README_LINKS = [
+  { key: 'zh-CN', label: '简体中文', url: getReadmeUrl('zh-CN') },
+  { key: 'en', label: 'English', url: getReadmeUrl('en') },
+  { key: 'ja', label: '日本語', url: getReadmeUrl('ja') },
+]
 
 interface DisclaimerClause {
   id: string
@@ -346,6 +353,34 @@ function openLink(url: string): void {
                   {{ t('about.disclaimer.title') }}
                 </el-button>
               </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 关注 X 与多语言 README -->
+        <section class="wb-card overflow-hidden">
+          <header class="flex items-baseline justify-between border-b border-c-border-soft px-5 py-3">
+            <h2 class="wb-section-title">{{ t('about.community.title') }}</h2>
+            <span class="text-[11px] text-c-muted">{{ t('about.community.sub') }}</span>
+          </header>
+          <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+            <div class="flex flex-wrap items-center gap-2">
+              <el-button size="small" type="primary" plain :icon="TopRight" @click="openLink(X_URL)">
+                {{ t('about.community.followX') }}
+              </el-button>
+              <span class="font-mono text-[11px] text-c-muted">{{ X_HANDLE }}</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px]">
+              <span class="text-c-muted">{{ t('about.community.readmeLabel') }}：</span>
+              <button
+                v-for="item in README_LINKS"
+                :key="item.key"
+                type="button"
+                class="underline decoration-c-border underline-offset-2 transition-colors hover:text-brand-400"
+                @click="openLink(item.url)"
+              >
+                {{ item.label }}
+              </button>
             </div>
           </div>
         </section>

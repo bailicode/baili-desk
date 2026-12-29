@@ -11,6 +11,28 @@ export const aboutMessages: MessageDict = {
     ja: '百里ワークベンチ',
   },
 
+  // 关注与多语言 README
+  'about.community.title': {
+    'zh-CN': '关注与项目 README',
+    en: 'Follow & Project README',
+    ja: 'フォローとプロジェクト README',
+  },
+  'about.community.sub': {
+    'zh-CN': '获取更新动态与多语言项目介绍',
+    en: 'Updates and multilingual project overview',
+    ja: '最新情報と多言語のプロジェクト紹介',
+  },
+  'about.community.followX': {
+    'zh-CN': '关注 X',
+    en: 'Follow on X',
+    ja: 'X をフォロー',
+  },
+  'about.community.readmeLabel': {
+    'zh-CN': '多语言 README',
+    en: 'README',
+    ja: 'README 言語',
+  },
+
   // 免责声明区块
   'about.disclaimer.title': { 'zh-CN': '免责声明', en: 'Disclaimer', ja: '免責事項' },
   'about.disclaimer.sub': {

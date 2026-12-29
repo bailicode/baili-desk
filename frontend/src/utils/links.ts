@@ -18,3 +18,12 @@ export function getManualUrl(locale?: SupportedLocale): string {
 }
 export const WORKBENCH_REPO_URL = 'https://github.com/bailicode/baili-desk'
 export const WORKBENCH_ISSUES_URL = 'https://github.com/bailicode/baili-desk/issues'
+export const WORKBENCH_X_URL = 'https://x.com/bailicode'
+
+/**
+ * 按界面语言返回仓库 README 地址：中文为 README.md，英文/日文分别为 README.en.md / README.ja.md。
+ */
+export function getReadmeUrl(locale?: SupportedLocale): string {
+  const file = locale === 'en' ? 'README.en.md' : locale === 'ja' ? 'README.ja.md' : 'README.md'
+  return `${WORKBENCH_REPO_URL}/blob/main/${file}`
+}
