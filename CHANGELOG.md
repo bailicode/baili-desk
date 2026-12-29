@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+### 🐛 修复与改进
+
+- **首次启动默认收起左侧导航栏**：全新安装首次打开时侧栏默认以 56px 图标轨呈现（Go 默认配置、内嵌 `config.example.yaml` 与前端共享纯函数 `sidebar-default.js` 三处默认值统一为收起）；用户手动展开/收起后仍以 `localStorage` 记忆为准，老用户既有配置不受影响。
+
 ## [v0.1.0-pre.4] - 2026-12-26
 
 > **预览迭代版（Pre-release）**：新增本地只读 Agent Bridge（内置 MCP / REST 服务与双模 `bailidesk` Skill）和笔记纯 Markdown / 含内嵌图片富文本复制；完成 P0/P1 安全加固与性能治理，并落地阶段 1 内存与待机 CPU 根因治理（NVML 子进程隔离、Windows 跨源渲染进程回收与首屏冷启闭包瘦身），同时修复健康提醒、基础设置导航展开态、TODO 长文输入法末字裁切及音乐歌单封面直播等多项交互问题。

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/bailicode/baili-desk/internal/userdir"
 )
 
@@ -282,5 +284,38 @@ func TestLoadExplicitPathDoesNotCreateUserConfig(t *testing.T) {
 	}
 	if _, err := os.Stat(userdir.ConfigPath()); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("显式指定配置时不应生成用户目录配置，实际 err=%v", err)
+	}
+}
+
+// TestFirstLaunchSidebarCollapsedByDefault 锁定首次安装默认收起左侧导航，
+// 同时保证老用户 config.yaml 中显式的 sidebarCollapsed: false 仍可生效。
+func TestFirstLaunchSidebarCollapsedByDefault(t *testing.T) {
+	if !Default().UI.SidebarCollapsed {
+		t.Fatal("首次安装 UI.SidebarCollapsed 默认应为 true（侧栏收起）")
+	}
+
+	var fromExample struct {
+		UI struct {
+			SidebarCollapsed bool `yaml:"sidebarCollapsed"`
+		} `yaml:"ui"`
+	}
+	if err := yaml.Unmarshal([]byte(configExample), &fromExample); err != nil {
+		t.Fatalf("解析内嵌示例配置失败: %v", err)
+	}
+	if !fromExample.UI.SidebarCollapsed {
+		t.Fatal("内嵌 config.example.yaml 的 ui.sidebarCollapsed 应为 true")
+	}
+
+	withTempHome(t)
+	p := filepath.Join(t.TempDir(), "legacy.yaml")
+	if err := os.WriteFile(p, []byte("ui:\n  sidebarCollapsed: false\n"), 0o644); err != nil {
+		t.Fatalf("写老用户配置失败: %v", err)
+	}
+	cfg, err := Load(p)
+	if err != nil {
+		t.Fatalf("Load 失败: %v", err)
+	}
+	if cfg.UI.SidebarCollapsed {
+		t.Error("老用户显式 sidebarCollapsed: false 应保留展开态，不应被首启默认覆盖")
 	}
 }

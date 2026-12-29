@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 安全漏洞私密报告（Security Advisory）
+    url: https://github.com/bailicode/baili-desk/security/advisories/new
+    about: 请勿通过公开 Issue 报告安全漏洞，请使用私密通道提交。
+  - name: 在线使用手册
+    url: https://desk-docs.bailicode.com
+    about: 提问前可先查阅常见使用说明与排障指南。

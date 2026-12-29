@@ -257,7 +257,7 @@ export const PREVIEW_BOOTSTRAP: Bootstrap = {
   },
   preferences: {
     sidebarWidth: 200,
-    sidebarCollapsed: false,
+    sidebarCollapsed: true,
     homeViewKey: 'home',
     theme: 'auto',
     locale: 'auto',
