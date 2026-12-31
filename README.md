@@ -21,13 +21,11 @@
 
 <br />
 
-<p>
-  <a href="./assets/BailiDesk-promo.mp4">
-    <img src="./assets/readme/promo-poster.webp" width="100%" alt="百里工作台 BailiDesk 发布宣传片封面，点击播放 36 秒实机演示视频" />
-  </a>
-</p>
-
-<p><sub>▶ <a href="./assets/BailiDesk-promo.mp4">点击播放 36 秒实机演示宣传片（MP4）</a> · 应用内支持暗色 / 亮色 / 日出日落自动切换</sub></p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/china-v2_compressed.gif" />
+  <source media="(prefers-color-scheme: light)" srcset="./assets/readme/china-v2_compressed.gif" />
+  <img src="./manual/public/images/cn/home-dashboard.webp" alt="Baili Workbench home dashboard real-app screenshot" width="100%" />
+</picture>
 
 </div>
 
